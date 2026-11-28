@@ -69,6 +69,9 @@ def command(internet_target: str, dns_name: str, *, pings: int = SAMPLE_PINGS) -
     target = shlex.quote(internet_target)
     name = shlex.quote(dns_name)
     return (
+        # Every step that may wait on something else (a resolver, D-Bus,
+        # chronyd) is capped, so the probe never holds up a sample.
+        "T=; command -v timeout >/dev/null 2>&1 && T='timeout 4'; "
         "GW=\"$(ip -4 route show default 2>/dev/null "
         "| awk '$1 == \"default\" {print $3; exit}')\"; "
         'echo "@@GATEWAY $GW"; '
@@ -79,7 +82,6 @@ def command(internet_target: str, dns_name: str, *, pings: int = SAMPLE_PINGS) -
         # DNS: how long one lookup through the machine's own resolver takes.
         # `date +%s%N` is in milliseconds only where %N is supported; the
         # parser drops a value that isn't a plain number.
-        "T=; command -v timeout >/dev/null 2>&1 && T='timeout 4'; "
         "if command -v getent >/dev/null 2>&1; then "
         f"S=\"$(date +%s%N)\"; $T getent ahosts {name} >/dev/null 2>&1; R=$?; E=\"$(date +%s%N)\"; "
         'echo "@@DNS $R $S $E"; '
@@ -90,12 +92,12 @@ def command(internet_target: str, dns_name: str, *, pings: int = SAMPLE_PINGS) -
         # NTP: synchronised at all (systemd), and the current offset from
         # chrony or systemd-timesyncd, whichever runs.
         "if command -v timedatectl >/dev/null 2>&1; then "
-        'echo "@@NTPSYNC $(timedatectl show -p NTPSynchronized --value 2>/dev/null)"; '
-        "timedatectl timesync-status 2>/dev/null "
+        'echo "@@NTPSYNC $($T timedatectl show -p NTPSynchronized --value 2>/dev/null)"; '
+        "$T timedatectl timesync-status 2>/dev/null "
         "| awk '$1 == \"Offset:\" {print \"@@TIMESYNC\", $2; exit}'; "
         "fi; "
         "if command -v chronyc >/dev/null 2>&1; then "
-        "chronyc -n tracking 2>/dev/null "
+        "$T chronyc -n tracking 2>/dev/null "
         "| awk -F': ' '/^System time/ {print \"@@CHRONY\", $2; exit}'; "
         "fi"
     )

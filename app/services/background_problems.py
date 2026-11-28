@@ -31,7 +31,9 @@ from app.db.models.machine import Machine
 
 logger = logging.getLogger(__name__)
 
-SOURCES = ("facts", "packages", "services", "readiness", "updates", "monitoring")
+SOURCES = (
+    "facts", "packages", "services", "readiness", "updates", "monitoring", "monitoring_slow"
+)
 KINDS = ("timeout", "connection", "auth", "host_key", "error")
 # Not a breakage: a machine that was never set up for SSH yet.
 _NOT_A_PROBLEM = ("no pinned host key", "machine not found")
@@ -116,7 +118,9 @@ async def resolve(
         await db.rollback()
 
 
-async def _note(machine_id: str, source: str, outcome: dict[str, Any] | BaseException) -> None:
+async def note(machine_id: str, source: str, outcome: dict[str, Any] | BaseException) -> None:
+    """Open, bump or close the problem for (machine, source) from one
+    outcome, in a session of its own. Never raises."""
     try:
         mid = uuid.UUID(machine_id)
     except ValueError, TypeError:
@@ -154,10 +158,10 @@ def track[**P](source: str) -> Callable[[Callable[P, _Outcome]], Callable[P, _Ou
             try:
                 outcome = await func(*args, **kwargs)
             except Exception as exc:
-                await _note(machine_id, source, exc)
+                await note(machine_id, source, exc)
                 raise
             if isinstance(outcome, dict):
-                await _note(machine_id, source, outcome)
+                await note(machine_id, source, outcome)
             return outcome
 
         return inner

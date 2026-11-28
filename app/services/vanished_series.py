@@ -95,8 +95,18 @@ def vanished(
     machine: Machine, seen: dict[str, dict[str, int]], now: datetime
 ) -> dict[str, dict[str, int]]:
     """`{list name: {key: last seen}}` of the items gone for longer than
-    `VANISHED_AFTER` (see the module docstring for containers)."""
-    cutoff = int((now - VANISHED_AFTER).timestamp())
+    `VANISHED_AFTER` before the newest sample (see the module docstring
+    for containers)."""
+    # Counted from the machine's newest sample, not from now: while no
+    # sample comes in (the machine is off, or sampling keeps failing)
+    # nothing is "gone" — its history must not be wiped for that.
+    newest = max(
+        (stamp for name, items in seen.items() if name in SERIES for stamp in items.values()),
+        default=None,
+    )
+    if newest is None:
+        return {}
+    cutoff = min(int(now.timestamp()), newest) - int(VANISHED_AFTER.total_seconds())
     containers = _existing_containers(machine)
     gone: dict[str, dict[str, int]] = {}
     for name, items in seen.items():

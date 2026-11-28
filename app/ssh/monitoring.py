@@ -24,10 +24,13 @@ import re
 import shlex
 from typing import Any, NotRequired, TypedDict
 
+import asyncssh
+
 from app.db.models.machine import Machine
 from app.ssh import connectivity as connectivity_probe
 from app.ssh import proxmox, ups
 from app.ssh.connectivity import Connectivity
+from app.ssh.exceptions import CommandTimeoutError, describe_command_timeout
 from app.ssh.pool import machine_connection
 from app.ssh.shell import with_root_shim
 
@@ -54,6 +57,8 @@ _SECTION_MARKERS = (
 _HARDWARE_SECTION_MARKERS = ("SENSORS", "SMART", "CPU_ENERGY_UJ", "GPUS", "GPU_COUNTERS")
 
 _ALL_MARKERS = frozenset(_SECTION_MARKERS + _HARDWARE_SECTION_MARKERS)
+# Sections printed after MONITORING_COMMAND has finished.
+_AFTER_MAIN_MARKERS = frozenset(("CONNECTIVITY", *_HARDWARE_SECTION_MARKERS))
 _MARKER_RE = re.compile(r"^===([A-Z_]+)===[ \t]*$", re.MULTILINE)
 
 # SENSORS: `sensors -j` (lm-sensors, no root needed — reads hwmon sysfs
@@ -244,6 +249,13 @@ _DOCKER_COMMAND = (
     "END {printf \"%s %.0f %.0f\\n\", n, rx, tx}' \"/proc/$p/net/dev\" 2>/dev/null; "
     "done; "
     "fi; "
+    # Stopped containers' restart policy: a finished one-shot job (a
+    # migration, an import) is "completed", not a stopped service.
+    "echo @@STOPPED; ids=\"$($D ps -aq --filter status=exited --filter status=dead 2>/dev/null)\"; "
+    "if [ -n \"$ids\" ]; then "
+    "$D inspect -f '{{.Name}} {{if .HostConfig.RestartPolicy.Name}}"
+    "{{.HostConfig.RestartPolicy.Name}}{{else}}no{{end}}' $ids 2>/dev/null; "
+    "fi; "
     "echo @@EVENTS; n=\"$(date +%s)\"; echo \"$n\"; s=\"${DC_EVENTS_SINCE:-}\"; "
     "if [ -n \"$s\" ]; then "
     "[ \"$s\" -lt \"$((n-3600))\" ] && s=\"$((n-3600))\"; "
@@ -298,8 +310,12 @@ MONITORING_COMMAND = (
     # The ZFS ARC's current size (bytes). The kernel doesn't count it as
     # "available" memory, so on a ZFS host it would otherwise all show up
     # as used — see parse_monitoring_output.
+    # In a container the kstat is the *host's* ARC (the container's own
+    # /proc/meminfo is LXCFS's view): not ours to subtract there.
     "echo ===ZFS_ARC===; "
-    "awk '$1 == \"size\" {print $3; exit}' /proc/spl/kstat/zfs/arcstats 2>/dev/null; "
+    "if [ ! -e /run/systemd/container ] && [ ! -e /run/host/container-manager ] "
+    "&& ! grep -qa 'container=' /proc/1/environ 2>/dev/null; then "
+    "awk '$1 == \"size\" {print $3; exit}' /proc/spl/kstat/zfs/arcstats 2>/dev/null; fi; "
     "echo ===NET===; "
     # rx/tx bytes, then rx errors, rx drops, tx errors, tx drops. The
     # colon is spaced out first: a busy counter can run into the name.
@@ -369,6 +385,9 @@ class MonitoringSample(TypedDict):
     pve_cluster: dict[str, Any] | None
     # The cluster's nodes and storages (app.ssh.proxmox.parse_resources).
     pve_resources: NotRequired[dict[str, list[dict[str, Any]]] | None]
+    # Set when the command ran out of time and this is what came back
+    # before that: the section it was still in.
+    timed_out_at: NotRequired[str]
     # Each {"iface": ..., "rx_bytes": ..., "tx_bytes": ...} — cumulative
     # counters since boot, one entry per non-loopback interface found.
     network_io: list[dict[str, Any]]
@@ -449,6 +468,31 @@ def _parse_float(value: str) -> float | None:
     return float(value) if _FLOAT_RE.match(value.strip()) else None
 
 
+def _ram(sections: dict[str, str]) -> tuple[int | None, int | None, int | None, int | None]:
+    """(total, used, cache/buffers, ZFS ARC) in bytes from RAM_KB and ZFS_ARC."""
+    ram_used_bytes: int | None = None
+    ram_total_bytes: int | None = None
+    ram_cache_bytes: int | None = None
+    arc_text = sections.get("ZFS_ARC", "").strip()
+    ram_arc_bytes = int(arc_text) if arc_text.isdecimal() else None
+    ram_fields = sections.get("RAM_KB", "").split()
+    if len(ram_fields) in (2, 3) and all(f.isdecimal() for f in ram_fields):
+        total_kb, used_kb = int(ram_fields[0]), int(ram_fields[1])
+        ram_total_bytes = total_kb * 1024
+        ram_used_bytes = used_kb * 1024
+        if ram_arc_bytes and ram_arc_bytes >= ram_used_bytes:
+            # Larger than all memory in use: not this system's ARC (a
+            # container seeing its host's kstat).
+            ram_arc_bytes = None
+        if ram_arc_bytes:
+            # The ARC shrinks on demand like the page cache does; counting
+            # it as "used" made a ZFS host look nearly full all the time.
+            ram_used_bytes -= ram_arc_bytes
+        if len(ram_fields) == 3:
+            ram_cache_bytes = int(ram_fields[2]) * 1024
+    return ram_total_bytes, ram_used_bytes, ram_cache_bytes, ram_arc_bytes
+
+
 def parse_monitoring_output(raw: str, *, is_physical: bool = False) -> MonitoringSample:
     """Parse `MONITORING_COMMAND`'s output (plus `_HARDWARE_COMMAND`'s,
     appended in the same round trip when `is_physical`). Pure function, no
@@ -470,22 +514,7 @@ def parse_monitoring_output(raw: str, *, is_physical: bool = False) -> Monitorin
     if len(load_fields) == 3:
         load1, load5, load15 = (_parse_float(f) for f in load_fields)
 
-    ram_used_bytes: int | None = None
-    ram_total_bytes: int | None = None
-    ram_cache_bytes: int | None = None
-    arc_text = sections.get("ZFS_ARC", "").strip()
-    ram_arc_bytes = int(arc_text) if arc_text.isdecimal() else None
-    ram_fields = sections.get("RAM_KB", "").split()
-    if len(ram_fields) in (2, 3) and all(f.isdecimal() for f in ram_fields):
-        total_kb, used_kb = int(ram_fields[0]), int(ram_fields[1])
-        ram_total_bytes = total_kb * 1024
-        ram_used_bytes = used_kb * 1024
-        if ram_arc_bytes:
-            # The ARC shrinks on demand like the page cache does; counting
-            # it as "used" made a ZFS host look nearly full all the time.
-            ram_used_bytes = max(0, ram_used_bytes - ram_arc_bytes)
-        if len(ram_fields) == 3:
-            ram_cache_bytes = int(ram_fields[2]) * 1024
+    ram_total_bytes, ram_used_bytes, ram_cache_bytes, ram_arc_bytes = _ram(sections)
 
     network_io: list[dict[str, Any]] = []
     for line in sections.get("NET", "").splitlines():
@@ -1114,6 +1143,16 @@ def link_labels_of(labels: dict[str, str]) -> dict[str, str]:
     return kept
 
 
+def _restart_policies(lines: list[str]) -> dict[str, dict[str, str]]:
+    """`{name: {"restart_policy": ...}}` from the `@@STOPPED` block."""
+    policies: dict[str, dict[str, str]] = {}
+    for line in lines:
+        fields = line.split()
+        if len(fields) == 2:
+            policies[fields[0].lstrip("/")] = {"restart_policy": fields[1][:32]}
+    return policies
+
+
 def _parse_docker(raw: str | None) -> tuple[str | None, list[dict[str, Any]]]:
     """`(status, containers)` — see `MonitoringSample.docker_status`."""
     if raw is None or not raw.strip():
@@ -1121,7 +1160,9 @@ def _parse_docker(raw: str | None) -> tuple[str | None, list[dict[str, Any]]]:
     if "@@NOACCESS" in raw:
         return "no_access", []
 
-    blocks: dict[str, list[str]] = {"@@PS": [], "@@STATS": [], "@@NET": [], "@@EVENTS": []}
+    blocks: dict[str, list[str]] = {
+        "@@PS": [], "@@STATS": [], "@@NET": [], "@@STOPPED": [], "@@EVENTS": []
+    }
     current: list[str] | None = None
     for line in raw.splitlines():
         stripped = line.strip()
@@ -1149,6 +1190,8 @@ def _parse_docker(raw: str | None) -> tuple[str | None, list[dict[str, Any]]]:
         fields = line.split()
         if len(fields) == 3 and fields[1].isdecimal() and fields[2].isdecimal():
             net_by_name[fields[0]] = (int(fields[1]), int(fields[2]))
+
+    restart_by_name = _restart_policies(blocks["@@STOPPED"])
 
     containers: list[dict[str, Any]] = []
     for row in json_rows(blocks["@@PS"]):
@@ -1196,6 +1239,7 @@ def _parse_docker(raw: str | None) -> tuple[str | None, list[dict[str, Any]]]:
                 "link_labels": link_labels_of(labels),
             }
         )
+        containers[-1].update(restart_by_name.get(name, {}))
     containers.sort(key=lambda c: c["name"])
     return "ok", containers
 
@@ -1253,12 +1297,25 @@ def connectivity_wrapped(command: str, internet_target: str, dns_name: str) -> s
     its `sleep`), its output collected at the end as the CONNECTIVITY
     section."""
     probe = connectivity_probe.command(internet_target, dns_name)
+    # The whole probe is capped (`timeout`, where there is one) and only
+    # its own job is waited for: a stuck step leaves a shorter reading,
+    # never a sample that runs out of time.
+    capped = (
+        f"if command -v timeout >/dev/null 2>&1; then "
+        f"timeout {PROBE_LIMIT_SECONDS} sh -c {shlex.quote(probe)}; else {probe}; fi"
+    )
     return (
         'DC_CT="$(mktemp 2>/dev/null)"; '
-        f'if [ -n "$DC_CT" ]; then ( {probe} ) > "$DC_CT" 2>/dev/null & fi; '
+        f'if [ -n "$DC_CT" ]; then ( {capped} ) > "$DC_CT" 2>/dev/null & DC_CT_PID=$!; fi; '
         f"{command}; "
-        'echo ===CONNECTIVITY===; if [ -n "$DC_CT" ]; then wait; cat "$DC_CT"; rm -f "$DC_CT"; fi'
+        'echo ===CONNECTIVITY===; '
+        'if [ -n "$DC_CT" ]; then wait "$DC_CT_PID"; cat "$DC_CT"; rm -f "$DC_CT"; fi'
     )
+
+
+# The longest the connectivity probe may take (it starts with the sample
+# and mostly overlaps it); well under the sample's own time limit.
+PROBE_LIMIT_SECONDS = 14
 
 
 async def gather_monitoring_sample(
@@ -1284,12 +1341,30 @@ async def gather_monitoring_sample(
         command = connectivity_wrapped(command, *connectivity)
     if machine.docker_events_since is not None:
         command = f"DC_EVENTS_SINCE={int(machine.docker_events_since)}; {command}"
+    timed_out: CommandTimeoutError | None = None
     async with machine_connection(machine, secret, timeout_seconds) as conn:
         # `docker stats --no-stream` alone takes a couple of seconds (it
         # waits for two cgroup readings; it overlaps the CPU probe's own
         # `sleep 1`) — give the command itself more room than a bare connect.
-        result = await conn.run(with_root_shim(command), check=False, timeout=timeout_seconds + 15)
+        try:
+            result = await conn.run(
+                with_root_shim(command), check=False, timeout=timeout_seconds + 15
+            )
+            stdout: Any = result.stdout or ""
+        except asyncssh.TimeoutError as exc:
+            # What came back before the limit is usually most of the
+            # sample (a hung `docker` or a slow network probe is near the
+            # end): keep it rather than lose the whole minute.
+            timed_out = describe_command_timeout(exc)
+            stdout = exc.stdout or ""
 
-    stdout = result.stdout or ""
-    raw = stdout if isinstance(stdout, str) else stdout.decode()
-    return parse_monitoring_output(raw, is_physical=is_physical)
+    raw = stdout if isinstance(stdout, str) else stdout.decode(errors="replace")
+    sample = parse_monitoring_output(raw, is_physical=is_physical)
+    if timed_out is not None:
+        # Only once the main command is through (everything the charts,
+        # Docker and Proxmox pages read has arrived): an earlier stop would
+        # store a sample that looks like containers or guests went away.
+        if timed_out.section not in _AFTER_MAIN_MARKERS:
+            raise timed_out
+        sample["timed_out_at"] = timed_out.section or "?"
+    return sample
