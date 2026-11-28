@@ -34,7 +34,7 @@ from app.db.models.role import Permission
 from app.db.models.user import User
 from app.db.session import get_db
 from app.schemas.machine_health import HealthSnoozeRequest
-from app.services import machine_health
+from app.services import background_problems, machine_health
 from app.services.access_scope import allowed_group_ids
 from app.web.routes.api_v1 import _get_machine_or_404
 
@@ -184,3 +184,28 @@ async def unsnooze_machine_health_api(
         details={"key": key},
     )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/background-problems", dependencies=[_view])
+async def background_problems_api(
+    machine_id: uuid.UUID | None = None,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_api_token_user),
+) -> list[dict[str, Any]]:
+    """What went wrong in the background (Health -> Problems): open ones
+    first, then the ones fixed in the last 7 days, each with `source`
+    (facts, packages, services, readiness, updates, monitoring or
+    `task:<name>`), `kind` (timeout, connection, auth, host_key, error),
+    `message`, `count`, `first_at`, `last_at` and `resolved_at`. Problems of
+    no machine (a crashed task) need `settings.view`. `?machine_id=` for
+    one machine."""
+    machine_ids, include_fleet = await background_problems.scope_of(db, user)
+    if machine_id is not None:
+        await _get_machine_or_404(machine_id, db, user)
+    rows = await background_problems.listing(
+        db,
+        machine_ids,
+        include_fleet=include_fleet and machine_id is None,
+        machine_id=machine_id,
+    )
+    return [background_problems.to_dict(r) for r in rows]

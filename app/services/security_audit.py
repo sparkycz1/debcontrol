@@ -408,9 +408,14 @@ def counts(audit: SecurityAudit, suppressed: set[str]) -> Counts:
             c.failed_checks += 1
         else:
             c.warned_checks += 1
+    seen: set[str] = set()
     for name in ("warnings", "suggestions"):
         for finding in getattr(audit, name) or []:
-            if finding_key(LYNIS, finding) in suppressed:
+            key = finding_key(LYNIS, finding)
+            if key in seen:  # a word-for-word repeat counts once
+                continue
+            seen.add(key)
+            if key in suppressed:
                 c.suppressed += 1
             else:
                 setattr(c, name, getattr(c, name) + 1)
@@ -457,15 +462,22 @@ def annotate(
     checks.sort(key=lambda c: order.get(str(c.get("status")), 9))
 
     groups: dict[str, dict[str, FindingGroup]] = {"warnings": {}, "suggestions": {}}
+    shown: set[str] = set()
     for name in ("warnings", "suggestions"):
         for finding in getattr(audit, name) or []:
+            # Lynis repeats a finding word for word now and then (once per
+            # profile pass): show it once.
+            key = finding_key(LYNIS, finding)
+            if key in shown:
+                continue
+            shown.add(key)
             test = str(finding.get("test", ""))
             item = {
                 **finding,
                 "key": finding_key(LYNIS, finding),
                 "kind": LYNIS,
                 "severity": name,
-                "details": details_by_test.get(test, []),
+                "details": finding_details(finding, details_by_test.get(test, [])),
             }
             if item["key"] in expected:
                 expected_items.append({**item, "reason": expected[item["key"]]})
@@ -483,6 +495,22 @@ def annotate(
         "expected": expected_items,
         "counts": counts(audit, suppressed | set(expected)),
     }
+
+
+def finding_details(
+    finding: dict[str, Any], details: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """The rows of its test's `details` that belong to this one finding.
+    Lynis reports one finding per setting of a test (SSH-7408: "LogLevel
+    (set INFO to VERBOSE)", "MaxAuthTries (set 6 to 3)", ...) but the
+    current/recommended values per test: each finding shows only the row of
+    the setting it names, not the whole table again. A finding naming none
+    of them keeps the whole table."""
+    named = str(finding.get("detail") or "").split(" ", 1)[0].strip(":,").lower()
+    if not named:
+        return details
+    own = [d for d in details if str(d.get("field") or "").lower() == named]
+    return own or details
 
 
 def find_finding(audit: SecurityAudit, key: str) -> dict[str, Any] | None:
@@ -504,7 +532,9 @@ def find_finding(audit: SecurityAudit, key: str) -> dict[str, Any] | None:
                     "key": key,
                     "kind": LYNIS,
                     "severity": name,
-                    "details": [d for d in audit.details or [] if d.get("test") == test],
+                    "details": finding_details(
+                        finding, [d for d in audit.details or [] if d.get("test") == test]
+                    ),
                 }
     return None
 

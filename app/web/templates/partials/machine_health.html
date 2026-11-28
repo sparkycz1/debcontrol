@@ -120,4 +120,7 @@
       {% endif %}
     </details>
   {% endif %}
+{% if open_problems %}
+  <p><a class="badge badge-error" href="/health/problems?machine={{ machine.id }}">{{ t(request, "background_problems.machine_link", count=open_problems) }}</a></p>
+{% endif %}
 <p class="hint"><a href="/health">{{ t(request, "health.panel.fleet_link") }}</a></p>

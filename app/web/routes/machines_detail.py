@@ -37,6 +37,7 @@ from app.db.session import get_db
 from app.schemas.machine import MachineUpdate
 from app.services import (
     acknowledgements,
+    background_problems,
     docker_jobs,
     hardware_inventory,
     live_overview,
@@ -171,6 +172,7 @@ async def machine_detail(
             "can_manage_machine": current_user.has_permission(Permission.MACHINE_MANAGE),
             "can_tune_up": current_user.has_permission(Permission.ACTION_UPDATES),
             "health": await machine_health.view_for(db, machine),
+            "open_problems": await background_problems.open_count(db, machine.id),
             "snooze_choices": machine_health.SNOOZE_CHOICES,
             "usual": await machine_health.usual_now(db, machine),
             "self_host_role": await self_host.role_of(db, machine),
@@ -224,6 +226,7 @@ async def machine_health_panel(
         {
             "machine": machine,
             "health": await machine_health.view_for(db, machine),
+            "open_problems": await background_problems.open_count(db, machine.id),
             "snooze_choices": machine_health.SNOOZE_CHOICES,
             "usual": await machine_health.usual_now(db, machine),
             "can_manage": current_user.has_permission(Permission.MACHINE_MANAGE),

@@ -138,7 +138,7 @@ async def check_machine_readiness(
     pinned host key."""
     async with machine_connection(machine, secret, timeout_seconds) as conn:
         result = await conn.run(
-            with_root_shim(READINESS_COMMAND), check=False, timeout=timeout_seconds
+            with_root_shim(READINESS_COMMAND), check=False, timeout=timeout_seconds + 30
         )
     stdout = result.stdout or ""
     raw = stdout if isinstance(stdout, str) else stdout.decode()

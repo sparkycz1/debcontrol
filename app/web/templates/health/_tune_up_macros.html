@@ -13,6 +13,7 @@
 {% macro step_detail(step) -%}
   {%- set detail = step.detail or {} -%}
   {%- if detail.error -%}
+    {%- if detail.part %}<strong>{{ t(request, "tune_up.part." ~ detail.part) }}:</strong> {% endif -%}
     {{ detail.error }}
   {%- elif detail.code == 'reclaimed' -%}
     {{ t(request, "tune_up.detail.reclaimed", size=(detail.bytes | bytes)) }}

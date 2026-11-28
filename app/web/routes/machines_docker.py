@@ -152,7 +152,7 @@ async def docker_containers_page(
     machine = await _get_machine_or_404(machine_id, db, current_user)
     window = window_from_query(range_key, start, end)
     history, _availability = await monitoring_history.load_machine_history(
-        db, machine.id, window
+        db, machine.id, window, availability=False
     )
     settings = await docker_jobs.container_settings(db, machine.id)
     scans = await docker_scans.scans_by_image(db, machine.id)

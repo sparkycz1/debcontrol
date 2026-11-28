@@ -56,6 +56,7 @@ from typing import TYPE_CHECKING
 import asyncssh
 
 from app.ssh.client import open_connection
+from app.ssh.exceptions import describe_command_timeout
 
 if TYPE_CHECKING:
     from app.db.models.machine import Machine
@@ -171,7 +172,10 @@ async def machine_connection(
     idle_seconds = await _idle_seconds() if loop is _reuse_loop else 0.0
     if idle_seconds <= 0:
         async with await open_connection(machine, secret, timeout_seconds) as conn:
-            yield conn
+            try:
+                yield conn
+            except asyncssh.TimeoutError as exc:
+                raise describe_command_timeout(exc) from exc
         return
 
     now = time.monotonic()
@@ -191,6 +195,10 @@ async def machine_connection(
 
     try:
         yield entry.conn
+    except asyncssh.TimeoutError as exc:
+        # A command ran out of time (asyncssh closed its channel; the
+        # connection itself is fine): say where it was stuck.
+        raise describe_command_timeout(exc) from exc
     except (asyncssh.Error, OSError):
         # The connection itself broke mid-command — never hand it out again.
         if _entries.get(key) is entry:

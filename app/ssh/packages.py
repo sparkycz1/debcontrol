@@ -107,7 +107,7 @@ async def gather_packages(
     pinned host key."""
     async with machine_connection(machine, secret, timeout_seconds) as conn:
         result = await conn.run(
-            with_root_shim(PACKAGES_COMMAND), check=False, timeout=timeout_seconds
+            with_root_shim(PACKAGES_COMMAND), check=False, timeout=timeout_seconds + 60
         )
 
     stdout = result.stdout or ""

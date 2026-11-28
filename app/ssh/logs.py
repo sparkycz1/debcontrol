@@ -432,7 +432,9 @@ async def view_journal(
         structured=True,
     )
     async with await open_connection(machine, secret, timeout_seconds) as conn:
-        result = await conn.run(with_root_shim(command), check=False, timeout=timeout_seconds)
+        result = await conn.run(
+            with_root_shim(command), check=False, timeout=timeout_seconds + 30
+        )
     stdout = result.stdout or ""
     return parse_journal_json(stdout if isinstance(stdout, str) else stdout.decode())
 
@@ -457,7 +459,9 @@ async def view_file(
 
     command = build_file_command(path=path, lines=lines, search=search, level=level)
     async with await open_connection(machine, secret, timeout_seconds) as conn:
-        result = await conn.run(with_root_shim(command), check=False, timeout=timeout_seconds)
+        result = await conn.run(
+            with_root_shim(command), check=False, timeout=timeout_seconds + 30
+        )
     stdout = result.stdout or ""
     return stdout if isinstance(stdout, str) else stdout.decode()
 
@@ -480,7 +484,9 @@ async def list_directory(
 
     command = build_list_directory_command(path)
     async with await open_connection(machine, secret, timeout_seconds) as conn:
-        result = await conn.run(with_root_shim(command), check=False, timeout=timeout_seconds)
+        result = await conn.run(
+            with_root_shim(command), check=False, timeout=timeout_seconds + 30
+        )
     stdout = result.stdout or ""
     return parse_directory_listing(stdout if isinstance(stdout, str) else stdout.decode())
 
@@ -584,7 +590,9 @@ async def view_docker_logs(
         container=container, lines=lines, search=search, since=since, until=until, level=level
     )
     async with await open_connection(machine, secret, timeout_seconds) as conn:
-        result = await conn.run(with_root_shim(command), check=False, timeout=timeout_seconds)
+        result = await conn.run(
+            with_root_shim(command), check=False, timeout=timeout_seconds + 30
+        )
     stdout = result.stdout or ""
     output = stdout if isinstance(stdout, str) else stdout.decode()
     if output.strip() == DOCKER_NO_ACCESS_MARKER:

@@ -58,13 +58,19 @@ import asyncio
 import gc
 import logging
 import sys
+import threading
 import time
 from datetime import datetime, timedelta
 from typing import Any
 
 from celery import Celery
 from celery.schedules import crontab, schedstate, schedule
-from celery.signals import worker_before_create_process, worker_process_init, worker_ready
+from celery.signals import (
+    task_failure,
+    worker_before_create_process,
+    worker_process_init,
+    worker_ready,
+)
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
@@ -594,3 +600,37 @@ def _reconcile_after_start(**kwargs: Any) -> None:
         "app.tasks.tune_up.reconcile_tune_up_runs",
         countdown=_RECONCILE_AFTER_START_SECONDS,
     )
+
+
+@task_failure.connect
+def _record_task_failure(
+    sender: Any = None,
+    exception: BaseException | None = None,
+    args: Any = None,
+    kwargs: Any = None,
+    **_: Any,
+) -> None:
+    """A task that crashed shows up on Health -> Problems
+    (`app.services.background_problems`). Runs in the worker right after
+    the task raised; the write happens on a short-lived thread with its
+    own event loop, so it never meets the task's (finished or persistent)
+    loop. Never raises."""
+    if exception is None:
+        return
+    name = str(getattr(sender, "name", None) or "unknown")
+
+    def _write() -> None:
+        from app.services import background_problems
+
+        try:
+            asyncio.run(
+                background_problems.record_task_failure(
+                    name, exception, list(args or ()), dict(kwargs or {})
+                )
+            )
+        except Exception:
+            logger.warning("Could not record the failure of %s", name, exc_info=True)
+
+    worker = threading.Thread(target=_write, name="record-task-failure", daemon=True)
+    worker.start()
+    worker.join(timeout=15)

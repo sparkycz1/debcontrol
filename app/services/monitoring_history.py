@@ -767,7 +767,11 @@ async def load_spread_rows[RowT](
 
 
 async def load_machine_history(
-    db: AsyncSession, machine_id: uuid.UUID, window: TimeWindow | str
+    db: AsyncSession,
+    machine_id: uuid.UUID,
+    window: TimeWindow | str,
+    *,
+    availability: bool = True,
 ) -> tuple[MonitoringHistory, AvailabilityHistory]:
     """Fetch one machine's monitoring and reachability samples inside
     `window` (oldest first, thinned evenly to about `MAX_RAW_SAMPLES` each,
@@ -799,6 +803,9 @@ async def load_machine_history(
     history = build_monitoring_history(samples, range_key)
     history.sample_count = sample_total
 
+    if not availability:
+        # A page that draws no availability chart (Docker) skips the query.
+        return history, build_availability_history([], range_key)
     checks, check_total = await load_spread_rows(
         db,
         MachineReachabilitySample,
@@ -806,6 +813,6 @@ async def load_machine_history(
         MachineReachabilitySample.checked_at,
         checked,
     )
-    availability = build_availability_history(checks, range_key)
-    availability.sample_count = check_total
-    return history, availability
+    reachability = build_availability_history(checks, range_key)
+    reachability.sample_count = check_total
+    return history, reachability
