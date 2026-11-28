@@ -124,7 +124,7 @@ from app.ssh.containers import ContainerActionError, run_container_action
 from app.ssh.credentials import resolve_machine_credential
 from app.ssh.docker_host import read_host as read_docker_host
 from app.ssh.docker_inventory import read_inventory as read_docker_inventory
-from app.ssh.exceptions import HostKeyMismatchError, SSHConnectionError
+from app.ssh.exceptions import CommandTimeoutError, HostKeyMismatchError, SSHConnectionError
 from app.ssh.exec import run_command
 from app.ssh.facts import check_reboot_required, gather_facts
 from app.ssh.identity import get_or_create_identity
@@ -1850,8 +1850,28 @@ async def _sample_machine_monitoring(machine_id: str) -> dict[str, Any]:
             if _note_host_key_change(machine, exc):
                 await session.commit()
                 await publish_machine_event(machine_id, KIND_STATUS)
-            await machine_health.refresh(session, machine, error=str(exc) or type(exc).__name__)
+            await machine_health.refresh(
+                session,
+                machine,
+                error=str(exc) or type(exc).__name__,
+                # Reachable and signed in, only too slow: not an SSH failure.
+                error_kind="timeout" if isinstance(exc, CommandTimeoutError) else None,
+            )
             return {"ok": False, "error": str(exc)}
+
+        # Kept, but something near the end of the command was too slow.
+        timed_out_at = sample.get("timed_out_at")
+        await background_problems.note(
+            machine_id,
+            "monitoring_slow",
+            {
+                "ok": False,
+                "error": "The sample was stored, but the command on the machine did not "
+                f"finish in time (it was at {timed_out_at}).",
+            }
+            if timed_out_at
+            else {"ok": True},
+        )
 
         # Connected with the pinned key — whatever answered differently
         # before (if anything did) is gone.

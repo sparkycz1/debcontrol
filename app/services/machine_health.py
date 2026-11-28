@@ -794,7 +794,13 @@ def stored_findings(machine: Machine) -> list[Finding]:
             if isinstance(failures, int) and failures < SSH_FAILURES_CRITICAL
             else "critical"
         )
-        result.insert(0, Finding("connection.ssh", "connection", severity, "ssh_failed",
+        message = "ssh_failed"
+        if record.get("error_kind") == "timeout":
+            # Signed in fine, the command was only too slow: the machine is
+            # up, so never more than a warning.
+            message = "sample_timed_out"
+            severity = "info" if severity == "info" else "warning"
+        result.insert(0, Finding("connection.ssh", "connection", severity, message,
                                  {"error": str(error)[:300]}, None))
     return result
 
@@ -1039,11 +1045,13 @@ async def refresh(
     machine: Machine,
     *,
     error: str | None = None,
+    error_kind: str | None = None,
     notify_changes: bool = True,
 ) -> None:
     """Evaluate `machine` and store the result, then notify on a change of
     status. `error`: the sample could not be taken (SSH failed) — the
-    previous findings are kept and the error is added. Commits; never
+    previous findings are kept and the error is added; `error_kind`
+    "timeout" = connected, but the command ran out of time. Commits; never
     raises."""
     try:
         # The calling job may have rolled back (expiring the machine) or
@@ -1056,6 +1064,7 @@ async def refresh(
             record = dict(machine.health or {"findings": []})
             previous_failures = record.get("error_count") if record.get("error") else 0
             record["error"] = error[:500]
+            record["error_kind"] = error_kind
             record["error_count"] = (
                 previous_failures + 1 if isinstance(previous_failures, int) else 1
             )
