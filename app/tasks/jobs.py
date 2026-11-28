@@ -73,6 +73,7 @@ from app.services import (
     ai_cause,
     auto_backup,
     autoheal,
+    background_problems,
     config_drift,
     container_events,
     disk_forecast,
@@ -1065,6 +1066,7 @@ def run_machine_onboarding(machine_id: str) -> dict[str, Any]:
     return asyncio.run(_run_machine_onboarding(machine_id))
 
 
+@background_problems.track("readiness")
 async def _check_machine_readiness(machine_id: str) -> dict[str, Any]:
     """Runs `app.ssh.readiness`'s probes against one machine and stores the
     result on it (`Machine.readiness_checked_at`/`readiness_missing`) —
@@ -1367,6 +1369,7 @@ async def _record_disk_history(session: AsyncSession, machine: Machine) -> None:
         return
     await health_events.notify_disk_events(session, machine, events)
 
+@background_problems.track("facts")
 async def _refresh_machine_facts(machine_id: str) -> dict[str, Any]:
     """Connect to one machine and refresh its OS/kernel/arch/CPU/RAM/disk/
     uptime/process-count facts. Requires a pinned host key — machines
@@ -1597,6 +1600,7 @@ def refresh_all_machine_facts() -> None:
     asyncio.run(_refresh_all_machine_facts())
 
 
+@background_problems.track("packages")
 async def _refresh_machine_packages(machine_id: str) -> dict[str, Any]:
     """Connect to one machine and refresh its installed-package snapshot
     (apt/flatpak/snap, with versions). Requires a pinned host key — machines
@@ -1720,6 +1724,7 @@ def _service_usage(
     return usage
 
 
+@background_problems.track("services")
 async def _refresh_machine_services(machine_id: str) -> dict[str, Any]:
     """Connect to one machine and refresh its systemd service-unit
     snapshot. Requires a pinned host key — machines without one are
@@ -1811,6 +1816,7 @@ def _note_host_key_change(machine: Machine, exc: SSHConnectionError) -> bool:
     return True
 
 
+@background_problems.track("monitoring")
 async def _sample_machine_monitoring(machine_id: str) -> dict[str, Any]:
     """Connect to one machine and take one CPU/RAM/disk/failed-services
     sample for the Monitoring tab. Requires a pinned host key — machines
@@ -2458,6 +2464,10 @@ async def _purge_old_monitoring_samples() -> None:
                 DiskSample,
                 (DiskSample.sampled_at < now - timedelta(days=default_retention_days),),
             )
+
+        # Background problems closed more than a month ago (Health ->
+        # Problems; open ones stay until they are fixed).
+        total_deleted += await background_problems.purge(session, now)
 
         # Detected configuration changes (the History tab) — a fixed year,
         # independent of the sample retention above: they're rare, small,
@@ -3506,6 +3516,7 @@ def rollback_machine_update(run_id: str) -> None:
     asyncio.run(_rollback_machine_update(run_id))
 
 
+@background_problems.track("updates")
 async def _check_machine_updates(machine_id: str) -> dict[str, Any]:
     """Dry-run: refresh the apt cache and record how many apt packages,
     flatpak apps, and snaps are upgradable, without installing anything.

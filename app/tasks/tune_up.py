@@ -144,17 +144,38 @@ async def _machine(machine_id: uuid.UUID) -> Machine | None:
 # --- Steps -------------------------------------------------------------------
 
 
+_Collector = Callable[[str], Awaitable[dict[str, Any]]]
+
+
+async def _parts(ctx: _Ctx, parts: list[tuple[str, _Collector]]) -> Detail | None:
+    """Run each collector in turn (one failing never stops the rest) and
+    return the first failure, naming which part it was (`part`, shown as
+    "Monitoring sample: ...") — or None when all went through."""
+    failure: Detail | None = None
+    for part, collect in parts:
+        try:
+            result = await collect(ctx.mid)
+        except Exception as exc:  # a collector's own bug: still say which one
+            logger.exception("Tune-up part %s failed on %s", part, ctx.machine_id)
+            result = {"ok": False, "error": str(exc) or type(exc).__name__}
+        if not result.get("ok") and failure is None:
+            failure = {**_error(result), "part": part}
+    return failure
+
+
 async def _step_refresh(ctx: _Ctx, ref: dict[str, Any], index: int) -> StepResult:
-    facts = await jobs._refresh_machine_facts(ctx.mid)
-    if not facts.get("ok"):
-        return tune_up.STEP_FAILED, _error(facts)
-    others = [
-        await jobs._refresh_machine_packages(ctx.mid),
-        await jobs._refresh_machine_services(ctx.mid),
-        await jobs._check_machine_readiness(ctx.mid),
-    ]
-    failed = next((r for r in others if not r.get("ok")), None)
-    return (tune_up.STEP_FAILED, _error(failed)) if failed else (tune_up.STEP_OK, None)
+    failed = await _parts(ctx, [("facts", jobs._refresh_machine_facts)])
+    if failed:
+        return tune_up.STEP_FAILED, failed
+    failed = await _parts(
+        ctx,
+        [
+            ("packages", jobs._refresh_machine_packages),
+            ("services", jobs._refresh_machine_services),
+            ("readiness", jobs._check_machine_readiness),
+        ],
+    )
+    return (tune_up.STEP_FAILED, failed) if failed else (tune_up.STEP_OK, None)
 
 
 async def _step_system_update(ctx: _Ctx, ref: dict[str, Any], index: int) -> StepResult:
@@ -256,8 +277,15 @@ async def _step_docker_update(ctx: _Ctx, ref: dict[str, Any], index: int) -> Ste
     if finished is None:
         return tune_up.STEP_FAILED, {"code": "timed_out"}
     count = Counter(str(job.status) for job in finished)
+    failures = [
+        {"name": job.target, "error": (job.error or str(job.status))[:300], "job_id": str(job.id)}
+        for job in finished
+        if job.status in (DockerJobStatus.FAILED, DockerJobStatus.CANCELLED)
+    ]
     detail = {
         "code": "containers",
+        # Which containers and why, so the page can say it.
+        "failures": failures[:20],
         "updated": count[DockerJobStatus.SUCCEEDED.value],
         "current": count[DockerJobStatus.SKIPPED.value],
         "blocked": count[DockerJobStatus.BLOCKED.value],
@@ -385,13 +413,15 @@ async def _step_security_audit(ctx: _Ctx, ref: dict[str, Any], index: int) -> St
 
 
 async def _step_final_refresh(ctx: _Ctx, ref: dict[str, Any], index: int) -> StepResult:
-    facts = await jobs._refresh_machine_facts(ctx.mid)
-    results = [
-        facts,
-        await jobs._refresh_machine_packages(ctx.mid),
-        await jobs._check_machine_updates(ctx.mid),
-        await jobs._sample_machine_monitoring(ctx.mid),
-    ]
+    failed = await _parts(
+        ctx,
+        [
+            ("facts", jobs._refresh_machine_facts),
+            ("packages", jobs._refresh_machine_packages),
+            ("updates", jobs._check_machine_updates),
+            ("monitoring", jobs._sample_machine_monitoring),
+        ],
+    )
     async with db_session.AsyncSessionLocal() as db:
         machine = await db.get(Machine, ctx.machine_id)
         health = None
@@ -399,9 +429,8 @@ async def _step_final_refresh(ctx: _Ctx, ref: dict[str, Any], index: int) -> Ste
             await machine_health.refresh(db, machine)
             await db.refresh(machine)
             health = machine.health_status
-    failed = next((r for r in results if not r.get("ok")), None)
     if failed:
-        return tune_up.STEP_FAILED, _error(failed)
+        return tune_up.STEP_FAILED, failed
     return tune_up.STEP_OK, ({"code": "health", "status": str(health)} if health else None)
 
 

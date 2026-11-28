@@ -30,6 +30,13 @@
             <td>{{ status_badge(step.status) }}</td>
             <td>
               {{ step_detail(step) }}
+              {% if step.detail and step.detail.failures %}
+                <ul class="table-summary">
+                  {% for failure in step.detail.failures %}
+                    <li><a href="/machines/{{ run.machine_id }}/docker/jobs/{{ failure.job_id }}">{{ failure.name }}</a>: {{ failure.error }}</li>
+                  {% endfor %}
+                </ul>
+              {% endif %}
               {% if step.key == 'system_update' and step.ref and step.ref.update_run_id %}
                 <a href="/machines/{{ run.machine_id }}/updates/{{ step.ref.update_run_id }}">{{ t(request, "machine.updates.details") }}</a>
               {% endif %}

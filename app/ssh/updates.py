@@ -610,7 +610,7 @@ async def capture_package_snapshot(
     version — the "before" picture a later rollback diffs against."""
     async with await open_connection(machine, secret, timeout_seconds) as conn:
         result = await conn.run(
-            with_root_shim(_SNAPSHOT_COMMAND), check=False, timeout=timeout_seconds
+            with_root_shim(_SNAPSHOT_COMMAND), check=False, timeout=timeout_seconds + 60
         )
     stdout = result.stdout or ""
     raw = stdout if isinstance(stdout, str) else stdout.decode()

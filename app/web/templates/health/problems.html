@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% from "partials/_tabnav.html" import render as render_tabnav %}
+
+{% block title %}{{ t(request, "background_problems.title") }} — debcontrol{% endblock %}
+{% block main_class %}container-wide{% endblock %}
+
+{% block content %}
+  <div class="page-header">
+    <h1>{{ t(request, "health.title") }}</h1>
+  </div>
+  {{ render_tabnav(tabs, active_tab) }}
+  <p class="hint">{{ t(request, "background_problems.intro") }}</p>
+  {% if only %}
+    <p><a href="/health/problems">{{ t(request, "background_problems.all_machines") }}</a></p>
+  {% endif %}
+
+  <section class="panel">
+    <h2>{{ t(request, "background_problems.open_heading", count=open_count) }}</h2>
+    {% if rows %}
+      <div class="monitoring-table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>{{ t(request, "background_problems.col.state") }}</th>
+              <th>{{ t(request, "background_problems.col.machine") }}</th>
+              <th>{{ t(request, "background_problems.col.what") }}</th>
+              <th>{{ t(request, "background_problems.col.why") }}</th>
+              <th>{{ t(request, "background_problems.col.when") }}</th>
+              <th>{{ t(request, "background_problems.col.count") }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in rows %}
+              {% set p = row.problem %}
+              <tr>
+                <td>
+                  {% if p.resolved_at is none %}
+                    <span class="badge badge-error">{{ t(request, "background_problems.state.open") }}</span>
+                  {% else %}
+                    <span class="badge badge-ok">{{ t(request, "background_problems.state.resolved") }}</span>
+                    <div class="table-muted">{{ p.resolved_at | local_time('%d.%m. %H:%M') }}</div>
+                  {% endif %}
+                </td>
+                <td>
+                  {% if p.machine_id %}
+                    <a href="/machines/{{ p.machine_id }}">{{ row.machine_name or p.machine_id }}</a>
+                  {% else %}
+                    <span class="table-muted">{{ t(request, "background_problems.no_machine") }}</span>
+                  {% endif %}
+                </td>
+                <td>
+                  {% if p.source.startswith('task:') %}
+                    {{ t(request, "background_problems.source.task") }} <code>{{ p.source[5:] }}</code>
+                  {% else %}
+                    {{ t(request, "background_problems.source." ~ p.source) }}
+                  {% endif %}
+                </td>
+                <td>
+                  <strong>{{ t(request, "background_problems.kind." ~ p.kind) }}</strong>
+                  <div class="table-summary">{{ p.message }}</div>
+                </td>
+                <td>
+                  {{ t(request, "background_problems.since", first=(p.first_at | local_time('%d.%m. %H:%M')), last=(p.last_at | local_time('%d.%m. %H:%M'))) }}
+                </td>
+                <td>{{ p.count }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty-state"><p>{{ t(request, "background_problems.none") }}</p></div>
+    {% endif %}
+  </section>
+{% endblock %}
