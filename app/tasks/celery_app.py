@@ -58,6 +58,7 @@ import asyncio
 import gc
 import logging
 import sys
+import threading
 import time
 from datetime import datetime, timedelta
 from typing import Any
@@ -619,8 +620,6 @@ def _record_task_failure(
     name = str(getattr(sender, "name", None) or "unknown")
 
     def _write() -> None:
-        import asyncio
-
         from app.services import background_problems
 
         try:
@@ -631,8 +630,6 @@ def _record_task_failure(
             )
         except Exception:
             logger.warning("Could not record the failure of %s", name, exc_info=True)
-
-    import threading
 
     worker = threading.Thread(target=_write, name="record-task-failure", daemon=True)
     worker.start()
