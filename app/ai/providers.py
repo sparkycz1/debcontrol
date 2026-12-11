@@ -1,32 +1,20 @@
 """Clients for the five supported AI providers.
 
-**Every provider with an official Python SDK now uses it** rather than
-this app hand-building and maintaining its own requests against their
-documented wire formats: `anthropic` (Anthropic), `openai` (plain OpenAI,
-and any self-hosted/proxied "OpenAI-compatible" endpoint — litellm, vLLM, a
-corporate gateway — which speaks the identical wire format), `openrouter`
-(OpenRouter's own SDK, not the `openai` one — see `OpenRouterClient`), and
+**Every provider goes through an official Python SDK** rather than this
+app hand-building requests against documented wire formats: `anthropic`
+(Anthropic), `openai` (plain OpenAI, OpenRouter's OpenAI-compatible API,
+and any self-hosted/proxied "OpenAI-compatible" endpoint — litellm, vLLM,
+a corporate gateway — which speak the identical wire format), and
 `google-genai` (Gemini). Each SDK's own request/response typing,
-retry/backoff behavior, and error types, instead of this app re-deriving
-them from documentation and keeping them in sync by hand as the APIs
-evolve. `OpenAICompatibleClient` still wraps one `AsyncOpenAI` instance for
-the two kinds that are genuinely the same wire format (OpenAI itself, and
-"any other OpenAI-compatible endpoint" — differing only in base URL and
-whether a key is required); OpenRouter gets its own dedicated class instead
-because it has its own official SDK, distinct from `openai`'s, and using it
-means richer typed access to OpenRouter-specific response fields
-(`openrouter_metadata`, cost accounting, etc.) that the OpenAI-shaped wire
-format doesn't carry — none of that is surfaced by this app today, but the
-client is now built on the SDK that actually models it.
+retry/backoff behavior and error types, instead of this app re-deriving
+them from documentation. `OpenAICompatibleClient` wraps one `AsyncOpenAI`
+instance for the OpenAI-shaped kinds (differing only in base URL and
+whether a key is required); `OpenRouterClient` is a thin subclass of it.
 
-Two HTTP client packages end up in play, purely as a fact of depending on
-these SDKs as they currently ship, not a choice made in this module:
-`anthropic`, `openai` and `google-genai` build on `httpx2` — what the rest
-of this app uses too — while `openrouter` still builds on plain `httpx`,
-the only reason that package is still a dependency. `http_client=`/
-`httpx_async_client=`/`transport=` (whichever the given SDK calls it) is
-how `tests/test_ai_providers.py` injects a `MockTransport` of the matching
-package and reaches no real network, for every client here.
+All three SDKs build on `httpx2`, the same HTTP client the rest of this
+app uses. `http_client=`/`httpx_async_client=` (whichever the given SDK
+calls it) is how `tests/test_ai_providers.py` injects an
+`httpx2.MockTransport` and reaches no real network, for every client here.
 
 **The API key never leaves this module.** It arrives decrypted from
 `app.core.security.decrypt_secret`, goes straight into the SDK client
@@ -58,7 +46,6 @@ import uuid
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
-import httpx
 import httpx2
 
 from app.ai.base import (
@@ -74,18 +61,16 @@ from app.core.lazy_import import lazy_import
 from app.core.security import DecryptionError, decrypt_secret
 from app.db.models.ai_provider import AiProviderConfig, AiProviderKind
 
-# The four SDKs are imported on first use (see app.core.lazy_import): they
+# The three SDKs are imported on first use (see app.core.lazy_import): they
 # cost about 110 MB per process, and every Celery worker child imports this
 # module through app.tasks.jobs whether or not an AI provider is configured.
 if TYPE_CHECKING:
     import anthropic
     import openai
-    import openrouter as openrouter_sdk
     from google import genai
 else:
     anthropic = lazy_import("anthropic")
     openai = lazy_import("openai")
-    openrouter_sdk = lazy_import("openrouter")
     genai = lazy_import("google.genai")
 
 logger = logging.getLogger(__name__)
@@ -95,6 +80,7 @@ logger = logging.getLogger(__name__)
 # base URL that also ends in `/v1` doubles it (`/v1/v1/messages`).
 ANTHROPIC_API_BASE = "https://api.anthropic.com"
 OPENAI_API_BASE = "https://api.openai.com/v1"
+OPENROUTER_API_BASE = "https://openrouter.ai/api/v1"
 # Gemini's default base URL is baked into `google-genai` itself (same
 # `v1beta` host this used to hit by hand) — no constant needed here anymore.
 
@@ -108,9 +94,6 @@ CHAT_TIMEOUT_SECONDS = 90.0
 _GEMINI_MODELS_TIMEOUT_MS = int(MODELS_TIMEOUT_SECONDS * 1000)
 _GEMINI_CHAT_TIMEOUT_MS = int(CHAT_TIMEOUT_SECONDS * 1000)
 _GEMINI_API_VERSION = "v1beta"
-# So does `openrouter`'s `timeout_ms=`.
-_OPENROUTER_MODELS_TIMEOUT_MS = int(MODELS_TIMEOUT_SECONDS * 1000)
-_OPENROUTER_CHAT_TIMEOUT_MS = int(CHAT_TIMEOUT_SECONDS * 1000)
 
 MAX_OUTPUT_TOKENS = 4096
 
@@ -130,7 +113,7 @@ def _wrap_provider_error(provider: str, exc: Exception) -> AiProviderError:
     which client hit the problem. Every SDK's HTTP-level error class here
     carries a `.message`, and an HTTP status code under one of two
     attribute names depending on the SDK (`anthropic.AnthropicError`/
-    `openai.OpenAIError`/`openrouter.errors.OpenRouterError` use
+    `openai.OpenAIError` use
     `.status_code`; `google.genai.errors.APIError` uses `.code`) — both
     attributes are simply absent on a connection/timeout error, which is
     what the fallback branch is for."""
@@ -274,9 +257,8 @@ class OpenAICompatibleClient(BaseAiClient):
 
     Used for two provider kinds — plain OpenAI, and any self-hosted/proxied
     OpenAI-compatible endpoint (litellm, vLLM, a corporate gateway) — which
-    differ only in base URL and whether a key is required. (OpenRouter used
-    to be a third kind here, back when there was no dedicated SDK for it to
-    use instead — see `OpenRouterClient`.) `AsyncOpenAI` itself requires
+    differ only in base URL and whether a key is required; `OpenRouterClient`
+    is a thin subclass for OpenRouter's OpenAI-compatible API. `AsyncOpenAI` itself requires
     *some* string for `api_key` (raises at construction otherwise, unlike
     the raw-httpx version of this client, which could just omit the
     header) — a self-hosted endpoint's model listing may need no real key
@@ -299,6 +281,7 @@ class OpenAICompatibleClient(BaseAiClient):
         self._label = {
             AiProviderKind.OPENAI: "OpenAI",
             AiProviderKind.OPENAI_COMPATIBLE: "The OpenAI-compatible endpoint",
+            AiProviderKind.OPENROUTER: "OpenRouter",
         }.get(kind, kind.value)
         http_client = httpx2.AsyncClient(transport=transport) if transport is not None else None
         self._client = openai.AsyncOpenAI(
@@ -401,128 +384,49 @@ class OpenAICompatibleClient(BaseAiClient):
         ]
 
 
-class OpenRouterClient(BaseAiClient):
-    """OpenRouter's own official SDK (`openrouter`, published separately
-    from `openai` — see the module docstring) — `.chat.send_async` +
-    `.models.list_async`.
+class OpenRouterClient(OpenAICompatibleClient):
+    """OpenRouter through the `openai` SDK, pointed at OpenRouter's
+    OpenAI-compatible API (`OPENROUTER_API_BASE`), on `httpx2` like every
+    other client here.
 
-    OpenRouter's wire format is OpenAI-compatible (a `ChatMessages` union
-    discriminated on `role`, `tool_calls[].function.{name,arguments}` with
-    `arguments` a JSON string, `usage.{prompt,completion}_tokens`), so the
-    message-building and tool-call-parsing logic here is line-for-line the
-    same as `OpenAICompatibleClient`'s — only the SDK object being called
-    differs. No `api_key` placeholder hack needed here (unlike
-    `OpenAICompatibleClient`'s `AsyncOpenAI`): this SDK accepts `None`
-    directly, matching what unauthenticated model listing has always
-    supported for OpenRouter.
+    OpenRouter's wire format is OpenAI's (chat completions, tool calls,
+    usage, `/models`), so everything but the base URL, the label and two
+    details is `OpenAICompatibleClient`'s own code:
+
+    - listing models needs no key: without one, that request leaves the
+      `Authorization` header out entirely (`openai.Omit`) instead of
+      sending the placeholder (a chat turn without a key still gets
+      OpenRouter's own 401, as before);
+    - OpenRouter's `/models` entries carry a human-readable `name`, kept as
+      the model's display name (the SDK keeps unknown fields as extras).
+
+    OpenRouter's own SDK (`openrouter`) was used here before 0.153.2; it
+    builds on plain `httpx`, the only reason that package was a dependency.
     """
 
-    kind_value = AiProviderKind.OPENROUTER.value
-
     def __init__(
-        self, api_key: str | None, *, transport: httpx.AsyncBaseTransport | None = None
+        self, api_key: str | None, *, transport: httpx2.AsyncBaseTransport | None = None
     ) -> None:
-        async_client = httpx.AsyncClient(transport=transport) if transport is not None else None
-        self._client = openrouter_sdk.OpenRouter(api_key=api_key, async_client=async_client)
+        super().__init__(
+            api_key, OPENROUTER_API_BASE, AiProviderKind.OPENROUTER, transport=transport
+        )
+        self._has_key = bool(api_key)
 
     async def list_models(self) -> list[ModelInfo]:
+        extra_headers = None if self._has_key else {"Authorization": openai.Omit()}
         try:
-            response = await self._client.models.list_async(
-                timeout_ms=_OPENROUTER_MODELS_TIMEOUT_MS
+            page = await self._client.models.list(
+                timeout=MODELS_TIMEOUT_SECONDS, extra_headers=extra_headers
             )
-        except Exception as exc:
-            raise _wrap_provider_error("OpenRouter", exc) from exc
-        # The SDK's 1.x line wraps the model list one level deeper than 0.x
-        # did (`response.result.data` instead of `response.data`) and added
-        # pagination (`response.next`) — this app only ever showed the
-        # single page 0.x returned, so that's preserved rather than
-        # following `.next`. `list_async` can also return `None` now for a
-        # transport-level empty/malformed reply, not something that should
-        # raise — same "no models" outcome an empty `.data` list already
-        # produced before.
-        if response is None:
-            return []
-        return [
-            ModelInfo(id=entry.id, display_name=entry.name) for entry in response.result.data
-        ]
-
-    async def send(
-        self,
-        messages: list[Any],
-        tools: list[ToolDefinition],
-        model: str,
-        system_prompt: str,
-    ) -> ChatTurnResult:
-        kwargs: dict[str, Any] = {}
-        if tools:
-            kwargs["tools"] = [
-                {
-                    "type": "function",
-                    "function": {
-                        "name": tool.name,
-                        "description": tool.description,
-                        "parameters": tool.parameters,
-                    },
-                }
-                for tool in tools
-            ]
-            kwargs["tool_choice"] = "auto"
-
-        try:
-            response = await self._client.chat.send_async(
-                model=model,
-                messages=[{"role": "system", "content": system_prompt}, *messages],
-                timeout_ms=_OPENROUTER_CHAT_TIMEOUT_MS,
-                **kwargs,
-            )
-        except Exception as exc:
-            raise _wrap_provider_error("OpenRouter", exc) from exc
-
-        choice = response.choices[0] if response.choices else None
-        message: dict[str, Any] = (
-            choice.message.model_dump(mode="json", exclude_none=True) if choice else {}
-        )
-
-        tool_calls: list[ToolCall] = []
-        for entry in message.get("tool_calls") or []:
-            function = entry.get("function") or {}
-            raw_arguments = function.get("arguments")
-            try:
-                arguments = json.loads(raw_arguments) if raw_arguments else {}
-            except ValueError:
-                logger.warning("Discarding unparseable tool-call arguments from OpenRouter")
-                arguments = {}
-            tool_calls.append(
-                ToolCall(
-                    id=str(entry.get("id") or uuid.uuid4()),
-                    name=str(function.get("name") or ""),
-                    arguments=arguments if isinstance(arguments, dict) else {},
+            models: list[ModelInfo] = []
+            async for entry in page:
+                name = (entry.model_extra or {}).get("name")
+                models.append(
+                    ModelInfo(id=entry.id, display_name=name if isinstance(name, str) else None)
                 )
-            )
-
-        usage = response.usage
-        content = message.get("content")
-        return ChatTurnResult(
-            text=str(content) if content else None,
-            tool_calls=tool_calls,
-            input_tokens=usage.prompt_tokens if usage else 0,
-            output_tokens=usage.completion_tokens if usage else 0,
-            raw_assistant_message=message,
-        )
-
-    def build_user_message(self, text: str, images: Sequence[ImageInput] = ()) -> Any:
-        return _openai_user_message(text, images)
-
-    def build_tool_result_messages(
-        self, result: ChatTurnResult, outputs: list[tuple[ToolCall, str]]
-    ) -> list[Any]:
-        return [
-            result.raw_assistant_message,
-            *(
-                {"role": "tool", "tool_call_id": call.id, "content": output}
-                for call, output in outputs
-            ),
-        ]
+            return models
+        except openai.OpenAIError as exc:
+            raise _wrap_provider_error(self._label, exc) from exc
 
 
 class GeminiClient(BaseAiClient):
@@ -733,11 +637,8 @@ def build_client(config: AiProviderConfig) -> BaseAiClient:
     `AiProviderError` if the row isn't usable (missing key or base URL).
 
     No `transport=` passthrough here (an earlier version had one, never
-    actually used by any caller) — the four client classes want two
-    different transport types between them (`httpx2` for `AnthropicClient`/
-    `OpenAICompatibleClient`/`GeminiClient`, plain `httpx` for
-    `OpenRouterClient` — see the module docstring), so tests construct the
-    client class they need directly instead of going through this factory.
+    actually used by any caller) — tests construct the client class they
+    need directly instead of going through this factory.
     """
     api_key = decrypted_api_key(config)
 
@@ -759,8 +660,7 @@ def build_client(config: AiProviderConfig) -> BaseAiClient:
     if config.kind == AiProviderKind.OPENROUTER:
         # Listing models needs no key; a chat turn does. Not enforced here,
         # so an admin can still fetch the catalog before pasting a key —
-        # `OpenRouterClient`/its SDK accept `None` directly, no placeholder
-        # needed (unlike `OpenAICompatibleClient`'s `AsyncOpenAI`).
+        # `OpenRouterClient` then sends no `Authorization` header at all.
         return OpenRouterClient(api_key)
 
     if not config.base_url:

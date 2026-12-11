@@ -1,6 +1,6 @@
 [project]
 name = "debcontrol"
-version = "0.153.1"
+version = "0.153.2"
 description = "Web application for managing Debian machines over SSH"
 readme = "README.md"
 requires-python = ">=3.14"
@@ -64,41 +64,28 @@ dependencies = [
     # and since Authlib 1.8 that is httpx2 (plain httpx is only a
     # deprecated fallback). httpx2 is the maintained successor of httpx
     # (github.com/pydantic/httpx2), same API under a new package name; the
-    # anthropic and openai SDKs build on it too.
+    # anthropic, openai and google-genai SDKs build on it too. Plain httpx
+    # is no longer a dependency at all (it was only there for the
+    # openrouter SDK, replaced by `openai` in 0.153.2).
     "httpx2>=2.13.1",
-    # Plain httpx stays only because the openrouter SDK still builds on it:
-    # app/ai/providers.py hands it an httpx client. (google-genai moved to
-    # httpx2 in 3.0.) Drop it (and that import) once openrouter has too.
-    "httpx>=0.28.1",
     # TOTP (RFC 6238) generation/verification for two-factor authentication.
     "pyotp>=2.10.0",
     # Renders the TOTP enrollment QR code as inline SVG — deliberately used
     # without its optional Pillow/PNG extra, which isn't needed for that.
     "qrcode>=8.2",
     # --- AI assistant providers (app/ai/providers.py) ---
-    # Every provider here has an official Python SDK, and this app uses all
-    # four rather than hand-building and maintaining its own requests
-    # against their documented wire formats: each SDK's own request/
-    # response typing, retry/backoff behavior, and error types. See that
-    # module's own docstring for the (two, as it happens) underlying HTTP
-    # libraries these four build on, and how tests inject a mock transport
-    # of the matching one.
+    # Every provider goes through an official Python SDK rather than
+    # hand-built requests against documented wire formats: each SDK's own
+    # request/response typing, retry/backoff behavior, and error types. All
+    # three build on httpx2; see that module's docstring for how tests
+    # inject a mock transport.
     "anthropic>=1.11.0",
-    # Also used for plain OpenAI and any self-hosted "OpenAI-compatible"
-    # endpoint (litellm, vLLM, a corporate gateway) — both speak this SDK's
+    # Also used for plain OpenAI, OpenRouter (its OpenAI-compatible API at
+    # https://openrouter.ai/api/v1) and any self-hosted "OpenAI-compatible"
+    # endpoint (litellm, vLLM, a corporate gateway) — all speak this SDK's
     # exact wire format, differing only in `base_url` and whether a key is
-    # required. See `OpenAICompatibleClient`. NOT used for OpenRouter
-    # (below) even though OpenRouter's API is also OpenAI-compatible — it
-    # has its own dedicated SDK, which is what this app uses for it instead.
+    # required. See `OpenAICompatibleClient` and `OpenRouterClient`.
     "openai>=3.42.0",
-    # OpenRouter's own SDK — see `OpenRouterClient`. 1.x (declared "stable
-    # as of v1.0") changed `models.list_async`'s response shape
-    # (`response.result.data` instead of `response.data`, and it can
-    # legitimately return `None`) and added pagination query params to the
-    # models endpoint — both handled in `OpenRouterClient.list_models`.
-    # `chat.send_async`'s shape (`.choices`/`.usage`/tool-call parsing) is
-    # unchanged from 0.x.
-    "openrouter>=1.3.106",
     # Google's SDK for Gemini — see `GeminiClient`. 3.0 builds on httpx2
     # and moved its default API to `v1`; the client pins `v1beta` itself.
     "google-genai>=3.0.0",

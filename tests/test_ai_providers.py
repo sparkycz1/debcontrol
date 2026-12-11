@@ -5,13 +5,8 @@ Every provider call is served by a mock transport — no test in this file
 obvious reason and because these assertions are about the request this app
 *builds*, which a live API would only answer, never confirm.
 
-Two mock-transport flavors, matching `app.ai.providers`' own split:
-`_transport` (plain `httpx.MockTransport`) for `OpenRouterClient`, which
-builds on plain `httpx`; `_transport2` (`httpx2.MockTransport`) for
-`AnthropicClient`/`OpenAICompatibleClient`/`GeminiClient`, which hand their
-SDK an `httpx2.AsyncClient` — `anthropic`/`openai`/`google-genai` build on
-`httpx2` (a distinct package from plain `httpx`) for their own HTTP layer,
-not something this app chose, just how those SDKs currently ship.
+Every client hands its SDK an `httpx2.AsyncClient`, so `_transport2`
+(`httpx2.MockTransport`) serves them all.
 """
 
 from __future__ import annotations
@@ -20,7 +15,6 @@ import json
 from collections.abc import Callable
 from typing import Any
 
-import httpx
 import httpx2
 import pytest
 
@@ -51,10 +45,6 @@ TOOLS = [
         parameters={"type": "object", "properties": {}, "required": []},
     ),
 ]
-
-
-def _transport(handler: Callable[[httpx.Request], httpx.Response]) -> httpx.MockTransport:
-    return httpx.MockTransport(handler)
 
 
 def _transport2(
@@ -275,21 +265,17 @@ async def test_openai_compatible_uses_the_configured_base_url():
 
 
 # --- OpenRouter ---------------------------------------------------------------
-# OpenRouter's own SDK (`openrouter`, not `openai`) speaks the identical
-# OpenAI wire format, so these mirror the OpenAI-style tests above almost
-# line for line — only the client class (and the fact that a key is
-# genuinely optional here) differs.
+# OpenRouter goes through the `openai` SDK at its OpenAI-compatible API, so
+# these mirror the OpenAI-style tests above — plus a key that is genuinely
+# optional for listing models, and the `name` kept as the display name.
 
 
 async def test_openrouter_list_models():
-    def handler(request: httpx.Request) -> httpx.Response:
-        # The SDK's 1.x line added pagination (`offset`/`limit` query
-        # params, `links`/`total_count` in the response) — this app only
-        # ever reads the single page it gets back, same as it did with 0.x's
-        # unpaginated response, so only the URL/JSON shape below changed to
-        # match, not `OpenRouterClient.list_models`'s own behavior.
-        assert str(request.url) == "https://openrouter.ai/api/v1/models?offset=0&limit=500"
-        return httpx.Response(
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        assert str(request.url) == "https://openrouter.ai/api/v1/models"
+        # No key: no `Authorization` header at all, not a placeholder.
+        assert "authorization" not in request.headers
+        return httpx2.Response(
             200,
             json={
                 "data": [
@@ -307,7 +293,6 @@ async def test_openrouter_list_models():
                         },
                         "links": {"details": "https://openrouter.ai/openai/gpt-5"},
                         "default_parameters": None,
-                        # Required by the SDK since 1.3.10x (the API's own shape).
                         "endpoints": ["/api/v1/chat/completions"],
                         "per_request_limits": None,
                         "pricing": {"prompt": "0", "completion": "0"},
@@ -322,7 +307,7 @@ async def test_openrouter_list_models():
         )
 
     # No key at all — listing models is not supposed to require one.
-    client = OpenRouterClient(None, transport=_transport(handler))
+    client = OpenRouterClient(None, transport=_transport2(handler))
     models = await client.list_models()
 
     assert [m.id for m in models] == ["openai/gpt-5"]
@@ -332,10 +317,11 @@ async def test_openrouter_list_models():
 async def test_openrouter_send_text_and_system_prompt_placement():
     captured: dict[str, Any] = {}
 
-    def handler(request: httpx.Request) -> httpx.Response:
+    def handler(request: httpx2.Request) -> httpx2.Response:
         captured["url"] = str(request.url)
+        captured["auth"] = request.headers.get("authorization")
         captured["body"] = json.loads(request.content)
-        return httpx.Response(
+        return httpx2.Response(
             200,
             json={
                 "id": "gen-1",
@@ -354,13 +340,14 @@ async def test_openrouter_send_text_and_system_prompt_placement():
             },
         )
 
-    client = OpenRouterClient("or-key", transport=_transport(handler))
+    client = OpenRouterClient("or-key", transport=_transport2(handler))
     result = await client.send(
         [{"role": "user", "content": "hi"}], TOOLS, "openai/gpt-5", "SYSTEM"
     )
 
     body = captured["body"]
     assert captured["url"] == "https://openrouter.ai/api/v1/chat/completions"
+    assert captured["auth"] == "Bearer or-key"
     assert body["messages"][0] == {"role": "system", "content": "SYSTEM"}
     assert body["tool_choice"] == "auto"
     assert body["tools"][0]["type"] == "function"
@@ -383,8 +370,8 @@ async def test_openrouter_send_tool_call_parses_json_arguments():
         ],
     }
 
-    def handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(
             200,
             json={
                 "id": "gen-1",
@@ -399,7 +386,7 @@ async def test_openrouter_send_tool_call_parses_json_arguments():
 
     # No key here either — a chat turn against a provider that actually
     # needs one still fails normally, with OpenRouter's own 401.
-    client = OpenRouterClient(None, transport=_transport(handler))
+    client = OpenRouterClient(None, transport=_transport2(handler))
     result = await client.send(
         [{"role": "user", "content": "hi"}], TOOLS, "m", "SYSTEM"
     )
@@ -407,15 +394,16 @@ async def test_openrouter_send_tool_call_parses_json_arguments():
     call = result.tool_calls[0]
     assert call.arguments == {"group_name": "web"}
     follow_up = client.build_tool_result_messages(result, [(call, "machine-a")])
-    assert follow_up[0] == message
+    # Same as the OpenAI test above: `exclude_none` drops `"content": None`.
+    assert follow_up[0] == {k: v for k, v in message.items() if v is not None}
     assert follow_up[1] == {"role": "tool", "tool_call_id": "call_1", "content": "machine-a"}
 
 
 async def test_openrouter_http_error_becomes_provider_error_without_the_key():
-    def handler(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(401, json={"error": {"message": "invalid key", "code": 401}})
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(401, json={"error": {"message": "invalid key", "code": 401}})
 
-    client = OpenRouterClient("super-secret-key", transport=_transport(handler))
+    client = OpenRouterClient("super-secret-key", transport=_transport2(handler))
     with pytest.raises(AiProviderError) as excinfo:
         await client.list_models()
 
