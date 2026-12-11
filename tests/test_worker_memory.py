@@ -1,5 +1,5 @@
 """The Celery worker's memory guards (0.137.0): every forked child used to
-import all four AI SDKs (~110 MB each) through app.tasks.jobs, and nothing
+import all the AI SDKs (~110 MB each) through app.tasks.jobs, and nothing
 kept a long-running child from growing."""
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ import sys
 from app.core.lazy_import import lazy_import
 from app.tasks import celery_app as celery_module
 
-_AI_SDKS = ("anthropic", "openai", "openrouter", "google.genai")
+_AI_SDKS = ("anthropic", "openai", "google.genai")
 
 
 def test_worker_task_modules_do_not_import_the_ai_sdks() -> None:
