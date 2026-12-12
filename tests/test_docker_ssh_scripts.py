@@ -609,6 +609,9 @@ def test_a_pull_refuses_what_cannot_be_updated(
 def test_retag_and_plan_commands_validate_their_input() -> None:
     assert build_retag_command(_OLD, "nginx:1.27") == f"$D tag {_OLD} nginx:1.27"
     assert "--type container web" in build_plan_command("web")
+    # The tag's own image too: a pull may have left the running one untagged.
+    assert "@@DC_REF_DIGESTS" in build_plan_command("web")
+    assert '-- "$ref"' in build_plan_command("web")
     with pytest.raises(DockerCommandError):
         build_retag_command("nginx", "nginx:1.27")
     with pytest.raises(DockerCommandError):

@@ -27,6 +27,7 @@ from app.ssh.docker_update import (
     parse_plan_output,
     parse_pull_output,
     parse_recreate_output,
+    parse_ref_digests,
     plan_from_inspect,
 )
 
@@ -482,6 +483,38 @@ def test_a_plain_container_without_image_inspect_is_still_planned() -> None:
 
     assert image == {}
     assert not plan.is_compose and plan.repo_digests == []
+
+
+def test_the_tags_own_digests_tell_a_pulled_image_from_a_local_build() -> None:
+    row = _inspect_row(Config={"Image": "traefik:v3.7", "Labels": None})
+    # The running image was left untagged by a later pull (no repo digests
+    # in Docker's containerd image store); the tag's image has one.
+    raw = (
+        json.dumps([row]) + "\n@@DC_SPLIT\n" + json.dumps([{"Id": _OLD, "RepoDigests": []}])
+        + "\n@@DC_REF_DIGESTS\ntraefik@sha256:" + "f" * 64 + " $(id)\n"
+    )
+    container, image = parse_plan_output(raw)
+
+    plan = plan_from_inspect(container, image, parse_ref_digests(raw))
+
+    assert plan.ref_digests == ["traefik@sha256:" + "f" * 64]
+    assert not plan.is_local and not plan.is_pinned
+    built = plan_from_inspect(container, image, parse_ref_digests(raw.split("@@DC_REF")[0]))
+    assert built.is_local
+
+
+@pytest.mark.parametrize(
+    ("ref", "pinned"),
+    [
+        ("redis:6.2-alpine@sha256:" + "a" * 64, True),
+        ("sha256:" + "a" * 64, True),
+        ("", True),
+        ("redis:6.2-alpine", False),
+    ],
+)
+def test_a_reference_by_digest_or_id_is_pinned(ref: str, pinned: bool) -> None:
+    row = _inspect_row(Config={"Image": ref, "Labels": None})
+    assert plan_from_inspect(row, {}).is_pinned is pinned
 
 
 @pytest.mark.parametrize(

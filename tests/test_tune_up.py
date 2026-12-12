@@ -508,3 +508,46 @@ async def test_scheduled_action_starts_a_tune_up(db_session_factory: Any) -> Non
     assert result.attempted == 1
     runs = await _runs(db_session_factory)
     assert runs[0].started_by == "schedule" and runs[0].options["reboot"] is False
+
+
+async def test_containers_that_cannot_be_pulled_are_named_apart_not_failed(
+    monkeypatch: Any,
+) -> None:
+    from app.db.models.docker import DockerJob, DockerJobKind, DockerJobStatus
+
+    def job(name: str, status: DockerJobStatus, note: str | None = None) -> DockerJob:
+        return DockerJob(
+            id=uuid.uuid4(),
+            machine_id=uuid.uuid4(),
+            kind=DockerJobKind.CONTAINER_UPDATE,
+            target=name,
+            status=status,
+            result={"note": note} if note else None,
+        )
+
+    finished = [
+        job("traefik", DockerJobStatus.SUCCEEDED),
+        job("web", DockerJobStatus.SKIPPED, "up_to_date"),
+        job("immich_redis", DockerJobStatus.SKIPPED, "pinned"),
+        job("mybuild", DockerJobStatus.SKIPPED, "local"),
+    ]
+
+    async def has_docker(_ctx: Any) -> bool:
+        return True
+
+    async def wait(_ctx: Any, _ids: list[str]) -> list[DockerJob]:
+        return finished
+
+    monkeypatch.setattr(task, "_has_docker", has_docker)
+    monkeypatch.setattr(task, "_wait_for_jobs", wait)
+    ctx = task._Ctx(uuid.uuid4(), uuid.uuid4(), tune_up.Options(), "admin", False)
+
+    status, detail = await task._step_docker_update(ctx, {"job_ids": ["x"]}, 0)
+
+    assert status == tune_up.STEP_OK
+    assert detail is not None
+    assert (detail["updated"], detail["current"], detail["failed"]) == (1, 1, 0)
+    assert [(i["name"], i["note"]) for i in detail["not_updatable"]] == [
+        ("immich_redis", "pinned"),
+        ("mybuild", "local"),
+    ]

@@ -179,7 +179,12 @@ async def _get(db_session_factory: Any, model: Any, row_id: uuid.UUID) -> Any:
 # --- Container updates and the vulnerability gate ---------------------------------
 
 
-def _inspect_output(ref: str = "nginx:1.27") -> str:
+def _inspect_output(
+    ref: str = "nginx:1.27",
+    *,
+    digests: list[str] | None = None,
+    ref_digests: list[str] | None = None,
+) -> str:
     labels = {
         "com.docker.compose.project": "shop",
         "com.docker.compose.service": "web",
@@ -193,8 +198,11 @@ def _inspect_output(ref: str = "nginx:1.27") -> str:
         "Config": {"Image": ref, "Labels": labels},
         "State": {"Running": True},
     }
-    image = {"RepoDigests": ["nginx@sha256:" + "d" * 64]}
-    return json.dumps([container]) + "\n@@DC_SPLIT\n" + json.dumps([image])
+    image = {"RepoDigests": ["nginx@sha256:" + "d" * 64] if digests is None else digests}
+    out = json.dumps([container]) + "\n@@DC_SPLIT\n" + json.dumps([image])
+    if ref_digests is not None:
+        out += "\n@@DC_REF_DIGESTS\n" + " ".join(ref_digests) + "\n"
+    return out
 
 
 def _scan_lines(image: str, findings: list[str], *, failed: bool = False) -> str:
@@ -356,9 +364,48 @@ async def test_a_container_pinned_to_a_digest_is_not_updated(
     await tasks._run_docker_job(str(job.id))
 
     stored = await _get(db_session_factory, DockerJob, job.id)
-    assert stored.status == DockerJobStatus.FAILED
-    assert "fixed image" in stored.error
+    # How it was set up, not a failure: skipped, with the reason.
+    assert stored.status == DockerJobStatus.SKIPPED
+    assert stored.result["note"] == "pinned"
+    assert stored.error is None
     assert machine_shell.started == []
+    assert machine_shell.notified == []
+
+
+async def test_an_image_built_on_the_machine_is_skipped_not_failed(
+    db_session_factory: Any, machine_shell: FakeMachine
+) -> None:
+    _machine_row, job = await _update_job(db_session_factory, "off")
+    machine_shell.answer(
+        "inspect --type container", _inspect_output(digests=[], ref_digests=[])
+    )
+
+    await tasks._run_docker_job(str(job.id))
+
+    stored = await _get(db_session_factory, DockerJob, job.id)
+    assert stored.status == DockerJobStatus.SKIPPED
+    assert stored.result["note"] == "local"
+    assert machine_shell.started == []
+
+
+async def test_a_running_image_left_untagged_by_a_pull_is_still_updated(
+    db_session_factory: Any, machine_shell: FakeMachine
+) -> None:
+    # The tag was pulled already (by hand, by Compose): the running image is
+    # untagged and — in Docker's containerd image store — lists no repo
+    # digests. The tag's image does, so it came from a registry.
+    _machine_row, job = await _update_job(db_session_factory, "off")
+    machine_shell.answer(
+        "inspect --type container",
+        _inspect_output("traefik:v3.7", digests=[], ref_digests=["traefik@sha256:" + "f" * 64]),
+    )
+    machine_shell.finishes(_pull_output())
+    machine_shell.finishes("@@DC_DONE\n")
+
+    await tasks._run_docker_job(str(job.id))
+
+    stored = await _get(db_session_factory, DockerJob, job.id)
+    assert stored.status == DockerJobStatus.SUCCEEDED
 
 
 # --- One job at a time, claimed once -------------------------------------------------

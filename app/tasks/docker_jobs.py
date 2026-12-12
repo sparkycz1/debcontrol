@@ -123,6 +123,7 @@ from app.ssh.docker_update import (
     parse_plan_output,
     parse_pull_output,
     parse_recreate_output,
+    parse_ref_digests,
     plan_from_inspect,
 )
 from app.ssh.exceptions import HostKeyError, SSHConnectionError
@@ -196,6 +197,15 @@ class _JobFailedError(Exception):
 
 class _NothingToDoError(Exception):
     """The job ends as skipped: there was nothing for it to do."""
+
+
+class _NotUpdatableError(Exception):
+    """The job ends as skipped: the container can't be updated by pulling
+    (`note` says why: "pinned" or "local")."""
+
+    def __init__(self, note: str, message: str) -> None:
+        super().__init__(message)
+        self.note = note
 
 
 class _JobCancelledError(Exception):
@@ -514,19 +524,24 @@ async def _inspect(
 ) -> tuple[ContainerPlan, dict[str, Any], dict[str, Any]]:
     output = await ctx.short(build_plan_command(name))
     container, image = parse_plan_output(output)
-    return plan_from_inspect(container, image), container, image
+    return plan_from_inspect(container, image, parse_ref_digests(output)), container, image
 
 
 def _check_updatable(plan: ContainerPlan) -> None:
-    if not plan.ref or "@" in plan.ref or plan.ref.startswith("sha256:"):
-        raise _JobFailedError(
-            "This container was created from a fixed image (an id or a digest), "
-            "so there is no newer image of its tag to update to."
+    """A container that can't be updated by pulling ends the job as skipped
+    — that's how it was set up (a pinned digest, a local build), not a
+    failure."""
+    if plan.is_pinned:
+        raise _NotUpdatableError(
+            "pinned",
+            "This container's image is pinned (by a digest or an image id), so it "
+            "keeps exactly that image; change the pin in its definition to update it.",
         )
-    if not plan.repo_digests:
-        raise _JobFailedError(
+    if plan.is_local:
+        raise _NotUpdatableError(
+            "local",
             "This container's image was built on the machine, not pulled from a "
-            "registry, so it can't be updated by pulling."
+            "registry, so it can't be updated by pulling; rebuild it instead.",
         )
 
 
@@ -1649,6 +1664,10 @@ async def _execute(session: AsyncSession, job: DockerJob) -> None:
                 select(DockerJob.cancel_requested_by).where(DockerJob.id == job.id)
             )
             await _close(ctx, DockerJobStatus.CANCELLED, f"Cancelled by {who or 'someone'}.")
+        except _NotUpdatableError as exc:
+            # The note says why, translated on the job's page.
+            ctx.result["note"] = exc.note
+            await _close(ctx, DockerJobStatus.SKIPPED)
         except docker_jobs.ProtectedError:
             await _close(ctx, DockerJobStatus.FAILED, docker_jobs.PROTECTED_MESSAGE)
         except (_JobFailedError, DockerCommandError, DockerAccessError, ValueError) as exc:

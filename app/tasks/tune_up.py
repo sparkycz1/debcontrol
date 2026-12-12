@@ -248,6 +248,11 @@ async def _wait_for_jobs(ctx: _Ctx, job_ids: list[str]) -> list[DockerJob] | Non
         )
 
 
+# `DockerJob.result["note"]` of a container update skipped because the
+# container can't be updated by pulling (`app.tasks.docker_jobs`).
+NOT_UPDATABLE_NOTES = ("pinned", "local")
+
+
 async def _step_docker_update(ctx: _Ctx, ref: dict[str, Any], index: int) -> StepResult:
     if not await _has_docker(ctx):
         return tune_up.STEP_SKIPPED, {"code": "no_docker"}
@@ -282,12 +287,21 @@ async def _step_docker_update(ctx: _Ctx, ref: dict[str, Any], index: int) -> Ste
         for job in finished
         if job.status in (DockerJobStatus.FAILED, DockerJobStatus.CANCELLED)
     ]
+    # Skipped because of how they are set up (a pinned digest, a local
+    # build): named apart from the ones already up to date.
+    not_updatable = [
+        {"name": job.target, "note": str((job.result or {}).get("note")), "job_id": str(job.id)}
+        for job in finished
+        if job.status == DockerJobStatus.SKIPPED
+        and (job.result or {}).get("note") in NOT_UPDATABLE_NOTES
+    ]
     detail = {
         "code": "containers",
         # Which containers and why, so the page can say it.
         "failures": failures[:20],
+        "not_updatable": not_updatable[:20],
         "updated": count[DockerJobStatus.SUCCEEDED.value],
-        "current": count[DockerJobStatus.SKIPPED.value],
+        "current": count[DockerJobStatus.SKIPPED.value] - len(not_updatable),
         "blocked": count[DockerJobStatus.BLOCKED.value],
         "failed": count[DockerJobStatus.FAILED.value] + count[DockerJobStatus.CANCELLED.value],
         "protected": protected,
