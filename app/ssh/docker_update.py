@@ -29,8 +29,12 @@ id) with the container's reference again; the image must still be there.
 An update the gate stops tags the old image back, so the reference keeps
 pointing at what runs and nothing deploys the stopped image by accident.
 
-Images built on the machine (no registry digest) can't be pulled and are
-reported as such.
+Images built on the machine can't be pulled and are reported as such: the
+running image has no registry digest *and* neither has the image its tag
+points at now. The second look matters: once the tag was pulled (by hand,
+by Compose, by an update interrupted after its pull), the running image is
+left untagged — and Docker's containerd image store then lists no repo
+digests for it at all, although it did come from a registry.
 """
 
 from __future__ import annotations
@@ -165,8 +169,20 @@ class ContainerPlan:
     compose_service: str = ""
     compose_working_dir: str = ""
     compose_files: list[str] = field(default_factory=list)
-    # The old image's own repo digests: empty = built on the machine.
+    # The old image's own repo digests, and those of the image its tag
+    # points at now: both empty = built on the machine.
     repo_digests: list[str] = field(default_factory=list)
+    ref_digests: list[str] = field(default_factory=list)
+
+    @property
+    def is_pinned(self) -> bool:
+        """Created from an image id or a digest: nothing newer under it."""
+        return not self.ref or "@" in self.ref or self.ref.startswith("sha256:")
+
+    @property
+    def is_local(self) -> bool:
+        """Built on the machine: no registry to pull it from."""
+        return not self.repo_digests and not self.ref_digests
 
     @property
     def is_compose(self) -> bool:
@@ -178,19 +194,37 @@ class ContainerPlan:
         )
 
 
+REF_DIGESTS_MARKER = "@@DC_REF_DIGESTS"
+
+
 def build_plan_command(name: str) -> str:
     if not is_container_name_valid(name):
         raise DockerCommandError(f'"{name}" is not a valid container name.')
     return (
         f"$D inspect --type container {q(name)} || exit 3; echo '@@DC_SPLIT'; "
         f"img=\"$($D inspect --type container --format '{{{{.Image}}}}' {q(name)})\"; "
-        '$D image inspect "$img"'
+        's=0; $D image inspect "$img" || s=$?; '
+        # What the container's tag points at now (it may have been pulled
+        # since the container was created): its repo digests.
+        f"echo '{REF_DIGESTS_MARKER}'; "
+        f"ref=\"$($D inspect --type container --format '{{{{.Config.Image}}}}' {q(name)})\"; "
+        "$D image inspect --format '{{join .RepoDigests \" \"}}' -- \"$ref\" 2>/dev/null; exit $s"
     )
+
+
+def parse_ref_digests(raw: str) -> list[str]:
+    """The repo digests of the image the container's tag points at now
+    (`build_plan_command`'s last section)."""
+    _, sep, tail = raw.partition(REF_DIGESTS_MARKER)
+    if not sep:
+        return []
+    return [part for part in tail.split() if "@sha256:" in part][:50]
 
 
 def parse_plan_output(raw: str) -> tuple[dict[str, Any], dict[str, Any]]:
     """(container inspect, image inspect) — raises `DockerCommandError` when
     either is missing."""
+    raw = raw.partition(REF_DIGESTS_MARKER)[0]
     first, sep, second = raw.partition("@@DC_SPLIT")
     try:
         containers = json.loads(first.strip()) if first.strip() else None
@@ -205,7 +239,9 @@ def parse_plan_output(raw: str) -> tuple[dict[str, Any], dict[str, Any]]:
     return containers[0], image
 
 
-def plan_from_inspect(container: dict[str, Any], image: dict[str, Any]) -> ContainerPlan:
+def plan_from_inspect(
+    container: dict[str, Any], image: dict[str, Any], ref_digests: list[str] | None = None
+) -> ContainerPlan:
     config = as_dict(container.get("Config"))
     labels = as_dict(config.get("Labels"))
     state = as_dict(container.get("State"))
@@ -222,6 +258,7 @@ def plan_from_inspect(container: dict[str, Any], image: dict[str, Any]) -> Conta
         compose_working_dir=str(labels.get("com.docker.compose.project.working_dir") or ""),
         compose_files=[part for part in files.split(",") if part],
         repo_digests=[str(d) for d in digests if isinstance(d, str)],
+        ref_digests=list(ref_digests or []),
     )
 
 

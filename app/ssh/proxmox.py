@@ -605,6 +605,9 @@ _VDEV_GROUPS = ("mirror", "raidz", "draid", "replacing", "spare", "logs", "cache
                 "spares", "special", "dedup")
 
 
+_ZPOOL_COUNT_RE = re.compile(r"[0-9]{1,15}(?:\.[0-9]{1,6})?")
+
+
 def _zpool_count(text: str) -> int | None:
     """A READ/WRITE/CKSUM column ("0", "12", "1.2K", "3M") as a number."""
     text = text.strip().upper()
@@ -612,10 +615,12 @@ def _zpool_count(text: str) -> int | None:
     if text[-1:] in ("K", "M", "G"):
         multiplier = {"K": 1_000, "M": 1_000_000, "G": 1_000_000_000}[text[-1]]
         text = text[:-1]
-    try:
-        return int(float(text) * multiplier)
-    except ValueError:
+    # Digits with an optional fraction only: float() would also take "inf",
+    # "nan", "1e999" or "1_0" (the weekly fuzz run found "inf" overflowing
+    # int()).
+    if not _ZPOOL_COUNT_RE.fullmatch(text):
         return None
+    return int(float(text) * multiplier)
 
 
 def _zpool_device(line: str, pool: str) -> dict[str, Any] | None:

@@ -301,3 +301,18 @@ async def test_disks_api(client: Any, db_session_factory: Any) -> None:
     events = (await client.get(f"/api/v1/disks/{disk_id}/events", headers=headers)).json()
     assert {e["kind"] for e in events} == {"first_seen", "counter"}
     assert (await client.get("/api/v1/disks?risk=nope", headers=headers)).status_code == 422
+
+
+@pytest.mark.parametrize("value", ["inf", "INF", "nan", "1e999", "1_0", "-1", "x", "", "K"])
+def test_zfs_error_counts_that_are_not_numbers_are_ignored(value: str) -> None:
+    # The weekly fuzz run found "inf" overflowing int(); a count is digits
+    # with an optional fraction and unit; a row without one is left out.
+    status = (
+        "  pool: tank\n state: ONLINE\nconfig:\n\n"
+        "\tNAME    STATE     READ WRITE CKSUM\n"
+        "\ttank    ONLINE       0     0     0\n"
+        f"\t  sdb1  ONLINE   {value or '?'}     0     0\n"
+    )
+    pools = parse_zfs_pools("tank\t100\t50\t50\t1\t50\tONLINE", status)
+    assert pools is not None
+    assert pools[0]["devices"] == []

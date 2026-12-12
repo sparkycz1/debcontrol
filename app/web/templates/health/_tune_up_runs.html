@@ -37,6 +37,14 @@
                   {% endfor %}
                 </ul>
               {% endif %}
+              {% if step.detail and step.detail.not_updatable %}
+                <p class="hint">{{ t(request, "tune_up.detail.not_updatable", count=(step.detail.not_updatable | length)) }}</p>
+                <ul class="table-summary">
+                  {% for item in step.detail.not_updatable %}
+                    <li><a href="/machines/{{ run.machine_id }}/docker/jobs/{{ item.job_id }}">{{ item.name }}</a>: {{ t(request, "docker.job.note." ~ item.note) }}</li>
+                  {% endfor %}
+                </ul>
+              {% endif %}
               {% if step.key == 'system_update' and step.ref and step.ref.update_run_id %}
                 <a href="/machines/{{ run.machine_id }}/updates/{{ step.ref.update_run_id }}">{{ t(request, "machine.updates.details") }}</a>
               {% endif %}

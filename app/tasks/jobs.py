@@ -41,6 +41,7 @@ from typing import Any
 
 import asyncssh
 from sqlalchemy import delete, func, select, update
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.audit import log_event
@@ -2882,15 +2883,36 @@ async def _follow_update_run(
     # most once per _PROGRESS_COMMIT_INTERVAL_SECONDS — apt can emit
     # output far faster than that, and every call here is a DB write.
     last_progress_commit = 0.0
+    # The database can blink while an update runs — Docker restarting on
+    # debcontrol's own host, a DNS hiccup ("Temporary failure in name
+    # resolution"). The live output is best effort: a failed write is
+    # rolled back and skipped, and the run is reloaded once the database
+    # answers again, instead of the next write failing on the broken
+    # transaction (PendingRollbackError) and the task dying half way.
+    run_id = run.id
+    db_lost = False
 
     async def _persist_partial_output(text: str) -> None:
-        nonlocal last_progress_commit
+        nonlocal last_progress_commit, db_lost
         now = time.monotonic()
         if now - last_progress_commit < _PROGRESS_COMMIT_INTERVAL_SECONDS:
             return
         last_progress_commit = now
-        run.output = _truncate_output(text)
-        await session.commit()
+        try:
+            if db_lost:
+                await _reload_after_db_loss(session, run, machine)
+                db_lost = False
+            run.output = _truncate_output(text)
+            await session.commit()
+        except DB_CONNECTION_ERRORS as exc:
+            db_lost = True
+            logger.warning(
+                "Live output of update run %s not saved, the database is unreachable: %s",
+                run_id,
+                exc,
+            )
+            with contextlib.suppress(Exception):
+                await session.rollback()
 
     result = await detached_updates.follow(
         machine,
@@ -2900,6 +2922,8 @@ async def _follow_update_run(
         _run_deadline_seconds(run, app_settings.update_timeout_seconds),
         on_output=_persist_partial_output,
     )
+    if db_lost:
+        await _wait_for_db(session, run, machine, run_id)
     # A resumed run's notes (and nothing else) came before the job's log.
     notes = "\n".join(line for line in earlier.splitlines() if line.startswith(_NOTE_PREFIX))
     output = f"{notes}\n{result.output}" if notes else result.output
@@ -2944,6 +2968,44 @@ async def _follow_update_run(
             if result.state == "lost"
             else "The update's log on the machine is gone.",
         )
+
+
+# What a lost database connection raises: SQLAlchemy's wrapped driver
+# errors, or the bare socket error (a failed DNS lookup is an OSError) when
+# a new connection can't even be opened.
+DB_CONNECTION_ERRORS: tuple[type[BaseException], ...] = (DBAPIError, OSError)
+# How long an update run waits for the database to come back before giving
+# up — the run then stays "running" and the stale-run sweep
+# (`_reconcile_update_runs`) picks it up again later.
+_DB_RETRY_DELAYS_SECONDS = (2.0, 5.0, 10.0, 20.0, 30.0, 60.0)
+
+
+async def _reload_after_db_loss(session: AsyncSession, *objs: object) -> None:
+    """After a rollback, load what the run's code reads again (a rolled
+    back session expires everything)."""
+    with contextlib.suppress(Exception):
+        await session.rollback()
+    for obj in objs:
+        if obj is not None:
+            await session.refresh(obj)
+
+
+async def _wait_for_db(
+    session: AsyncSession, run: MachineUpdateRun, machine: Machine | None, run_id: uuid.UUID
+) -> None:
+    """Retry `_reload_after_db_loss` until the database answers; raises the
+    last error when it doesn't within `_DB_RETRY_DELAYS_SECONDS`."""
+    for delay in (*_DB_RETRY_DELAYS_SECONDS, None):
+        try:
+            await _reload_after_db_loss(session, run, machine)
+            return
+        except DB_CONNECTION_ERRORS as exc:
+            if delay is None:
+                raise
+            logger.warning(
+                "Update run %s waits for the database (%s); retrying in %ss", run_id, exc, delay
+            )
+            await asyncio.sleep(delay)
 
 
 _NOTE_PREFIX = "[debcontrol] "
