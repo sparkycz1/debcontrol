@@ -36,6 +36,7 @@ from app.services.machine_actions import (
     trigger_check_updates,
     trigger_updates,
 )
+from app.services.update_batches import ROLLOUT_ALL, ROLLOUT_CANARY, ROLLOUT_ONE_BY_ONE
 from app.ssh.power import PowerAction
 from app.web.machine_search import machine_search_clause
 from app.web.routes.machines_list import _MACHINE_LIST_PAGE_SIZE
@@ -314,11 +315,19 @@ async def trigger_all_machines_update(
     current_user: User = Depends(get_current_user),
     strategy: UpgradeStrategy = Form(...),
     snapshot_before: bool = Form(False),
+    health_gate: bool = Form(False),
+    rollout: str = Form(ROLLOUT_ALL),
 ) -> Response:
     machines = await _all_visible_machines(db, current_user)
 
     batch_id, skipped = await trigger_updates(
-        db, machines, strategy, snapshot_before=snapshot_before
+        db,
+        machines,
+        strategy,
+        snapshot_before=snapshot_before,
+        health_gate=health_gate,
+        rolling=rollout == ROLLOUT_ONE_BY_ONE,
+        canary=rollout == ROLLOUT_CANARY,
     )
 
     await log_event(
@@ -327,7 +336,13 @@ async def trigger_all_machines_update(
         action="all_machines.updates.run",
         summary=f"Triggered {strategy.value.replace('_', '-')} on all machines",
         target_type="all_machines",
-        details={"strategy": strategy.value, "batch_id": str(batch_id), "skipped": skipped},
+        details={
+            "strategy": strategy.value,
+            "batch_id": str(batch_id),
+            "skipped": skipped,
+            "rollout": rollout,
+            "health_gate": health_gate,
+        },
     )
 
     redirect_url = f"/machine-groups/batches/{batch_id}"
@@ -460,7 +475,13 @@ def _batch_context(
         "runs": runs,
         "batch_id": batch_id,
         "counts": counts,
-        "has_pending": counts.unfinished > 0,
+        # Also while a finished run's health gate is still being evaluated.
+        "has_pending": counts.unfinished > 0
+        or any(
+            run.health_gate and run.health_outcome is None and run.status.value == "succeeded"
+            for run in runs
+        ),
+        "rollout_mode": update_batches.rollout_mode(runs),
         # "Run again on the failed ones", once nothing is running any more.
         "can_retry": (
             counts.failed > 0
@@ -726,10 +747,18 @@ async def trigger_group_update(
     current_user: User = Depends(get_current_user),
     strategy: UpgradeStrategy = Form(...),
     snapshot_before: bool = Form(False),
+    health_gate: bool = Form(False),
+    rollout: str = Form(ROLLOUT_ALL),
 ) -> Response:
     group = await _get_group_or_404(group_id, db, current_user)
     batch_id, skipped = await trigger_updates(
-        db, group.machines, strategy, snapshot_before=snapshot_before
+        db,
+        group.machines,
+        strategy,
+        snapshot_before=snapshot_before,
+        health_gate=health_gate,
+        rolling=rollout == ROLLOUT_ONE_BY_ONE,
+        canary=rollout == ROLLOUT_CANARY,
     )
 
     await log_event(
@@ -740,7 +769,13 @@ async def trigger_group_update(
         target_type="machine_group",
         target_id=group.id,
         target_label=group.name,
-        details={"strategy": strategy.value, "batch_id": str(batch_id), "skipped": skipped},
+        details={
+            "strategy": strategy.value,
+            "batch_id": str(batch_id),
+            "skipped": skipped,
+            "rollout": rollout,
+            "health_gate": health_gate,
+        },
     )
 
     redirect_url = f"/machine-groups/batches/{batch_id}"

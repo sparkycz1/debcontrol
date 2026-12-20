@@ -116,3 +116,83 @@ async def test_api_search(client: Any, db_session_factory: Any) -> None:
 
     short = await client.get("/api/v1/search", params={"q": "a"}, headers=headers)
     assert short.status_code == 422
+
+
+async def test_search_finds_disks_containers_stacks_guests_and_runbooks(
+    client: Any, db_session_factory: Any
+) -> None:
+    from app.db.models.disk import Disk
+    from app.db.models.docker import DockerStack
+    from app.db.models.runbook import Runbook
+
+    async with db_session_factory() as db:
+        host = Machine(
+            name="pve1",
+            ip_address="10.0.0.9",
+            port=22,
+            username="root",
+            auth_method=AuthMethod.PASSWORD,
+            docker_status="ok",
+            docker_containers=[
+                {"name": "zephyr-web", "image": "nginx:1.29", "compose_project": "zephyr"},
+                {"name": "db", "image": "postgres:18"},
+            ],
+            docker_inventory={"projects": [{"name": "zephyr"}, {"name": "other"}]},
+            pve_guests=[
+                {"vmid": 111, "name": "zephyr-vm", "type": "qemu", "node": "pve1"},
+                {"vmid": 112, "name": "plain", "type": "lxc", "node": "pve1"},
+            ],
+            pve_guest_details={"112": {"ips": ["192.168.77.12"]}},
+        )
+        db.add(host)
+        await db.flush()
+        db.add_all(
+            [
+                Disk(model="Samsung SSD 990", serial="ZEPHYR123", machine_id=host.id,
+                     machine_name="pve1", device="nvme0n1"),
+                DockerStack(machine_id=host.id, name="zephyr-managed", source="editor"),
+                Runbook(name="Zephyr restart", description="Restart the stack", steps=[]),
+            ]
+        )
+        await db.commit()
+
+    headers = await _api_token(client)
+    found = await client.get("/api/v1/search", params={"q": "zephyr"}, headers=headers)
+    kinds = {group["kind"]: group["hits"] for group in found.json()["results"]}
+    assert [h["label"] for h in kinds["containers"]] == ["zephyr-web"]
+    assert kinds["containers"][0]["href"].endswith("/docker/containers/zephyr-web")
+    assert {h["label"] for h in kinds["stacks"]} == {"zephyr", "zephyr-managed"}
+    assert [h["label"] for h in kinds["guests"]] == ["zephyr-vm"]
+    assert kinds["guests"][0]["href"].endswith("/proxmox/guests/111")
+    assert kinds["disks"][0]["detail"].startswith("ZEPHYR123")
+    assert kinds["runbooks"][0]["label"] == "Zephyr restart"
+
+    # A guest by one of its addresses; "db" only as a container name.
+    by_ip = await client.get("/api/v1/search", params={"q": "192.168.77"}, headers=headers)
+    assert {g["kind"] for g in by_ip.json()["results"]} == {"guests"}
+    page = await client.get("/search", params={"q": "zephyr"})
+    assert "Proxmox guests" in page.text and "Samsung SSD 990" in page.text
+
+
+async def test_docker_and_guests_stay_within_the_accounts_groups(
+    client: Any, login_as: Any, db_session_factory: Any
+) -> None:
+    async with db_session_factory() as db:
+        db.add(
+            Machine(
+                name="hidden",
+                ip_address="10.0.0.8",
+                port=22,
+                username="root",
+                auth_method=AuthMethod.PASSWORD,
+                docker_status="ok",
+                docker_containers=[{"name": "zephyr-secret", "image": "x"}],
+            )
+        )
+        other = MachineGroup(name="Nobody")
+        db.add(other)
+        await db.commit()
+        other_id = other.id
+    await login_as(client, permissions={Permission.MACHINE_VIEW}, group_ids={other_id})
+    page = await client.get("/search", params={"q": "zephyr"})
+    assert "zephyr-secret" not in page.text

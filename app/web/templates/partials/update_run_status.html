@@ -1,6 +1,7 @@
 <div
   id="update-run-status"
-  {% if run.status.value in ('pending', 'running') %}
+  {% if run.status.value in ('pending', 'running')
+        or (run.health_gate and run.health_outcome is none and run.status.value == 'succeeded') %}
   hx-get="/machines/{{ run.machine_id }}/updates/{{ run.id }}/status"
   hx-trigger="every 3s, live-update-run from:body"
   data-live-doorbell
@@ -24,6 +25,33 @@
       <span class="badge {{ 'badge-error' if run.reboot_outcome in ('not_back', 'failed') else ('badge-warn' if run.reboot_outcome == 'rebooted' else '') }}">{{ t(request, "machine.update_run.reboot_outcome." ~ run.reboot_outcome) }}</span>
     {% endif %}
   </p>
+
+  {% if run.health_gate %}
+    {% set diff = (run.health_after or {}).get('diff') or {} %}
+    <div class="health-gate" aria-live="polite">
+      <p>
+        {{ t(request, "health_gate.label") }}
+        {% if run.health_outcome == 'same' %}
+          <span class="badge badge-ok">{{ t(request, "health_gate.outcome.same") }}</span>
+        {% elif run.health_outcome == 'worse' %}
+          <span class="badge badge-error">{{ t(request, "health_gate.outcome.worse") }}</span>
+        {% elif run.health_outcome == 'unknown' %}
+          <span class="badge">{{ t(request, "health_gate.outcome.unknown") }}</span>
+        {% elif run.status.value == 'failed' %}
+          <span class="badge">{{ t(request, "health_gate.outcome.skipped") }}</span>
+        {% else %}
+          <span class="badge badge-warn">{{ t(request, "health_gate.outcome.pending") }}</span>
+        {% endif %}
+      </p>
+      {% if run.health_outcome == 'worse' %}
+        <ul class="health-gate-diff">
+          {% if diff.failed_units %}<li>{{ t(request, "health_gate.diff.failed_units") }} <code>{{ diff.failed_units | join(', ') }}</code></li>{% endif %}
+          {% if diff.stopped_containers %}<li>{{ t(request, "health_gate.diff.stopped_containers") }} <code>{{ diff.stopped_containers | join(', ') }}</code></li>{% endif %}
+          {% if diff.failing_checks %}<li>{{ t(request, "health_gate.diff.failing_checks") }} {{ diff.failing_checks | join(', ') }}</li>{% endif %}
+        </ul>
+      {% endif %}
+    </div>
+  {% endif %}
 
   {% if run.snapshot_name %}
     <p class="hint">

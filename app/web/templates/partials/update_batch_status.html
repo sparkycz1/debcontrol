@@ -8,7 +8,9 @@
   hx-swap="outerHTML"
   {% endif %}
 >
-  <p>{{ batch_progress(request, counts) }}</p>
+  <p>{{ batch_progress(request, counts) }}
+    {% if rollout_mode and rollout_mode != 'all_at_once' %} · {{ t(request, "rollout." ~ rollout_mode) }}{% endif %}
+  </p>
   <table class="data-table">
     <thead>
       <tr>
@@ -27,6 +29,14 @@
           <td>
             {{ run_status_badge(request, run) }}
             {% if run.hold_order and run.status.value == 'pending' %}<div class="table-summary">{{ t(request, "self_host.run_held") }}</div>{% endif %}
+            {% if rollout_mode == 'canary' and run.rollout_position == 0 %}<div class="table-summary">{{ t(request, "rollout.canary_run") }}</div>{% endif %}
+            {% if run.health_outcome == 'worse' %}
+              <div><span class="badge badge-error">{{ t(request, "health_gate.outcome.worse") }}</span></div>
+            {% elif run.health_outcome == 'same' %}
+              <div class="table-summary">{{ t(request, "health_gate.outcome.same") }}</div>
+            {% elif run.health_gate and run.health_outcome is none and run.status.value == 'succeeded' %}
+              <div class="table-summary">{{ t(request, "health_gate.outcome.pending") }}</div>
+            {% endif %}
             {% if run.error %}<div class="table-summary">{{ run.error }}</div>{% endif %}
           </td>
           <td>{{ run.finished_at | local_time('%Y-%m-%d %H:%M:%S %Z') if run.finished_at else '—' }}</td>

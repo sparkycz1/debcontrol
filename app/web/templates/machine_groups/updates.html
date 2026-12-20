@@ -18,6 +18,7 @@
     </p>
     <form method="post" action="/machine-groups/{{ group.id }}/updates" class="form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      {% set rollout_choice = true %}
       {% include "partials/upgrade_strategy_fields.html" %}
       <button type="submit" class="button">{{ t(request, "groups.updates.run_update") }}</button>
     </form>

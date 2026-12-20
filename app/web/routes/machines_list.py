@@ -61,6 +61,7 @@ from app.services.saved_views import (
     delete_saved_view,
     list_saved_views,
 )
+from app.services.update_batches import ROLLOUT_ALL, ROLLOUT_CANARY, ROLLOUT_ONE_BY_ONE
 from app.ssh.power import PowerAction
 from app.web.flash import read_flash, sign_flash
 from app.web.machine_search import (
@@ -903,6 +904,8 @@ async def bulk_trigger_updates(
     machine_ids: list[uuid.UUID] = Form(default=[]),
     strategy: UpgradeStrategy = Form(...),
     snapshot_before: bool = Form(False),
+    health_gate: bool = Form(False),
+    rollout: str = Form(ROLLOUT_ALL),
 ) -> Response:
     machines = await _get_machines_by_ids(machine_ids, db, current_user)
     if not machines:
@@ -912,7 +915,13 @@ async def bulk_trigger_updates(
         )
 
     batch_id, skipped = await trigger_updates(
-        db, machines, strategy, snapshot_before=snapshot_before
+        db,
+        machines,
+        strategy,
+        snapshot_before=snapshot_before,
+        health_gate=health_gate,
+        rolling=rollout == ROLLOUT_ONE_BY_ONE,
+        canary=rollout == ROLLOUT_CANARY,
     )
     await log_event(
         db,
@@ -922,7 +931,13 @@ async def bulk_trigger_updates(
             f'Triggered {strategy.value.replace("_", "-")} on '
             f"{len(machines)} selected machine(s)"
         ),
-        details={"strategy": strategy.value, "batch_id": str(batch_id), "skipped": skipped},
+        details={
+            "strategy": strategy.value,
+            "batch_id": str(batch_id),
+            "skipped": skipped,
+            "rollout": rollout,
+            "health_gate": health_gate,
+        },
     )
     redirect_url = f"/machine-groups/batches/{batch_id}"
     if skipped:

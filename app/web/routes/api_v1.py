@@ -70,6 +70,7 @@ import re
 import uuid
 from dataclasses import asdict
 from datetime import UTC, date, datetime
+from typing import Literal
 
 # NOT the builtin `TimeoutError` — `celery.exceptions.TimeoutError` does not
 # subclass it, so catching the builtin around `AsyncResult.get(timeout=...)`
@@ -304,6 +305,16 @@ def _update_run_to_dict(run: MachineUpdateRun) -> dict[str, object]:
             "type": run.snapshot_type,
             "note": run.snapshot_note,
             "rolled_back_at": _isoformat(run.snapshot_rolled_back_at),
+        },
+        # Its wave in a rolling/canary batch (null = all at once).
+        "rollout_position": run.rollout_position,
+        # The health gate (app.services.update_health_gate): outcome is
+        # same / worse / unknown, or null (not asked for, or not over yet);
+        # `diff` names what got worse.
+        "health_gate": {
+            "requested": run.health_gate,
+            "outcome": run.health_outcome,
+            "diff": (run.health_after or {}).get("diff"),
         },
         "started_at": _isoformat(run.started_at),
         "finished_at": _isoformat(run.finished_at),
@@ -1862,6 +1873,11 @@ class _BulkMachineIds(BaseModel):
 class _BulkUpdatesTrigger(_BulkMachineIds):
     strategy: UpgradeStrategy
     snapshot_before: bool = False
+    # Compare failed units / running containers / endpoint checks before and
+    # after (app.services.update_health_gate); worse stops the rollout.
+    health_gate: bool = False
+    # all_at_once / canary (one machine first, then the rest) / one_by_one.
+    rollout: Literal["all_at_once", "canary", "one_by_one"] = "all_at_once"
 
 
 class _BulkPowerAction(_BulkMachineIds):
@@ -1913,7 +1929,13 @@ async def bulk_trigger_updates_api(
 ) -> dict[str, object]:
     machines = await _get_machines_by_ids(payload.machine_ids, db, user)
     batch_id, skipped = await trigger_updates(
-        db, machines, payload.strategy, snapshot_before=payload.snapshot_before
+        db,
+        machines,
+        payload.strategy,
+        snapshot_before=payload.snapshot_before,
+        health_gate=payload.health_gate,
+        rolling=payload.rollout == "one_by_one",
+        canary=payload.rollout == "canary",
     )
     await log_event(
         db,
@@ -2109,6 +2131,12 @@ class _UpdatesTrigger(BaseModel):
     # managed Proxmox host first; a guest whose snapshot fails is not
     # updated. Machines that are not such guests are updated as usual.
     snapshot_before: bool = False
+    # Compare failed units / running containers / endpoint checks before and
+    # after (app.services.update_health_gate); worse stops the rollout.
+    health_gate: bool = False
+    # Batches only (a group, all machines; ignored for one machine):
+    # all_at_once / canary (one machine first, then the rest) / one_by_one.
+    rollout: Literal["all_at_once", "canary", "one_by_one"] = "all_at_once"
 
 
 @router.post("/machines/{machine_id}/updates", dependencies=[_action_updates])
@@ -2129,6 +2157,7 @@ async def trigger_machine_update_api(
         machine_id=machine.id,
         strategy=payload.strategy,
         snapshot_before=payload.snapshot_before,
+        health_gate=payload.health_gate,
     )
     db.add(run)
     await db.commit()
@@ -3001,7 +3030,13 @@ async def trigger_all_machines_update_api(
 ) -> dict[str, object]:
     machines = await _visible_machines(db, user)
     batch_id, skipped = await trigger_updates(
-        db, machines, payload.strategy, snapshot_before=payload.snapshot_before
+        db,
+        machines,
+        payload.strategy,
+        snapshot_before=payload.snapshot_before,
+        health_gate=payload.health_gate,
+        rolling=payload.rollout == "one_by_one",
+        canary=payload.rollout == "canary",
     )
     await log_event(
         db,
@@ -3082,7 +3117,13 @@ async def trigger_group_update_api(
 ) -> dict[str, object]:
     group = await _get_group_or_404(group_id, db, user)
     batch_id, skipped = await trigger_updates(
-        db, group.machines, payload.strategy, snapshot_before=payload.snapshot_before
+        db,
+        group.machines,
+        payload.strategy,
+        snapshot_before=payload.snapshot_before,
+        health_gate=payload.health_gate,
+        rolling=payload.rollout == "one_by_one",
+        canary=payload.rollout == "canary",
     )
     await log_event(
         db,
