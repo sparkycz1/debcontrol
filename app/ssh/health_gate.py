@@ -8,7 +8,7 @@ from __future__ import annotations
 from typing import TypedDict
 
 from app.db.models.machine import Machine
-from app.ssh import shell
+from app.ssh import services, shell
 from app.ssh.client import open_connection
 
 # Each name is one line; a section that can't be read says so with a marker
@@ -16,8 +16,7 @@ from app.ssh.client import open_connection
 COMMAND = (
     "echo ===FAILED===; "
     "if command -v systemctl >/dev/null 2>&1; then echo @@OK; "
-    "systemctl --failed --plain --no-legend --no-pager 2>/dev/null "
-    "| awk '$2 != \"not-found\" {print $1}'; "
+    f"{services.FAILED_EXISTING_UNITS}; "
     "fi; "
     "echo ===CONTAINERS===; "
     "if command -v docker >/dev/null 2>&1; then "

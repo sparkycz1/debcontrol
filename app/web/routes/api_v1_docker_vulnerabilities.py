@@ -67,7 +67,9 @@ async def fleet_vulnerabilities_api(
 ) -> dict[str, Any]:
     """Every critical and high vulnerability in the latest image scans of
     the visible machines, most severe and widespread first (at most 500;
-    `truncated` when there were more — narrow with `q`, a CVE or package)."""
+    `truncated` when there were more — narrow with `q`, a CVE, package or
+    image). `places` names the first few images it is in and the
+    containers that run them; `GET /vulnerabilities/{vuln_id}` lists all."""
     rows, truncated = await docker_acceptances.fleet_overview(
         db, await _visible_ids(db, user), query=q
     )
@@ -81,6 +83,17 @@ async def fleet_vulnerabilities_api(
                 "images": r.images,
                 "fixable": r.fixable,
                 "accepted": r.accepted,
+                # The first few images it is in, and their containers.
+                "places": [
+                    {
+                        "machine_id": str(p.machine_id),
+                        "machine_name": p.machine_name,
+                        "image": p.image_ref,
+                        "image_id": p.image_id,
+                        "containers": p.containers,
+                    }
+                    for p in r.places
+                ],
             }
             for r in rows
         ],
@@ -113,6 +126,7 @@ async def fleet_vulnerability_api(
                 "pkg": o.pkg,
                 "installed": o.installed,
                 "fixed": o.fixed,
+                "containers": o.containers,
             }
             for o in found
         ],

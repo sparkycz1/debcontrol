@@ -6,10 +6,14 @@ the faster monitoring history."""
 
 from __future__ import annotations
 
+import shutil
+import subprocess
 import uuid
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
+import pytest
 from sqlalchemy import select
 
 from app.db.models.machine import AuthMethod, Machine
@@ -23,7 +27,7 @@ from app.services import (
     vanished_series,
 )
 from app.services.machine_health import AuditSummary, Thresholds
-from app.ssh import facts, monitoring
+from app.ssh import facts, health_gate, monitoring, services
 
 NOW = datetime(2026, 11, 28, 12, 0, tzinfo=UTC)
 
@@ -66,8 +70,50 @@ def test_facts_keep_the_virtualization_kind() -> None:
     assert facts.parse_facts_output("===VIRT===\nnone\n")["virtualization"] == "none"
 
 
-def test_a_removed_units_lingering_failure_is_not_collected() -> None:
-    assert """awk '$2 != "not-found" {print $1}'""" in monitoring.MONITORING_COMMAND
+# A fake `systemctl`: four failed units — one fine, one whose package was
+# removed after a daemon-reload ("not-found"), one removed without one
+# (still "loaded", its file gone), one SysV script still on disk.
+_FAKE_SYSTEMCTL = r"""#!/bin/sh
+if [ "$1" = "--failed" ]; then
+  echo "nginx.service loaded failed failed nginx"
+  echo "● fancontrol.service not-found failed failed fancontrol.service"
+  echo "oldpkg.service loaded failed failed Old package"
+  echo "legacy.service loaded failed failed LSB: legacy"
+  exit 0
+fi
+unit="$5"
+case "$3" in
+  LoadState) case "$unit" in fancontrol.service) echo not-found;; *) echo loaded;; esac;;
+  FragmentPath) case "$unit" in
+      nginx.service) echo "$ROOT/nginx.service";;
+      oldpkg.service) echo "$ROOT/oldpkg.service";;
+      *) echo;;
+    esac;;
+  SourcePath) case "$unit" in legacy.service) echo "$ROOT/init.d/legacy";; *) echo;; esac;;
+esac
+"""
+
+
+@pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
+def test_a_removed_units_lingering_failure_is_not_collected(tmp_path: Path) -> None:
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    fake = bin_dir / "systemctl"
+    fake.write_text(_FAKE_SYSTEMCTL)
+    fake.chmod(0o755)
+    (tmp_path / "nginx.service").write_text("")
+    (tmp_path / "init.d").mkdir()
+    (tmp_path / "init.d" / "legacy").write_text("")
+    result = subprocess.run(  # noqa: S603 - fixed command, test-only fake binary
+        ["bash", "-c", services.FAILED_EXISTING_UNITS],  # noqa: S607
+        env={"PATH": f"{bin_dir}:/usr/bin:/bin", "ROOT": str(tmp_path)},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert result.stdout.split() == ["nginx.service", "legacy.service"]
+    assert services.FAILED_EXISTING_UNITS in monitoring.MONITORING_COMMAND
+    assert services.FAILED_EXISTING_UNITS in health_gate.COMMAND
 
 
 # --- Security audit -------------------------------------------------------

@@ -28,7 +28,7 @@ import asyncssh
 
 from app.db.models.machine import Machine
 from app.ssh import connectivity as connectivity_probe
-from app.ssh import proxmox, ups
+from app.ssh import proxmox, services, ups
 from app.ssh.connectivity import Connectivity
 from app.ssh.exceptions import CommandTimeoutError, describe_command_timeout
 from app.ssh.pool import machine_connection
@@ -348,12 +348,12 @@ MONITORING_COMMAND = (
     "-x tmpfs -x devtmpfs -x squashfs -x overlay -x efivarfs 2>/dev/null | tail -n +2; "
     # `@@OK` first — telling "systemd, nothing failed" apart from "no
     # systemd" — then one failed unit name per line. A unit whose file is
-    # gone (package removed, LOAD "not-found") is left out: it lingers in
-    # the failed list until `systemctl reset-failed`, but no longer exists.
+    # gone (package removed) is left out: it lingers in the failed list
+    # until `systemctl reset-failed`, but no longer exists
+    # (`app.ssh.services.FAILED_EXISTING_UNITS`).
     "echo ===FAILED_SERVICES===; "
     "if command -v systemctl >/dev/null 2>&1; then echo @@OK; "
-    "systemctl --failed --plain --no-legend --no-pager 2>/dev/null "
-    "| awk '$2 != \"not-found\" {print $1}'; "
+    f"{services.FAILED_EXISTING_UNITS}; "
     "fi; "
     f"{_DOCKER_COLLECT}; "
     # UPS state through NUT — app.ssh.ups.

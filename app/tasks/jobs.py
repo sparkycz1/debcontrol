@@ -32,6 +32,7 @@ import asyncio
 import contextlib
 import json
 import logging
+import secrets
 import shlex
 import time
 import uuid
@@ -1899,8 +1900,34 @@ def _note_host_key_change(machine: Machine, exc: SSHConnectionError) -> bool:
     return True
 
 
+def _is_deadlock(exc: BaseException) -> bool:
+    """PostgreSQL ended this transaction to break a deadlock (SQLSTATE
+    40P01). Repeating it a moment later normally works."""
+    orig = getattr(exc, "orig", None)
+    return (
+        getattr(orig, "sqlstate", None) == "40P01"
+        or getattr(orig, "pgcode", None) == "40P01"
+        or "deadlock detected" in str(exc)
+    )
+
+
 @background_problems.track("monitoring")
 async def _sample_machine_monitoring(machine_id: str) -> dict[str, Any]:
+    """`_take_monitoring_sample`, once more after a short pause when
+    PostgreSQL picked its commit to break a deadlock. Seen with
+    TimescaleDB around midnight UTC, when the first rows of a new day's
+    chunk arrive from several machines at once."""
+    try:
+        return await _take_monitoring_sample(machine_id)
+    except DBAPIError as exc:
+        if not _is_deadlock(exc):
+            raise
+        logger.info("Monitoring sample of %s hit a deadlock; trying again", machine_id)
+        await asyncio.sleep(0.5 + secrets.randbelow(1500) / 1000)
+        return await _take_monitoring_sample(machine_id)
+
+
+async def _take_monitoring_sample(machine_id: str) -> dict[str, Any]:
     """Connect to one machine and take one CPU/RAM/disk/failed-services
     sample for the Monitoring tab. Requires a pinned host key — machines
     without one are skipped. Unlike facts/packages/services, this *appends*
@@ -2472,6 +2499,43 @@ async def _delete_ids_in_batches(session: AsyncSession, model: Any, ids: list[uu
     return len(ids)
 
 
+async def _delete_history_rows(
+    session: AsyncSession,
+    model: Any,
+    time_column: Any,
+    conditions: tuple[Any, ...],
+    cutoff: datetime,
+    on_timescale: bool,
+) -> int:
+    """Delete `model`'s rows matching `conditions` older than `cutoff`.
+
+    On PostgreSQL in batches by id (`_delete_in_batches`). On TimescaleDB
+    the old rows sit in compressed chunks, where a DELETE by id has to
+    decompress every chunk and runs into TimescaleDB's decompression limit
+    ("tuple decompression limit exceeded"). There it deletes by the time
+    column (and the segment column in `conditions`), one day of rows per
+    transaction, oldest first, so TimescaleDB only opens the matching
+    segments."""
+    if not on_timescale:
+        return await _delete_in_batches(session, model, (*conditions, time_column < cutoff))
+    oldest_query = select(func.min(time_column)).where(*conditions, time_column < cutoff)
+    oldest = (await session.execute(oldest_query)).scalar_one_or_none()
+    deleted = 0
+    while oldest is not None:
+        if oldest.tzinfo is None:
+            oldest = oldest.replace(tzinfo=UTC)
+        end = min(oldest + timedelta(days=1), cutoff)
+        await timescale.allow_decompression(session)
+        result = await session.execute(delete(model).where(*conditions, time_column < end))
+        await session.commit()
+        deleted += max(getattr(result, "rowcount", 0) or 0, 0)
+        if end >= cutoff:
+            break
+        # The next oldest row, not just the next day: history can have gaps.
+        oldest = (await session.execute(oldest_query)).scalar_one_or_none()
+    return deleted
+
+
 async def _drop_old_history_chunks(
     session: AsyncSession,
     machine_retentions: list[tuple[uuid.UUID, int | None]],
@@ -2524,7 +2588,8 @@ async def _purge_old_monitoring_samples() -> None:
 
         now = datetime.now(UTC)
         chunks_dropped = 0
-        if await timescale.enabled(session):
+        on_timescale = await timescale.enabled(session)
+        if on_timescale:
             chunks_dropped = await _drop_old_history_chunks(
                 session, rows, default_retention_days, now
             )
@@ -2535,30 +2600,33 @@ async def _purge_old_monitoring_samples() -> None:
                 continue
             cutoff = now - timedelta(days=retention_days)
 
-            total_deleted += await _delete_in_batches(
+            total_deleted += await _delete_history_rows(
                 session,
                 MachineMonitoringSample,
-                (
-                    MachineMonitoringSample.machine_id == machine_id,
-                    MachineMonitoringSample.sampled_at < cutoff,
-                ),
+                MachineMonitoringSample.sampled_at,
+                (MachineMonitoringSample.machine_id == machine_id,),
+                cutoff,
+                on_timescale,
             )
-            total_deleted += await _delete_in_batches(
+            total_deleted += await _delete_history_rows(
                 session,
                 MachineReachabilitySample,
-                (
-                    MachineReachabilitySample.machine_id == machine_id,
-                    MachineReachabilitySample.checked_at < cutoff,
-                ),
+                MachineReachabilitySample.checked_at,
+                (MachineReachabilitySample.machine_id == machine_id,),
+                cutoff,
+                on_timescale,
             )
 
         # Endpoint check history follows the fleet-wide default only (a check
         # belongs to no machine, so there's no per-machine override to apply).
         if default_retention_days:
-            total_deleted += await _delete_in_batches(
+            total_deleted += await _delete_history_rows(
                 session,
                 EndpointCheckResult,
-                (EndpointCheckResult.checked_at < now - timedelta(days=default_retention_days),),
+                EndpointCheckResult.checked_at,
+                (),
+                now - timedelta(days=default_retention_days),
+                on_timescale,
             )
             # A disk's readings follow the fleet-wide default too (a disk
             # moves between machines); its events are kept for good.

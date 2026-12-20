@@ -2237,16 +2237,23 @@ th[data-sort][aria-sort="descending"]::after { content: " \2193"; color: var(--c
 /* Docker containers: names, numbers and status stay on one line; ports
    and image give way first (full text on hover). The row's start/stop
    buttons sit under the name, so the table needs no actions column. */
-.containers-table th, .containers-table td { padding: 0.5rem 0.65rem; vertical-align: top; }
+.containers-table th, .containers-table td { padding: 0.5rem 0.55rem; vertical-align: top; }
 .containers-table .cell-truncate { max-width: 13rem; display: inline-block; vertical-align: bottom; }
-.containers-table .cell-name { min-width: 11rem; }
-.containers-table .cell-image { min-width: 10rem; max-width: 18rem; }
+.containers-table .cell-name { min-width: 9rem; overflow-wrap: anywhere; }
+.containers-table .cell-image { min-width: 9rem; max-width: 16rem; overflow-wrap: anywhere; }
+/* Counts wrap onto a second line rather than widening the table. */
+.containers-table td.col-vulns { white-space: normal; min-width: 7rem; max-width: 11rem; }
+.containers-table .col-vulns .severity-compact { flex-wrap: wrap; }
+/* CPU over memory, so the column stays narrow. */
+.containers-table td.cell-usage { white-space: nowrap; }
+.containers-table .usage-mem { display: block; }
+.containers-table .usage-sep { display: none; }
 .containers-table .cell-image-ref { display: flex; flex-wrap: wrap; gap: var(--space-1); align-items: center; min-width: 0; }
-.containers-table .cell-image .cell-truncate { display: block; max-width: 100%; min-width: 0; }
+.containers-table .cell-image .cell-truncate { display: block; max-width: 15rem; min-width: 0; }
 .containers-table .vulns-inline { display: none; margin-top: var(--space-1); }
 .containers-table .cell-links { max-width: 14rem; }
 .containers-table .cell-links .cell-truncate { max-width: 12rem; }
-.containers-table .cell-status { min-width: 9rem; }
+.containers-table .cell-status { min-width: 7.5rem; }
 .cell-select { width: 2.25rem; }
 /* --- Docker stacks: services as chips, one state per stack --- */
 .section-gap { margin-top: var(--space-6); }
@@ -2484,7 +2491,9 @@ a.state-tile { text-decoration: none; }
 .table-cards-wrap { container-type: inline-size; position: relative; } /* keeps visually-hidden labels inside the scroll box */
 /* Half a screen: the containers' vulnerability counts move under the
    image instead of taking a column of their own. */
-@container (44rem <= width < 66rem) {
+@container (44rem <= width < 76rem) {
+  .containers-table .cell-image .cell-truncate { max-width: 10rem; }
+  .containers-table .cell-links .cell-truncate { max-width: 7rem; }
   .containers-table .col-vulns { display: none; }
   .containers-table .vulns-inline { display: block; }
 }
@@ -3089,6 +3098,9 @@ a.calendar-entry:hover { background: var(--color-surface-raised); }
 
 /* A list without bullets (accepted vulnerabilities). */
 .plain-list { list-style: none; padding: 0; margin: 0; }
+.vuln-places { min-width: 16rem; }
+.vuln-places .plain-list li + li { margin-top: 0.25rem; }
+.vuln-places code { overflow-wrap: anywhere; }
 .plain-list li + li { margin-top: var(--space-3); }
 /* A panel below a table on the same page, not glued to it. */
 .section-spaced { margin-top: var(--space-5); }

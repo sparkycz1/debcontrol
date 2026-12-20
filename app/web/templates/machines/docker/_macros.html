@@ -218,7 +218,7 @@
   <td class="cell-nowrap cell-usage" data-label="{{ t(request, 'docker.usage') }}" data-sort-value="{{ c.cpu_percent if c.cpu_percent is number else -1 }}">
     {%- if c.cpu_percent is number or c.mem_bytes is number -%}
       {% if c.cpu_percent is number %}{{ '%.1f' | format(c.cpu_percent) }} %{% endif %}
-      {% if c.mem_bytes is number %}<span class="table-muted">· {{ c.mem_bytes | filesizeformat(true) }}</span>{% endif %}
+      {% if c.mem_bytes is number %}<span class="table-muted usage-mem"><span class="usage-sep">· </span>{{ c.mem_bytes | filesizeformat(true) }}</span>{% endif %}
     {%- else -%}<span class="table-muted">—</span>{%- endif -%}
   </td>
 {%- endmacro %}

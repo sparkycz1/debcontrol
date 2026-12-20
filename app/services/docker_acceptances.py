@@ -19,7 +19,7 @@ to find every scan a vulnerability is in.
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -40,6 +40,8 @@ MAX_DAYS = 365
 MAX_REASON = 500
 # How many rows the fleet list shows at most.
 FLEET_LIMIT = 500
+# How many places (machine + image) a row of the fleet list names.
+PLACES_PER_ROW = 4
 
 
 def repository_key(image_ref: str) -> str:
@@ -235,6 +237,18 @@ async def expire(db: AsyncSession) -> int:
 
 
 @dataclass
+class Place:
+    """One image a vulnerability is in, on one machine, and the
+    containers there that run it (from the machine's last inventory)."""
+
+    machine_id: uuid.UUID
+    machine_name: str
+    image_ref: str
+    image_id: str
+    containers: list[str]
+
+
+@dataclass
 class FleetRow:
     vuln_id: str
     severity: str
@@ -242,6 +256,67 @@ class FleetRow:
     images: int
     fixable: bool
     accepted: bool
+    # The first `PLACES_PER_ROW` places, by machine and image name.
+    places: list[Place] = field(default_factory=list)
+
+
+async def containers_by_image(
+    db: AsyncSession, machine_ids: set[uuid.UUID]
+) -> dict[tuple[uuid.UUID, str], list[str]]:
+    """`(machine id, image ref) → container names` from the machines' last
+    container lists — how a scan (kept per image) maps to containers."""
+    found: dict[tuple[uuid.UUID, str], list[str]] = {}
+    ids = sorted(machine_ids)
+    for start in range(0, len(ids), 500):
+        result = await db.execute(
+            select(Machine.id, Machine.docker_containers).where(
+                Machine.id.in_(ids[start : start + 500])
+            )
+        )
+        for machine_id, containers in result.all():
+            for c in containers or []:
+                if isinstance(c, dict) and c.get("name") and c.get("image"):
+                    found.setdefault((machine_id, str(c["image"])), []).append(str(c["name"]))
+    for names in found.values():
+        names.sort()
+    return found
+
+
+async def _places(
+    db: AsyncSession, vuln_ids: list[str], visible_machine_ids: Any
+) -> dict[str, list[Place]]:
+    """The first `PLACES_PER_ROW` places of each of `vuln_ids`."""
+    if not vuln_ids:
+        return {}
+    result = await db.execute(
+        select(
+            DockerImageFinding.vuln_id,
+            Machine.id,
+            Machine.name,
+            DockerImageScan.image_ref,
+            DockerImageScan.image_id,
+        )
+        .distinct()
+        .join(DockerImageScan, DockerImageScan.id == DockerImageFinding.scan_id)
+        .join(Machine, Machine.id == DockerImageFinding.machine_id)
+        .where(
+            DockerImageFinding.vuln_id.in_(vuln_ids),
+            DockerImageFinding.machine_id.in_(visible_machine_ids),
+        )
+        .order_by(DockerImageFinding.vuln_id, Machine.name, DockerImageScan.image_ref)
+    )
+    places: dict[str, list[Place]] = {}
+    for vuln_id, machine_id, machine_name, image_ref, image_id in result.all():
+        row = places.setdefault(str(vuln_id), [])
+        if len(row) < PLACES_PER_ROW:
+            row.append(Place(machine_id, machine_name, image_ref or "", image_id, []))
+    containers = await containers_by_image(
+        db, {p.machine_id for row in places.values() for p in row}
+    )
+    for row in places.values():
+        for p in row:
+            p.containers = containers.get((p.machine_id, p.image_ref), [])
+    return places
 
 
 async def fleet_overview(
@@ -267,6 +342,9 @@ async def fleet_overview(
         stmt = stmt.where(
             DockerImageFinding.vuln_id.ilike(f"%{needle}%")
             | DockerImageFinding.pkg.ilike(f"%{needle}%")
+            | DockerImageFinding.scan_id.in_(
+                select(DockerImageScan.id).where(DockerImageScan.image_ref.ilike(f"%{needle}%"))
+            )
         )
     # "critical" < "high" alphabetically, so min() is the most severe.
     stmt = stmt.order_by(
@@ -276,6 +354,8 @@ async def fleet_overview(
     ).limit(FLEET_LIMIT + 1)
     rows = (await db.execute(stmt)).all()
     accepted = {a.vuln_id for a in await active(db)}
+    shown = rows[:FLEET_LIMIT]
+    places = await _places(db, [str(r[0]) for r in shown], visible_machine_ids)
     result = [
         FleetRow(
             vuln_id=str(vuln_id),
@@ -284,8 +364,9 @@ async def fleet_overview(
             images=int(images),
             fixable=bool(fixed),
             accepted=str(vuln_id) in accepted,
+            places=places.get(str(vuln_id), []),
         )
-        for vuln_id, severity, machines, images, fixed in rows[:FLEET_LIMIT]
+        for vuln_id, severity, machines, images, fixed in shown
     ]
     return result, len(rows) > FLEET_LIMIT
 
@@ -299,6 +380,7 @@ class Occurrence:
     pkg: str
     installed: str
     fixed: str
+    containers: list[str] = field(default_factory=list)
 
 
 async def occurrences(
@@ -316,6 +398,8 @@ async def occurrences(
         .order_by(Machine.name, DockerImageScan.image_ref, DockerImageFinding.pkg)
         .limit(FLEET_LIMIT)
     )
+    rows = (await db.execute(stmt)).all()
+    containers = await containers_by_image(db, {machine.id for _, _, machine in rows})
     return [
         Occurrence(
             machine=machine,
@@ -325,6 +409,7 @@ async def occurrences(
             pkg=finding.pkg,
             installed=finding.installed,
             fixed=finding.fixed,
+            containers=containers.get((machine.id, scan.image_ref), []),
         )
-        for finding, scan, machine in (await db.execute(stmt)).all()
+        for finding, scan, machine in rows
     ]

@@ -27,6 +27,7 @@
           <tr>
             <th data-sort="text">{{ t(request, "docker.vulns.id") }}</th>
             <th data-sort="text">{{ t(request, "docker.vulns.severity") }}</th>
+            <th>{{ t(request, "security.containers.where") }}</th>
             <th data-sort="number">{{ t(request, "security.containers.machines") }}</th>
             <th data-sort="number">{{ t(request, "security.containers.images") }}</th>
             <th data-sort="text">{{ t(request, "docker.vulns.fixed") }}</th>
@@ -40,6 +41,19 @@
                 {% if row.accepted %}<span class="badge badge-tag">{{ t(request, "security.containers.accepted") }}</span>{% endif %}
               </td>
               <td data-label="{{ t(request, 'docker.vulns.severity') }}"><span class="badge {{ 'badge-error' if row.severity == 'critical' else 'badge-warn' }}">{{ t(request, "docker.severity." ~ row.severity) }}</span></td>
+              <td data-label="{{ t(request, 'security.containers.where') }}" class="vuln-places">
+                <ul class="plain-list">
+                  {% for p in row.places %}
+                    <li>
+                      {% if p.containers %}<strong>{{ p.containers | join(", ") }}</strong>{% else %}<span class="table-muted">{{ t(request, "security.containers.no_container") }}</span>{% endif %}
+                      <span class="table-muted">· <a href="/machines/{{ p.machine_id }}/docker/images/{{ p.image_id }}/vulnerabilities?q={{ row.vuln_id | urlencode }}"><code>{{ p.image_ref or p.image_id[7:19] }}</code></a> · {{ p.machine_name }}</span>
+                    </li>
+                  {% endfor %}
+                </ul>
+                {% if row.images > (row.places | length) %}
+                  <a class="table-muted" href="/security/containers/{{ row.vuln_id | urlencode }}">{{ t(request, "security.containers.more_places", count=(row.images - (row.places | length))) }}</a>
+                {% endif %}
+              </td>
               <td data-label="{{ t(request, 'security.containers.machines') }}">{{ row.machines }}</td>
               <td data-label="{{ t(request, 'security.containers.images') }}">{{ row.images }}</td>
               <td data-label="{{ t(request, 'docker.vulns.fixed') }}">{% if row.fixable %}{{ t(request, "docker.yes") }}{% else %}<span class="table-muted">{{ t(request, "docker.vulns.no_fix") }}</span>{% endif %}</td>
