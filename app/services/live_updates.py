@@ -57,6 +57,21 @@ KIND_DOCKER = "docker"
 # A new monitoring sample: the Overview's live cards redraw. Frequent, so
 # the browser never turns it into a notification (live-updates.js).
 KIND_MONITORING = "monitoring"
+# A system update run started or ended (the run page, a group's batch
+# page). Rung on the machine and on the fleet, since a batch page spans
+# machines.
+KIND_UPDATE_RUN = "update-run"
+# A security audit started or ended (the machine's Security tab and
+# Security -> Audit).
+KIND_AUDIT = "audit"
+# Fleet-only: a runbook run or a tune-up step moved on. The pages that show
+# them span machines, and the message names none.
+KIND_RUNBOOK = "runbook"
+KIND_TUNE_UP = "tune-up"
+
+# Machine kinds that a page spanning machines also shows, so they ring the
+# fleet channel as well.
+_ALSO_FLEET = frozenset({KIND_UPDATES, KIND_DOCKER, KIND_UPDATE_RUN, KIND_AUDIT})
 
 
 def channel_for(machine_id: str) -> str:
@@ -83,10 +98,11 @@ async def _publish(channel: str, kind: Kind) -> None:
 async def publish_machine_event(machine_id: str, kind: Kind) -> None:
     """Rings one machine's channel — and, for a change a fleet page shows
     (update availability on the machine list and dashboard, a finished
-    Docker job on Docker -> Containers and Settings), the fleet channel
+    Docker job on Docker -> Containers and Settings, an update run on a
+    group's batch page, an audit on Security -> Audit), the fleet channel
     too."""
     await _publish(channel_for(machine_id), kind)
-    if kind in (KIND_UPDATES, KIND_DOCKER):
+    if kind in _ALSO_FLEET:
         await publish_fleet_event(kind)
 
 

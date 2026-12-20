@@ -1,0 +1,8 @@
+{# The reply being written (GET /ai/conversations/{id}/draft, see
+   app/services/ai_live.py): plain text while it streams, the typing dots
+   before the first words. #}
+{% if draft %}
+  <div class="chat-bubble-content chat-draft">{{ draft }}</div>
+{% else %}
+  <div class="chat-typing"><span></span><span></span><span></span></div>
+{% endif %}

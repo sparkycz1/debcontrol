@@ -37,6 +37,7 @@ from app.db.models.machine_update_run import MachineUpdateRun, UpdateRunStatus, 
 from app.db.models.security_audit import SecurityAudit, SecurityAuditStatus
 from app.db.models.tune_up import TuneUpRun
 from app.services import docker_actions, docker_jobs, machine_health, tune_up
+from app.services.live_updates import KIND_TUNE_UP, publish_fleet_event
 from app.ssh.docker_prune import PruneOptions
 from app.tasks import jobs
 from app.tasks.celery_app import celery_app
@@ -111,6 +112,7 @@ async def _save_step(run_id: uuid.UUID, index: int, **changes: Any) -> None:
         run.steps = steps
         run.heartbeat_at = datetime.now(UTC)
         await db.commit()
+    await publish_fleet_event(KIND_TUNE_UP)
 
 
 async def _beat_forever(run_id: uuid.UUID) -> None:
@@ -532,6 +534,7 @@ async def _finish(run_id: uuid.UUID, status: str | None, error: str | None = Non
         run.finished_at = datetime.now(UTC)
         await db.commit()
         await tune_up.kick(db)
+    await publish_fleet_event(KIND_TUNE_UP)
 
 
 async def _run_tune_up(run_id: str, resume_from: str | None = None) -> None:

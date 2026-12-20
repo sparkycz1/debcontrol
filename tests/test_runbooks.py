@@ -130,11 +130,19 @@ async def test_create_preview_run_and_see_the_result(
         return _Result()
 
     monkeypatch.setattr(jobs, "run_command", fake_run)
+    rung: list[str] = []
+
+    async def fake_ring(kind: str) -> None:
+        rung.append(kind)
+
+    monkeypatch.setattr(jobs, "publish_fleet_event", fake_ring)
     await jobs._run_runbook(queued[0][1][0])
     await jobs._run_runbook(queued[0][1][0])  # a second delivery does nothing
     page = await client.get(batch_url)
 
     assert seen == ["sudo systemctl stop redis.service", "sudo systemctl start redis.service"]
+    # Started, each step done, finished: the batch page re-fetches each time.
+    assert rung == ["runbook"] * 4
     assert "exited with status 5" in page.text and "Unit not found." in page.text
     assert "hx-get" not in page.text
     async with db_session_factory() as db:

@@ -66,12 +66,24 @@ class FakeClient(BaseAiClient):
         return []
 
     async def send(
-        self, messages: list[Any], tools: list[Any], model: str, system_prompt: str
+        self,
+        messages: list[Any],
+        tools: list[Any],
+        model: str,
+        system_prompt: str,
+        *,
+        on_text: Any = None,
     ) -> ChatTurnResult:
         self.calls.append(
             {"messages": list(messages), "tools": list(tools), "model": model}
         )
-        return self.results.pop(0)
+        result = self.results.pop(0)
+        if on_text is not None and result.text:
+            # Streamed like a real provider: the text in two pieces.
+            half = len(result.text) // 2
+            await on_text(result.text[:half])
+            await on_text(result.text[half:])
+        return result
 
     def build_user_message(self, text: str, images: Any = ()) -> Any:
         if images:
@@ -277,7 +289,7 @@ async def test_conversation_page_shows_disabled_form_while_awaiting_reply(
     assert "hello there" in page.text
     assert "disabled" in page.text
     assert f'hx-get="/ai/conversations/{conversation_id}/messages-panel"' in page.text
-    assert 'hx-trigger="every 2s"' in page.text
+    assert 'hx-trigger="every 15s, live-ai-done from:body"' in page.text
 
 
 async def test_messages_panel_stops_polling_once_the_reply_arrives(
@@ -668,7 +680,7 @@ async def test_confirming_a_shell_command_runs_it_and_asks_for_a_summary(
         ("app.tasks.ai_jobs.execute_ai_actions", (str(conversation_id), str(message_id), [0]), {})
     ]
     panel = await client.get(f"/ai/conversations/{conversation_id}/messages-panel")
-    assert 'hx-trigger="every 2s"' in panel.text  # polls until it is done
+    assert 'hx-trigger="every 15s, live-ai-done from:body"' in panel.text  # polls until it is done
 
     # The job: runs it, keeps the output per machine, asks for a summary
     # with no tools, and marks the output message as such.

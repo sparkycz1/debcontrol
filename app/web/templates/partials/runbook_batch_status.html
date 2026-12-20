@@ -2,7 +2,8 @@
   id="runbook-batch-status"
   {% if has_pending %}
   hx-get="/runbooks/runs/{{ batch_id }}/status"
-  hx-trigger="every 3s"
+  hx-trigger="every 20s, live-runbook from:body throttle:1s"
+  data-live-doorbell
   hx-swap="outerHTML"
   {% endif %}
 >

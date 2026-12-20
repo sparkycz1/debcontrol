@@ -20,14 +20,28 @@
 // it's shown again, and a viewer mid-way through something inside a block
 // (focus in it, an open menu) is waited for.
 //
-// No-op on a page without a `[data-live-fleet]` element.
+// Every message is also dispatched as a `live-<kind>` event on
+// `document.body`, the same event live-updates.js fires on a machine page,
+// so an htmx panel that follows a job spanning machines (a group's update
+// batch, runbook runs, a tune-up, Security -> Audit) re-fetches itself on
+// `hx-trigger="every 30s, live-update-run from:body"` instead of polling
+// every few seconds. Such a page marks any element `data-live-doorbell`;
+// its value, when set, is another socket path of this site to listen on
+// instead of the fleet's (the AI chat: `/ai/conversations/<id>/live/ws`).
+//
+// No-op on a page without a `[data-live-fleet]` or `[data-live-doorbell]`
+// element.
 (() => {
   "use strict";
 
-  if (!document.querySelector("[data-live-fleet]")) return;
+  if (!document.querySelector("[data-live-fleet], [data-live-doorbell]")) return;
 
   const scheme = window.location.protocol === "https:" ? "wss" : "ws";
-  const url = `${scheme}://${window.location.host}/machines/live/ws`;
+  const doorbell = document.querySelector("[data-live-doorbell]");
+  const custom = doorbell ? doorbell.getAttribute("data-live-doorbell") || "" : "";
+  // Only a path on this same host ("/x", never "//host" or a full URL).
+  const path = /^\/[A-Za-z0-9/_-]*$/.test(custom) ? custom : "/machines/live/ws";
+  const url = `${scheme}://${window.location.host}${path}`;
 
   const QUIET_MS = 1500; // wait this long after the last message of a burst
   const MIN_GAP_MS = 5000; // and never refresh more often than this
@@ -52,6 +66,12 @@
     } catch {
       // Not JSON: treat as "something changed".
     }
+    // Only the closed set of kinds live_updates.py sends: a name of
+    // lowercase letters and dashes.
+    if (/^[a-z][a-z-]{0,31}$/.test(kind)) {
+      document.body.dispatchEvent(new Event(`live-${kind}`));
+    }
+    if (!document.querySelector("[data-live-fleet]")) return;
     pendingKinds.add(kind);
     onChange();
   }

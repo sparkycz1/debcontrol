@@ -47,7 +47,9 @@
     </div>
   {% endif %}
 
-  <section class="panel chat-panel">
+  {# The conversation's own live socket (app/web/routes/live_ws.py): the
+     worker rings it while a reply streams and when it is stored. #}
+  <section class="panel chat-panel" data-live-doorbell="/ai/conversations/{{ conversation.id }}/live/ws">
     <div class="chat-scroll" data-ai-chat-scroll>
       {% include "partials/ai_messages_panel.html" %}
     </div>

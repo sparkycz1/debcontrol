@@ -79,7 +79,14 @@ from app.db.models.security_audit import SecurityAuditStatus
 from app.db.models.user import AiCommandMode, User
 from app.db.session import get_db
 from app.i18n import get_locale, translate
-from app.services import ai_actions, ai_attachments, ai_export, machine_timeline, security_audit
+from app.services import (
+    ai_actions,
+    ai_attachments,
+    ai_export,
+    ai_live,
+    machine_timeline,
+    security_audit,
+)
 from app.services.access_scope import machines_visible_to
 from app.services.endpoint_check_history import load_check_history
 from app.tasks import ai_jobs
@@ -745,12 +752,48 @@ async def conversation_messages_panel(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ) -> Response:
-    """Polled every ~2s by `partials/ai_messages_panel.html` while
-    `awaiting_reply` — a plain DB read, no provider call of its own — so the
-    conversation page picks up the assistant's reply as soon as `_run_turn`
-    commits it, instead of the human having to reload."""
+    """Re-fetched by `partials/ai_messages_panel.html` while a reply is
+    coming or a command runs — when the worker rings the conversation's
+    channel (`ai-done`, see `app.services.ai_live`), with a slow interval
+    as the fallback — a plain DB read, no provider call of its own."""
     conversation = await _get_conversation(db, conversation_id, user)
     return await _render_messages_panel(request, db, conversation)
+
+
+@router.get("/conversations/{conversation_id}/draft")
+async def conversation_draft(
+    request: Request,
+    conversation_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> Response:
+    """The reply written so far (`app.services.ai_live`), as plain text in
+    the waiting bubble — re-fetched on each `ai-draft` ring. Rendered as
+    text, not Markdown: half a code block would come out wrong, and the
+    finished reply replaces it within a second anyway."""
+    conversation = await _get_conversation(db, conversation_id, user)
+    draft = await ai_live.read_draft(request.app.state.redis, conversation.id)
+    return templates.TemplateResponse(
+        request, "partials/ai_draft.html", {"conversation": conversation, "draft": draft}
+    )
+
+
+@router.post("/conversations/{conversation_id}/stop", dependencies=[Depends(verify_csrf)])
+async def stop_reply(
+    request: Request,
+    conversation_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> Response:
+    """Stop the reply being written: the worker cancels the provider call
+    and keeps the text so far, marked as stopped (`app.tasks.ai_jobs`).
+    Only while a reply is awaited; otherwise there is nothing to stop."""
+    conversation = await _get_conversation(db, conversation_id, user)
+    if _is_awaiting_reply(await _get_messages(db, conversation.id)):
+        await ai_live.request_stop(request.app.state.redis, conversation.id)
+    if request.headers.get("HX-Request") == "true":
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+    return _redirect_to(conversation)
 
 
 async def _read_images(uploads: list[UploadFile]) -> list[tuple[str, str, bytes]]:

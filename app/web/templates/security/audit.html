@@ -30,7 +30,7 @@
   {% endif %}
 
   <div id="audit-table"
-    {% if any_active %}hx-get="/security/audit" hx-select="#audit-table" hx-trigger="every 10s" hx-swap="outerHTML"{% endif %}>
+    {% if any_active %}hx-get="/security/audit" hx-select="#audit-table" hx-trigger="every 60s, live-audit from:body throttle:1s" hx-swap="outerHTML" data-live-doorbell{% endif %}>
   {% if rows %}
     <div class="monitoring-table-wrap">
       <table class="data-table">

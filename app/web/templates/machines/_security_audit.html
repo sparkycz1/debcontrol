@@ -116,7 +116,7 @@
 {% endmacro %}
 
 <div id="security-audit"
-  {% if active %}hx-get="/machines/{{ machine.id }}/security" hx-trigger="every 5s" hx-swap="outerHTML"{% endif %}>
+  {% if active %}hx-get="/machines/{{ machine.id }}/security" hx-trigger="every 30s, live-audit from:body throttle:1s" hx-swap="outerHTML" data-live-doorbell{% endif %}>
 
   {% if current and (current is not sameas shown) %}
     <section class="panel">

@@ -5,7 +5,8 @@
   id="tune-up-runs"
   {% if view.open %}
   hx-get="/health/tune-up/{{ view.batch_id }}?partial=1"
-  hx-trigger="every 5s"
+  hx-trigger="every 30s, live-tune-up from:body throttle:1s"
+  data-live-doorbell
   hx-swap="outerHTML"
   {% endif %}
 >

@@ -110,6 +110,8 @@
     services: tr("kind.services", "Services refreshed"),
     updates: tr("kind.updates", "Update availability changed"),
     docker: tr("kind.docker", "Docker changed"),
+    "update-run": tr("kind.update_run", "System update started or finished"),
+    audit: tr("kind.audit", "Security audit started or finished"),
   };
 
   function notificationsWanted() {

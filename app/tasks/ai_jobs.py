@@ -33,6 +33,7 @@ one.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -67,7 +68,8 @@ from app.db.models.machine_change import MachineChange
 from app.db.models.machine_update_run import MachineUpdateRun, UpdateRunStatus
 from app.db.models.notification_rule import NotificationEventType
 from app.db.models.user import AiCommandMode, User
-from app.services import ai_actions, ai_attachments
+from app.i18n import get_locale, translate
+from app.services import ai_actions, ai_attachments, ai_live
 from app.services.fleet_stats import compute_fleet_stats
 from app.services.notifications import notify
 from app.tasks.celery_app import celery_app
@@ -152,9 +154,101 @@ async def _persist_assistant_error(
     return {"ok": False, "error": message}
 
 
+async def _answer_tool_calls(
+    db: Any, owner: User, result: ChatTurnResult, pending_actions: list[dict[str, Any]]
+) -> list[tuple[ToolCall, str]]:
+    """What the model is told about each tool call it made: a read-only
+    tool's output, or (for a mutating one, recorded in `pending_actions`)
+    that it was proposed, refused or starts on its own."""
+    outputs: list[tuple[ToolCall, str]] = []
+    for call in result.tool_calls:
+        spec = TOOL_SPECS.get(call.name)
+        if spec is not None and not spec.mutating:
+            # Read-only: safe to execute here and now.
+            outputs.append((call, await execute_read_only_tool(db, owner, call)))
+            continue
+        # Mutating (or unknown): recorded only. Permission check #2
+        # happens inside build_pending_action, which records a
+        # `denied` entry rather than dropping the call.
+        entry = await build_pending_action(db, owner, call)
+        pending_actions.append(entry)
+        if entry.get("status") == "denied":
+            feedback = str(entry.get("reason") or "Refused.")
+        elif call.name in ai_actions.AUTO_RUN_TOOLS and owner.ai_mode == AiCommandMode.ALLOW:
+            feedback = _AUTO_RUN_FEEDBACK
+        else:
+            feedback = _PROPOSAL_FEEDBACK
+        outputs.append((call, feedback))
+    return outputs
+
+
+class _TurnStoppedError(Exception):
+    """The conversation's owner pressed Stop (`app.services.ai_live`)."""
+
+
+# How often a running provider call looks for a Stop.
+_STOP_POLL_SECONDS = 0.5
+
+
+async def _send_or_stop(call: Any, live: ai_live.DraftWriter) -> ChatTurnResult:
+    """Await one provider call, cancelling it (which closes its HTTP
+    stream) as soon as the owner presses Stop."""
+    task: asyncio.Future[ChatTurnResult] = asyncio.ensure_future(call)
+    try:
+        while True:
+            done, _pending = await asyncio.wait({task}, timeout=_STOP_POLL_SECONDS)
+            if done:
+                return task.result()
+            if await live.stop_requested():
+                raise _TurnStoppedError
+    finally:
+        if not task.done():
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await task
+
+
+async def _persist_stopped(
+    db: Any, conversation_id: uuid.UUID, owner: User, partial: str
+) -> dict[str, Any]:
+    """Keep what the model wrote before Stop, marked as stopped (in the
+    owner's language). Like an error, it is not replayed to the provider
+    (`provider_native=None`), and anything the stopped turn proposed is
+    dropped, so nothing runs."""
+    note = "*" + translate(get_locale(owner.locale), "ai.chat.stopped_note") + "*"
+    text = partial.strip()
+    db.add(
+        AiMessage(
+            conversation_id=conversation_id,
+            role=AiMessageRole.ASSISTANT,
+            content=f"{text}\n\n{note}" if text else note,
+            provider_native=None,
+        )
+    )
+    await db.commit()
+    return {"ok": False, "error": "stopped", "stopped": True}
+
+
 async def _run_turn(
     conversation_id: str,
     user_message: str | None = None,
+    *,
+    allow_tools: bool,
+    tool_output: bool = False,
+) -> dict[str, Any]:
+    """Run one provider turn and persist the assistant's reply, streaming
+    it to the open chat page as it is written (`app.services.ai_live`);
+    the page is rung once more when the reply (or an error) is stored."""
+    async with ai_live.DraftWriter(conversation_id) as live:
+        return await _run_turn_live(
+            conversation_id, user_message, live, allow_tools=allow_tools, tool_output=tool_output
+        )
+
+
+async def _run_turn_live(
+    conversation_id: str,
+    user_message: str | None,
+    live: ai_live.DraftWriter,
     *,
     allow_tools: bool,
     tool_output: bool = False,
@@ -234,12 +328,24 @@ async def _run_turn(
         final_text: str | None = None
 
         for round_index in range(MAX_TOOL_ROUNDTRIPS):
+            await live.reset()
             try:
-                result: ChatTurnResult = await client.send(
-                    messages, tools, conversation.model_id, system_prompt(owner)
+                if await live.stop_requested():
+                    raise _TurnStoppedError
+                result: ChatTurnResult = await _send_or_stop(
+                    client.send(
+                        messages,
+                        tools,
+                        conversation.model_id,
+                        system_prompt(owner),
+                        on_text=live.append,
+                    ),
+                    live,
                 )
             except AiProviderError as exc:
                 return await _persist_assistant_error(db, conversation.id, str(exc))
+            except _TurnStoppedError:
+                return await _persist_stopped(db, conversation.id, owner, live.text)
 
             conversation.input_tokens += max(result.input_tokens, 0)
             conversation.output_tokens += max(result.output_tokens, 0)
@@ -260,29 +366,7 @@ async def _run_turn(
                 turn_native.append(result.raw_assistant_message)
                 break
 
-            outputs: list[tuple[ToolCall, str]] = []
-            for call in result.tool_calls:
-                spec = TOOL_SPECS.get(call.name)
-                if spec is not None and not spec.mutating:
-                    # Read-only: safe to execute here and now.
-                    outputs.append((call, await execute_read_only_tool(db, owner, call)))
-                    continue
-                # Mutating (or unknown): recorded only. Permission check #2
-                # happens inside build_pending_action, which records a
-                # `denied` entry rather than dropping the call.
-                entry = await build_pending_action(db, owner, call)
-                pending_actions.append(entry)
-                if entry.get("status") == "denied":
-                    feedback = str(entry.get("reason") or "Refused.")
-                elif (
-                    call.name in ai_actions.AUTO_RUN_TOOLS
-                    and owner.ai_mode == AiCommandMode.ALLOW
-                ):
-                    feedback = _AUTO_RUN_FEEDBACK
-                else:
-                    feedback = _PROPOSAL_FEEDBACK
-                outputs.append((call, feedback))
-
+            outputs = await _answer_tool_calls(db, owner, result, pending_actions)
             follow_up = client.build_tool_result_messages(result, outputs)
             messages.extend(follow_up)
             turn_native.extend(follow_up)
@@ -485,6 +569,7 @@ async def _execute_ai_actions(
                 sections.append(f"### {row.get('machine_name')} — `{commands[index]}`\n{body}")
         message.pending_actions = actions
         await db.commit()
+    await ai_live.publish(conversation_id, ai_live.KIND_DONE)
 
     if not sections:
         return {"ok": True, "summarized": False}

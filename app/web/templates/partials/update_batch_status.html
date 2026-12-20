@@ -3,7 +3,8 @@
   id="batch-status"
   {% if has_pending %}
   hx-get="/machine-groups/batches/{{ batch_id }}/status"
-  hx-trigger="every 3s"
+  hx-trigger="every 20s, live-update-run from:body throttle:1s"
+  data-live-doorbell
   hx-swap="outerHTML"
   {% endif %}
 >
