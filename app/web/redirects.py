@@ -4,6 +4,8 @@ tricks."""
 
 from __future__ import annotations
 
+from urllib.parse import urlparse
+
 
 def safe_local_path(value: str | None, default: str) -> str:
     """`value` if it's a same-site absolute path, else `default`.
@@ -19,5 +21,9 @@ def safe_local_path(value: str | None, default: str) -> str:
         and "\\" not in value
         and not any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in value)
     ):
-        return value
+        # Redundant after the checks above, but the shape static analysis
+        # (CodeQL py/url-redirection) recognises: no scheme and no host.
+        parsed = urlparse(value)
+        if not parsed.netloc and not parsed.scheme:
+            return value
     return default
