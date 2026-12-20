@@ -156,7 +156,8 @@ class NothingFailedError(Exception):
 
 async def retry_failed(db: AsyncSession, user: User, batch_id: uuid.UUID) -> tuple[uuid.UUID, int]:
     """Start a new batch on the machines whose run in `batch_id` failed —
-    same strategy, same reboot choice, rolling again if the first one was
+    same strategy, reboot choice, health gate and rollout (one at a time or
+    canary) as the first one
     (a rolling batch that stopped marked everything after the failure as
     failed too, so those are included). Returns what `trigger_updates`
     does: (the new batch id, machines skipped for having no pinned key).
@@ -173,11 +174,29 @@ async def retry_failed(db: AsyncSession, user: User, batch_id: uuid.UUID) -> tup
     failed = [run for run in runs if run.status == UpdateRunStatus.FAILED]
     if not failed:
         raise NothingFailedError(batch_id)
+    mode = rollout_mode(runs)
     return await trigger_updates(
         db,
         [run.machine for run in failed],
         failed[0].strategy,
         reboot_if_required=any(run.reboot_if_required for run in failed),
         snapshot_before=any(run.snapshot_before for run in failed),
-        rolling=any(run.rollout_position is not None for run in runs),
+        rolling=mode == ROLLOUT_ONE_BY_ONE,
+        canary=mode == ROLLOUT_CANARY,
+        health_gate=any(run.health_gate for run in failed),
     )
+
+
+ROLLOUT_ALL = "all_at_once"
+ROLLOUT_CANARY = "canary"
+ROLLOUT_ONE_BY_ONE = "one_by_one"
+ROLLOUTS = (ROLLOUT_ALL, ROLLOUT_CANARY, ROLLOUT_ONE_BY_ONE)
+
+
+def rollout_mode(runs: list[MachineUpdateRun]) -> str:
+    """How a batch was rolled out: all at once (no positions), one at a
+    time (a position each) or canary (several runs share a position)."""
+    positions = [run.rollout_position for run in runs if run.rollout_position is not None]
+    if not positions:
+        return ROLLOUT_ALL
+    return ROLLOUT_ONE_BY_ONE if len(set(positions)) == len(positions) else ROLLOUT_CANARY

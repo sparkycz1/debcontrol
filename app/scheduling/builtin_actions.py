@@ -55,7 +55,9 @@ async def _run_system_update(
         strategy,
         reboot_if_required=params.get("reboot") == "if_required",
         rolling=params.get("rollout") == "one_by_one",
+        canary=params.get("rollout") == "canary",
         snapshot_before=params.get("snapshot") == "proxmox",
+        health_gate=params.get("health_gate") == "on",
     )
     return ActionRunResult(attempted=len(machines) - skipped, skipped=skipped)
 
@@ -268,9 +270,23 @@ def register_builtin_actions() -> None:
                     label="Machines",
                     choices=[
                         ("all_at_once", "All at once"),
+                        ("canary", "One machine first, then the rest at once"),
                         ("one_by_one", "One at a time, next only once the previous is back"),
                     ],
                     default="all_at_once",
+                ),
+                ScheduledActionParam(
+                    key="health_gate",
+                    label="Health gate",
+                    choices=[
+                        ("off", "No"),
+                        (
+                            "on",
+                            "Compare failed services, containers and checks before and "
+                            "after; worse stops the rollout",
+                        ),
+                    ],
+                    default="off",
                 ),
                 ScheduledActionParam(
                     key="snapshot",

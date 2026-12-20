@@ -19,3 +19,19 @@
     <span class="hint">{{ t(request, "snapshot.option_hint") }}</span>
   </label>
 {% endif %}
+<label>
+  <input type="checkbox" name="health_gate" value="true" checked>
+  {{ t(request, "health_gate.option") }}
+  <span class="hint">{{ t(request, "health_gate.option_hint") }}</span>
+</label>
+{# Batches only (a group, all machines): how the machines take turns. #}
+{% if rollout_choice is defined and rollout_choice %}
+  <fieldset class="strategy-fields">
+    <legend>{{ t(request, "rollout.legend") }}</legend>
+    <label><input type="radio" name="rollout" value="all_at_once" checked> {{ t(request, "rollout.all_at_once") }}</label>
+    <label><input type="radio" name="rollout" value="canary"> {{ t(request, "rollout.canary") }}
+      <span class="hint">{{ t(request, "rollout.canary_hint") }}</span></label>
+    <label><input type="radio" name="rollout" value="one_by_one"> {{ t(request, "rollout.one_by_one") }}
+      <span class="hint">{{ t(request, "rollout.one_by_one_hint") }}</span></label>
+  </fieldset>
+{% endif %}

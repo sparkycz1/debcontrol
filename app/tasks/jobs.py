@@ -88,6 +88,7 @@ from app.services import (
     machine_health,
     platform_expectations,
     security_audit,
+    update_health_gate,
     update_snapshots,
     vanished_series,
     wake_on_lan,
@@ -2746,6 +2747,13 @@ async def _run_machine_update(run_id: str) -> None:
                     run.id,
                     exc,
                 )
+            if run.health_gate and run.health_before is None:
+                # Never fails the run: what can't be read is None, and the
+                # gate then says "unknown" rather than "worse".
+                run.health_before = await update_health_gate.capture(
+                    session, machine, secret, app_settings.ssh_connect_timeout
+                )
+                await session.commit()
             try:
                 if run.snapshot_before:
                     # No snapshot of a recognised guest, no update.
@@ -3106,7 +3114,7 @@ async def _close_update_run(
             )
         refresh_machine_packages.delay(str(run.machine_id))
         check_machine_updates.delay(str(run.machine_id))
-    if run.reboot_if_required or run.rollout_position is not None:
+    if run.reboot_if_required or run.rollout_position is not None or run.health_gate:
         finish_update_run.delay(str(run.id))
     if run.batch_id is not None and run.rollout_position is None:
         release_held_runs.delay(str(run.batch_id))
@@ -3387,6 +3395,49 @@ async def _wait_until_back(machine: Machine) -> bool:
     return False
 
 
+async def _evaluate_health_gate(
+    session: AsyncSession, run: MachineUpdateRun, machine: Machine, timeout_seconds: int
+) -> None:
+    """Take the "after" picture of a gated run and record how it compares
+    with the "before" one (`app.services.update_health_gate`). A picture
+    that still looks worse is retaken a few times: services and containers
+    can take a moment after an update or reboot."""
+    secret = await resolve_machine_credential(machine, session)
+    diff: dict[str, Any] = {}
+    for attempt in range(update_health_gate.AFTER_ATTEMPTS):
+        if attempt or run.reboot_outcome == "rebooted":
+            await asyncio.sleep(update_health_gate.AFTER_RETRY_SECONDS)
+        after = await update_health_gate.capture(session, machine, secret, timeout_seconds)
+        diff = update_health_gate.compare(run.health_before, after)
+        run.health_after = {**after, "diff": diff}
+        if diff["outcome"] != update_health_gate.WORSE:
+            break
+    run.health_outcome = diff["outcome"]
+    note = {
+        update_health_gate.SAME: "Health gate: as healthy as before the update.",
+        update_health_gate.UNKNOWN: "Health gate: couldn't compare (nothing could be read).",
+    }.get(diff["outcome"]) or (
+        "Health gate: less healthy than before the update — "
+        + update_health_gate.summary(diff)
+        + "."
+    )
+    run.output = _truncate_output(f"{run.output or ''}\n\n[debcontrol] {note}")
+    await session.commit()
+    await publish_machine_event(str(run.machine_id), KIND_UPDATE_RUN)
+    if diff["outcome"] == update_health_gate.WORSE:
+        await log_event(
+            session,
+            actor="scheduler (automatic)",
+            action="machine.update.health_gate",
+            summary=f'After updating "{machine.name}": {note}',
+            outcome=AuditOutcome.FAILURE,
+            target_type="machine",
+            target_id=machine.id,
+            target_label=machine.name,
+            details={"run_id": str(run.id), **diff},
+        )
+
+
 async def _finish_update_run(run_id: str) -> dict[str, Any]:
     """What happens after an update run, when it asked for more than the
     update itself (`MachineUpdateRun.reboot_if_required` /
@@ -3468,6 +3519,14 @@ async def _finish_update_run(run_id: str) -> dict[str, Any]:
             if run.reboot_outcome == "rebooted":
                 refresh_machine_facts.delay(str(machine.id))
 
+        if (
+            run.health_gate
+            and run.status == UpdateRunStatus.SUCCEEDED
+            and run.health_outcome is None
+            and run.reboot_outcome not in ("failed", "not_back")
+        ):
+            await _evaluate_health_gate(session, run, machine, app_settings.ssh_connect_timeout)
+
         if run.rollout_position is not None and run.batch_id is not None:
             result = await session.execute(
                 select(MachineUpdateRun)
@@ -3479,22 +3538,40 @@ async def _finish_update_run(run_id: str) -> dict[str, Any]:
                 .order_by(MachineUpdateRun.rollout_position)
             )
             waiting = list(result.scalars().all())
-            healthy = run.status == UpdateRunStatus.SUCCEEDED and run.reboot_outcome not in (
-                "failed",
-                "not_back",
+            healthy = (
+                run.status == UpdateRunStatus.SUCCEEDED
+                and run.reboot_outcome not in ("failed", "not_back")
+                and run.health_outcome != update_health_gate.WORSE
             )
             if healthy and waiting:
-                run_machine_update.delay(str(waiting[0].id))
-            elif waiting:
-                now = datetime.now(UTC)
-                reason = (
-                    f'Rolling update stopped: "{machine.name}" '
-                    + (
-                        "did not come back after its reboot."
-                        if run.reboot_outcome in ("failed", "not_back")
-                        else "failed to update."
+                # The next wave starts once nothing of this one is left: the
+                # last run of a wave to finish starts it (a run started twice
+                # is claimed once, see _run_machine_update).
+                siblings = await session.execute(
+                    select(MachineUpdateRun.id).where(
+                        MachineUpdateRun.batch_id == run.batch_id,
+                        MachineUpdateRun.rollout_position == run.rollout_position,
+                        MachineUpdateRun.id != run.id,
+                        MachineUpdateRun.status.in_(
+                            (UpdateRunStatus.PENDING, UpdateRunStatus.RUNNING)
+                        ),
                     )
                 )
+                if siblings.first() is None:
+                    wave = waiting[0].rollout_position
+                    for pending in waiting:
+                        if pending.rollout_position == wave:
+                            run_machine_update.delay(str(pending.id))
+            elif waiting:
+                now = datetime.now(UTC)
+                if run.reboot_outcome in ("failed", "not_back"):
+                    why = "did not come back after its reboot."
+                elif run.health_outcome == update_health_gate.WORSE:
+                    diff = (run.health_after or {}).get("diff") or {}
+                    why = f"is less healthy after its update ({update_health_gate.summary(diff)})."
+                else:
+                    why = "failed to update."
+                reason = f'Rolling update stopped: "{machine.name}" ' + why
                 for pending in waiting:
                     pending.status = UpdateRunStatus.FAILED
                     pending.error = reason[:1024]

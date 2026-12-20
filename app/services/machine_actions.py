@@ -46,7 +46,9 @@ async def trigger_updates(
     *,
     reboot_if_required: bool = False,
     rolling: bool = False,
+    canary: bool = False,
     snapshot_before: bool = False,
+    health_gate: bool = False,
 ) -> tuple[uuid.UUID, int]:
     """Create one `MachineUpdateRun` per eligible machine (must have a pinned
     host key) under a shared batch id, commit, then enqueue a task for each.
@@ -58,7 +60,12 @@ async def trigger_updates(
     previous succeeded and, after a reboot, answers again — a failure stops
     the rest (`app.tasks.jobs._finish_update_run`). `snapshot_before` has
     Proxmox snapshot each machine that is a recognised guest first
-    (`app.services.update_snapshots`).
+    (`app.services.update_snapshots`). `canary` updates one machine first
+    and, once it succeeded (and came back, and passed the health gate), all
+    the others at once — `rolling` wins when both are set. `health_gate`
+    compares the machine's health before and after each update
+    (`app.services.update_health_gate`); a worse machine stops a rolling or
+    canary rollout like a failed update does.
 
     The machine debcontrol itself runs on, and the hypervisor under it, go
     last (`app.services.self_host`): updating them can stop the worker in
@@ -71,15 +78,21 @@ async def trigger_updates(
         key=lambda m: (own.hold_order(m.id) or 0, m.name.lower()),
     )
     batch_id = uuid.uuid4()
+    staged = rolling or (canary and len(eligible) > 1)
     runs = [
         MachineUpdateRun(
             machine_id=m.id,
             strategy=strategy,
             batch_id=batch_id,
             reboot_if_required=reboot_if_required,
-            rollout_position=position if rolling else None,
-            hold_order=None if rolling else own.hold_order(m.id),
+            rollout_position=(
+                position if rolling else _canary_position(position, own.hold_order(m.id))
+            )
+            if staged
+            else None,
+            hold_order=None if staged else own.hold_order(m.id),
             snapshot_before=snapshot_before,
+            health_gate=health_gate,
         )
         for position, m in enumerate(eligible)
     ]
@@ -88,9 +101,11 @@ async def trigger_updates(
 
     # Enqueue only after commit — the worker (a separate process) must be
     # able to find the row the moment it picks the task up.
-    if rolling:
-        for run in runs[:1]:
-            run_machine_update.delay(str(run.id))
+    if staged:
+        first = min(run.rollout_position or 0 for run in runs)
+        for run in runs:
+            if run.rollout_position == first:
+                run_machine_update.delay(str(run.id))
     else:
         held = [run for run in runs if run.hold_order is not None]
         for run in runs:
@@ -101,6 +116,15 @@ async def trigger_updates(
             release_held_runs.delay(str(batch_id))
 
     return batch_id, len(machines) - len(eligible)
+
+
+def _canary_position(index: int, hold_order: int | None) -> int:
+    """A canary batch's waves: the first machine alone (0), then everyone
+    else together (1), then the machine debcontrol runs on and its
+    hypervisor, each on its own (2, 3) — `trigger_updates` sorts those last."""
+    if hold_order is not None:
+        return 1 + hold_order
+    return 0 if index == 0 else 1
 
 
 async def trigger_check_updates(machines: list[Machine]) -> int:

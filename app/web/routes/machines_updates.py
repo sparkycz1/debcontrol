@@ -109,6 +109,7 @@ async def preview_machine_update(
     db: AsyncSession = Depends(get_db),
     strategy: UpgradeStrategy = UpgradeStrategy.DIST_UPGRADE,
     snapshot_before: bool = False,
+    health_gate: bool = False,
     current_user: User = Depends(get_current_user),
 ) -> Response:
     """Simulate (via apt's dry-run mode — nothing is changed on the machine)
@@ -165,6 +166,7 @@ async def preview_machine_update(
             "to_remove": to_remove,
             "csrf_token": csrf_token,
             "snapshot_before": snapshot_before,
+            "health_gate": health_gate,
             "self_host_role": await self_host.role_of(db, machine),
         },
     )
@@ -180,6 +182,7 @@ async def trigger_machine_update(
     db: AsyncSession = Depends(get_db),
     strategy: UpgradeStrategy = Form(...),
     snapshot_before: bool = Form(False),
+    health_gate: bool = Form(False),
     current_user: User = Depends(get_current_user),
 ) -> Response:
     machine = await _get_machine_or_404(machine_id, db, current_user)
@@ -202,7 +205,10 @@ async def trigger_machine_update(
     # apt update/upgrade can run for a long time — this only creates the
     # record and enqueues the job, it never waits for the result.
     run = MachineUpdateRun(
-        machine_id=machine.id, strategy=strategy, snapshot_before=snapshot_before
+        machine_id=machine.id,
+        strategy=strategy,
+        snapshot_before=snapshot_before,
+        health_gate=health_gate,
     )
     db.add(run)
     await db.commit()
@@ -222,6 +228,7 @@ async def trigger_machine_update(
             "strategy": strategy.value,
             "run_id": str(run.id),
             "snapshot_before": snapshot_before,
+            "health_gate": health_gate,
         },
     )
 

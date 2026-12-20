@@ -8,8 +8,9 @@ from __future__ import annotations
 import enum
 import uuid
 from datetime import datetime
+from typing import Any
 
-from sqlalchemy import Boolean, ForeignKey, Index, Integer, String, Text, false, func, text
+from sqlalchemy import JSON, Boolean, ForeignKey, Index, Integer, String, Text, false, func, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -95,9 +96,12 @@ class MachineUpdateRun(Base):
     # (rebooted, but never answered again) / "failed" (the reboot command
     # itself failed). None = no reboot was asked for.
     reboot_outcome: Mapped[str | None] = mapped_column(String(16), nullable=True)
-    # A rolling batch runs one machine at a time in this order — the next
-    # run starts only once this one succeeded and, if it rebooted, came
-    # back. None = runs in parallel with the rest of its batch.
+    # A rolling batch runs in this order — the runs of the next position
+    # start only once every run of this one succeeded and, if it rebooted,
+    # came back (and passed the health gate, if asked). One run per position
+    # = one machine at a time; a canary batch puts one machine at 0 and the
+    # rest together at 1 (app.services.machine_actions.trigger_updates).
+    # None = runs in parallel with the rest of its batch.
     rollout_position: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # Set on the runs of a parallel batch that must wait for all the others:
     # the machine debcontrol runs on (1), then the hypervisor under it (2) —
@@ -109,6 +113,18 @@ class MachineUpdateRun(Base):
     snapshot_before: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=false(), nullable=False
     )
+    # Health gate (app.services.update_health_gate): compare failed systemd
+    # units, running containers and the machine's endpoint checks before and
+    # after the update; a run that made things worse stops its rollout.
+    health_gate: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false(), nullable=False
+    )
+    # {"failed_units": [...], "containers": [...] | None, "checks": {...}}
+    health_before: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    health_after: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    # "same" / "worse" / "unknown" (a picture could not be taken). None =
+    # no gate asked for, or not evaluated yet.
+    health_outcome: Mapped[str | None] = mapped_column(String(16), nullable=True)
     # The snapshot that was taken, and where: enough to roll back to it
     # later without guessing. All NULL when none was taken.
     snapshot_name: Mapped[str | None] = mapped_column(String(64), nullable=True)

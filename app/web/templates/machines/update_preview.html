@@ -76,6 +76,10 @@
         <input type="hidden" name="snapshot_before" value="true">
         <p class="hint">{{ t(request, "snapshot.preview_note") }}</p>
       {% endif %}
+      {% if health_gate %}
+        <input type="hidden" name="health_gate" value="true">
+        <p class="hint">{{ t(request, "health_gate.preview_note") }}</p>
+      {% endif %}
       <button type="submit" class="button{% if to_remove %} button-danger{% endif %}">
         {{ t(request, "machine.preview.confirm_run", name=machine.name) }}
       </button>
