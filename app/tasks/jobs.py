@@ -122,9 +122,9 @@ from app.services.live_updates import (
 )
 from app.services.notifications import _rule_matches_scope, notify
 from app.services.remote_probes import probe_from_machine
+from app.ssh import certificates, detached_updates, processes
 from app.ssh import connectivity as connectivity_probe
-from app.ssh import detached_updates, processes
-from app.ssh.client import test_connection
+from app.ssh.client import open_connection, test_connection
 from app.ssh.containers import ContainerActionError, run_container_action
 from app.ssh.credentials import resolve_machine_credential
 from app.ssh.docker_host import read_host as read_docker_host
@@ -157,6 +157,7 @@ from app.ssh.reachability import ReachabilityResult, check_reachable
 from app.ssh.readiness import DIRECT_FIX_COMMAND, missing_requirements
 from app.ssh.readiness import check_machine_readiness as run_readiness_probes
 from app.ssh.services import ServiceEntry, gather_services
+from app.ssh.shell import with_root_shim
 from app.ssh.updates import (
     capture_package_snapshot,
     check_updates,
@@ -991,6 +992,83 @@ async def _push_pending_ssh_key(machine_id: str) -> dict[str, Any]:
 )
 def push_pending_ssh_key(machine_id: str) -> dict[str, Any]:
     return asyncio.run(_push_pending_ssh_key(machine_id))
+
+
+async def _set_up_ssh_ca(
+    machine: Machine, secret: str | None, ca_public_key: str, app_settings: Any
+) -> dict[str, Any] | None:
+    """Run `certificates.setup_command` on `machine`; None when it worked,
+    else the failure to return."""
+    try:
+        result = await run_command(
+            machine,
+            secret,
+            with_root_shim(certificates.setup_command(ca_public_key)),
+            app_settings.ssh_connect_timeout,
+            app_settings.ssh_connect_timeout + _SSH_COMMAND_EXTRA_SECONDS,
+        )
+    except SSHConnectionError as exc:
+        return {"ok": False, "error": str(exc)}
+    output = result.output or ""
+    if "@@OTHER_CA" in output:
+        other = output.split("@@OTHER_CA", 1)[1].split()[:1]
+        return {"ok": False, "error": "other_ca", "path": other[0] if other else ""}
+    if result.exit_status != 0 or "@@OK" not in output:
+        return {
+            "ok": False,
+            "error": f"Setup exited {result.exit_status}: {output[-500:] or '(no output)'}",
+        }
+    return None
+
+
+async def _enable_ssh_certificate(machine_id: str, setup: bool = True) -> dict[str, Any]:
+    """Make one machine trust debcontrol's SSH certificate authority and
+    switch it to signing in with certificates (`app.ssh.certificates`).
+
+    Connects with the credential it uses today, runs `setup_command`
+    through `sudo` (root, or an account allowed every command), then signs
+    in once with **only** a certificate. Only when that works is
+    `Machine.ssh_certificate` turned on — a machine never ends up switched
+    to something it doesn't accept. `setup=False` skips the script (someone
+    ran it by hand, e.g. for an account with only debcontrol's own sudo
+    grants) and only checks and switches. Returns `{"ok": ...}`; `error`
+    says why not (`other_ca` = its sshd already trusts another CA file)."""
+    async with db_session.AsyncSessionLocal() as session:
+        machine = await session.get(Machine, uuid.UUID(machine_id))
+        if machine is None:
+            return {"ok": False, "error": "Machine not found."}
+        if not machine.host_key_fingerprint:
+            return {"ok": False, "error": "No pinned host key fingerprint yet."}
+        if machine.auth_method != AuthMethod.SSH_KEY:
+            return {"ok": False, "error": "Only a machine that uses debcontrol's SSH key can."}
+        identity = await certificates.identity_with_ca(session)
+        if identity is None or not identity.ca_public_key:
+            return {"ok": False, "error": "Create the certificate authority first."}
+        certificates.remember(identity)
+        secret = await resolve_machine_credential(machine, session)
+        app_settings = await get_or_create_app_settings(session)
+        if setup:
+            failure = await _set_up_ssh_ca(machine, secret, identity.ca_public_key, app_settings)
+            if failure is not None:
+                return failure
+        try:
+            async with await open_connection(
+                machine, secret, app_settings.ssh_connect_timeout, certificate_only=True
+            ) as conn:
+                await conn.run("true", check=False, timeout=app_settings.ssh_connect_timeout)
+        except (SSHConnectionError, TimeoutError, OSError, asyncssh.Error) as exc:
+            return {"ok": False, "error": f"Signing in with a certificate failed: {exc}"}
+        machine.ssh_certificate = True
+        await session.commit()
+        return {"ok": True, "machine": machine.name}
+
+
+@celery_app.task(
+    name="app.tasks.jobs.enable_ssh_certificate",
+    time_limit=_SSH_TASK_TIME_LIMIT_SECONDS,
+)
+def enable_ssh_certificate(machine_id: str, setup: bool = True) -> dict[str, Any]:
+    return asyncio.run(_enable_ssh_certificate(machine_id, setup))
 
 
 # The onboarding script does a handful of local operations (useradd, a few

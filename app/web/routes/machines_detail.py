@@ -28,7 +28,7 @@ from app.core.config import get_settings
 from app.core.csrf import get_or_create_csrf_token, set_csrf_cookie, verify_csrf
 from app.core.security import encrypt_secret
 from app.db.models.audit_log import AuditOutcome
-from app.db.models.machine import AuthMethod
+from app.db.models.machine import AuthMethod, Machine
 from app.db.models.machine_note import MAX_NOTE_LENGTH
 from app.db.models.machine_package import MachinePackage
 from app.db.models.role import Permission
@@ -47,6 +47,7 @@ from app.services import (
     proxmox_capacity,
     proxmox_guest_links,
     self_host,
+    ssh_ca,
     update_snapshots,
     wake_on_lan,
 )
@@ -60,7 +61,7 @@ from app.services.machine_tags import (
     set_machine_tags,
 )
 from app.services.maintenance_windows import active_window_for
-from app.ssh import proxmox
+from app.ssh import certificates, proxmox
 from app.ssh.client import discover_host_key_fingerprint
 from app.ssh.containers import CONTAINER_ACTIONS
 from app.ssh.exceptions import SSHConnectionError
@@ -347,13 +348,11 @@ async def machine_services_panel(
     return response
 
 
-@router.get("/{machine_id}/edit")
-async def edit_machine_form(
-    request: Request, machine_id: uuid.UUID, db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+async def _render_edit(
+    request: Request, machine: Machine, db: AsyncSession, current_user: User, **extra: object
 ) -> Response:
-    machine = await _get_machine_or_404(machine_id, db, current_user)
     csrf_token, new_cookie = get_or_create_csrf_token(request)
+    ca = await certificates.identity_with_ca(db)
     response = templates.TemplateResponse(
         request,
         "machines/edit.html",
@@ -368,11 +367,108 @@ async def edit_machine_form(
             "csrf_token": csrf_token,
             "global_settings": get_settings(),
             "app_settings": await get_or_create_app_settings(db),
+            "ssh_ca_exists": ca is not None,
+            "ssh_ca_setup_command": (
+                certificates.setup_script(ca.ca_public_key) if ca and ca.ca_public_key else ""
+            ),
+            **extra,
         },
     )
     if new_cookie:
         set_csrf_cookie(response, new_cookie)
     return response
+
+
+@router.get("/{machine_id}/edit")
+async def edit_machine_form(
+    request: Request, machine_id: uuid.UUID, db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Response:
+    machine = await _get_machine_or_404(machine_id, db, current_user)
+    return await _render_edit(request, machine, db, current_user)
+
+
+@router.post(
+    "/{machine_id}/ssh-certificate/enable", dependencies=[need_manage, Depends(verify_csrf)]
+)
+async def enable_ssh_certificate_endpoint(
+    request: Request,
+    machine_id: uuid.UUID,
+    setup: bool = Form(True),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Response:
+    """Set the machine up to trust debcontrol's SSH CA (unless `setup` is
+    off: someone did it by hand), check that a certificate gets in, and
+    switch it over (`app.tasks.jobs._enable_ssh_certificate`). Waits for the
+    result like "Run initial setup" does."""
+    machine = await _get_machine_or_404(machine_id, db, current_user)
+    app_settings = await get_or_create_app_settings(db)
+    error: str | LocalizedText | None = None
+    try:
+        result = await asyncio.to_thread(
+            tasks.enable_ssh_certificate.delay(str(machine.id), setup).get,
+            timeout=app_settings.ssh_connect_timeout * 2 + 90,
+        )
+        if not (isinstance(result, dict) and result.get("ok")):
+            raw = result.get("error") if isinstance(result, dict) else None
+            if raw == "other_ca":
+                error = LocalizedText(
+                    request, "machine.ssh_certificate.other_ca", path=str(result.get("path"))
+                )
+            else:
+                error = str(raw or "Unknown error.")
+    except CeleryTimeoutError:
+        error = LocalizedText(request, "common.error.timed_out")
+    except Exception as exc:
+        error = str(exc)
+    await log_event(
+        db,
+        request=request,
+        action="machine.ssh_certificate.enable",
+        summary=f'Switched "{machine.name}" to SSH certificates'
+        if error is None
+        else f'Could not switch "{machine.name}" to SSH certificates',
+        outcome=AuditOutcome.SUCCESS if error is None else AuditOutcome.FAILURE,
+        target_type="machine",
+        target_id=machine.id,
+        target_label=machine.name,
+        details={"setup": setup, **({"error": str(error)} if error else {})},
+    )
+    await db.refresh(machine)
+    return await _render_edit(
+        request,
+        machine,
+        db,
+        current_user,
+        ssh_certificate_error=error,
+        ssh_certificate_done=error is None,
+    )
+
+
+@router.post(
+    "/{machine_id}/ssh-certificate/disable", dependencies=[need_manage, Depends(verify_csrf)]
+)
+async def disable_ssh_certificate_endpoint(
+    request: Request,
+    machine_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Response:
+    machine = await _get_machine_or_404(machine_id, db, current_user)
+    await ssh_ca.stop_using(db, machine)
+    await log_event(
+        db,
+        request=request,
+        action="machine.ssh_certificate.disable",
+        summary=f'"{machine.name}" signs in with the plain SSH key again',
+        target_type="machine",
+        target_id=machine.id,
+        target_label=machine.name,
+    )
+    return RedirectResponse(
+        url=f"/machines/{machine.id}/edit#ssh-certificate", status_code=status.HTTP_303_SEE_OTHER
+    )
 
 
 @router.post("/{machine_id}/run-onboarding", dependencies=[need_manage, Depends(verify_csrf)])
@@ -429,28 +525,9 @@ async def run_onboarding_endpoint(
         tasks.check_machine_readiness.delay(str(machine.id))
 
     machine = await _get_machine_or_404(machine_id, db, current_user)
-    csrf_token, new_cookie = get_or_create_csrf_token(request)
-    response = templates.TemplateResponse(
-        request,
-        "machines/edit.html",
-        {
-            "machine": machine,
-            "tabs": _machine_tabs(request, machine, current_user),
-            "active_tab": "settings",
-            "auth_methods": list(AuthMethod),
-            "groups": await _get_groups(db, current_user),
-            "all_tags": await _get_all_tags(db),
-            "errors": [],
-            "onboarding_error": error,
-            "onboarding_output": output,
-            "csrf_token": csrf_token,
-            "global_settings": get_settings(),
-            "app_settings": await get_or_create_app_settings(db),
-        },
+    return await _render_edit(
+        request, machine, db, current_user, onboarding_error=error, onboarding_output=output
     )
-    if new_cookie:
-        set_csrf_cookie(response, new_cookie)
-    return response
 
 
 @router.post("/{machine_id}/recheck-readiness", dependencies=[need_manage, Depends(verify_csrf)])
@@ -675,26 +752,8 @@ async def update_machine(
             target_id=machine.id,
             target_label=machine.name,
         )
-        csrf_token, new_cookie = get_or_create_csrf_token(request)
-        response = templates.TemplateResponse(
-            request,
-            "machines/edit.html",
-            {
-                "machine": machine,
-                "tabs": _machine_tabs(request, machine, current_user),
-                "active_tab": "settings",
-                "auth_methods": list(AuthMethod),
-                "groups": await _get_groups(db, current_user),
-                "all_tags": await _get_all_tags(db),
-                "errors": [str(exc)],
-                "csrf_token": csrf_token,
-                "global_settings": get_settings(),
-                "app_settings": await get_or_create_app_settings(db),
-            },
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-        )
-        if new_cookie:
-            set_csrf_cookie(response, new_cookie)
+        response = await _render_edit(request, machine, db, current_user, errors=[str(exc)])
+        response.status_code = status.HTTP_422_UNPROCESSABLE_CONTENT
         return response
 
     # Same scope rule as creation: a restricted account can't move a machine

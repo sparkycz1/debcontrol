@@ -45,3 +45,29 @@
     </form>
     {% endif %}
   </section>
+
+  <section class="panel" id="ssh-ca">
+    <h2>{{ t(request, "settings.ssh_ca.heading") }}</h2>
+    <p class="hint">{{ t(request, "settings.ssh_ca.hint") }}</p>
+    {% if identity.ca_public_key %}
+      <p>{{ t(request, "settings.general.fingerprint") }}: <code>{{ identity.ca_fingerprint }}</code>
+        · {{ t(request, "settings.ssh_ca.machines", count=ssh_ca_machines) }}</p>
+      <pre><code>{{ identity.ca_public_key }}</code></pre>
+      <details>
+        <summary>{{ t(request, "settings.ssh_ca.manual") }}</summary>
+        <p class="hint">{{ t(request, "settings.ssh_ca.manual_hint") }}</p>
+        <pre><code>{{ ssh_ca_setup_command }}</code></pre>
+      </details>
+      <form method="post" action="/settings/ssh-ca/remove" class="inline-form"
+            data-confirm="{{ t(request, 'settings.ssh_ca.remove_confirm') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="button button-danger" {% if ssh_ca_machines %}disabled{% endif %}>{{ t(request, "settings.ssh_ca.remove") }}</button>
+      </form>
+      {% if ssh_ca_machines %}<p class="hint">{{ t(request, "settings.ssh_ca.remove_blocked") }}</p>{% endif %}
+    {% else %}
+      <form method="post" action="/settings/ssh-ca/create" class="inline-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="button button-secondary">{{ t(request, "settings.ssh_ca.create") }}</button>
+      </form>
+    {% endif %}
+  </section>

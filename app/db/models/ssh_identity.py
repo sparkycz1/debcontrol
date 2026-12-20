@@ -20,6 +20,11 @@ of every machine at once. The pending key sits there (visible on the
 Settings page for the operator to copy into `authorized_keys`) until they
 confirm it's rolled out and activate it, which moves it into the `public_key`/
 `private_key_encrypted`/`fingerprint` columns and clears `pending_*`.
+
+Optionally (0.158.0+) the same row holds an SSH certificate authority
+(`ca_*`, `app.ssh.certificates`): a second keypair that signs short-lived
+user certificates for the identity key, for the machines that trust it
+(`Machine.ssh_certificate`).
 """
 
 from __future__ import annotations
@@ -47,6 +52,12 @@ class SSHIdentity(Base):
     pending_private_key_encrypted: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     pending_fingerprint: Mapped[str | None] = mapped_column(String(255), nullable=True)
     pending_generated_at: Mapped[datetime | None] = mapped_column(nullable=True)
+
+    # --- The SSH certificate authority (None = not created) ---
+    ca_public_key: Mapped[str | None] = mapped_column(Text, nullable=True)
+    ca_private_key_encrypted: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    ca_fingerprint: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    ca_created_at: Mapped[datetime | None] = mapped_column(nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(server_default=func.now(), nullable=False)
 

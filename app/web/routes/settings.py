@@ -62,7 +62,7 @@ from app.db.models.role import Permission
 from app.db.models.user import AuthProvider, User
 from app.db.models.webauthn_credential import WebAuthnCredential
 from app.db.session import get_db
-from app.services import app_update
+from app.services import app_update, ssh_ca
 from app.services.notifications import send_smtp_message
 from app.services.settings_limits import (
     AUDIT_ACTION_BY_FIELD,
@@ -72,7 +72,7 @@ from app.services.settings_limits import (
     TARGET_FIELDS,
     threshold_pairs_out_of_order,
 )
-from app.ssh import connectivity
+from app.ssh import certificates, connectivity
 from app.ssh.identity import (
     activate_pending_identity,
     discard_pending_identity,
@@ -150,6 +150,10 @@ async def _render_settings(
     csrf_token, new_cookie = get_or_create_csrf_token(request)
     context: dict[str, object] = {
         "identity": identity,
+        "ssh_ca_machines": await ssh_ca.machines_using(db) if identity.ca_public_key else 0,
+        "ssh_ca_setup_command": (
+            certificates.setup_script(identity.ca_public_key) if identity.ca_public_key else ""
+        ),
         "settings": get_settings(),
         "app_settings": app_settings,
         "timescaledb": await timescale.describe(db),
@@ -944,6 +948,41 @@ async def discard_ssh_key(request: Request, db: AsyncSession = Depends(get_db)) 
         summary="Discarded the pending (not-yet-activated) SSH key",
     )
     return RedirectResponse(url="/settings?tab=general", status_code=status.HTTP_303_SEE_OTHER)
+
+
+@router.post("/ssh-ca/create", dependencies=[_manage, Depends(verify_csrf)])
+async def create_ssh_ca(request: Request, db: AsyncSession = Depends(get_db)) -> Response:
+    try:
+        identity = await ssh_ca.create(db)
+    except ValueError:
+        return RedirectResponse(url="/settings?tab=general#ssh-ca", status_code=303)
+    await log_event(
+        db,
+        request=request,
+        action="settings.ssh_ca.create",
+        summary=f"Created the SSH certificate authority ({identity.ca_fingerprint})",
+    )
+    return RedirectResponse(url="/settings?tab=general#ssh-ca", status_code=303)
+
+
+@router.post("/ssh-ca/remove", dependencies=[_manage, Depends(verify_csrf)])
+async def remove_ssh_ca(request: Request, db: AsyncSession = Depends(get_db)) -> Response:
+    try:
+        await ssh_ca.remove(db)
+    except ssh_ca.CertificateAuthorityInUseError as exc:
+        return await _render_settings(
+            request,
+            db,
+            [t(request, "settings.ssh_ca.error_in_use", count=exc.count)],
+            tab="general",
+        )
+    await log_event(
+        db,
+        request=request,
+        action="settings.ssh_ca.remove",
+        summary="Removed the SSH certificate authority",
+    )
+    return RedirectResponse(url="/settings?tab=general#ssh-ca", status_code=303)
 
 
 # How long the web request waits for one machine's push to finish. All

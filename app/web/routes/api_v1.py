@@ -121,6 +121,7 @@ from app.services import (
     proxmox_guest_links,
     security_audit,
     self_host,
+    ssh_ca,
     status_page,
     update_batches,
     update_snapshots,
@@ -231,6 +232,7 @@ def _machine_to_dict(machine: Machine) -> dict[str, object]:
         # themselves: GET /api/v1/machines/{id}/health.
         "health_status": machine.health_status,
         "host_key_fingerprint": machine.host_key_fingerprint,
+        "ssh_certificate": machine.ssh_certificate,
         "os_version": machine.os_version,
         "pve_version": machine.pve_version,
         "kernel_version": machine.kernel_version,
@@ -1519,6 +1521,88 @@ async def run_onboarding_api(
     else:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=error)
     return {"ok": True, "output": output}
+
+
+class _SshCertificateEnable(BaseModel):
+    # False: the machine was set up by hand (the command on its Settings
+    # tab), only check that a certificate gets in and switch over.
+    setup: bool = True
+
+
+@router.post("/machines/{machine_id}/ssh-certificate", dependencies=[_manage_machines])
+async def enable_ssh_certificate_api(
+    request: Request,
+    machine_id: uuid.UUID,
+    body: _SshCertificateEnable | None = None,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_api_token_user),
+) -> dict[str, object]:
+    """Switch an SSH-key machine to short-lived certificates from
+    debcontrol's CA — the "Switch to certificates" / "Check and switch"
+    buttons on its Settings tab (`app.tasks.jobs._enable_ssh_certificate`).
+    502 with the reason when setting up or the certificate check fails;
+    the machine then stays on the plain key."""
+    machine = await _get_machine_or_404(machine_id, db, user)
+    setup = body.setup if body is not None else True
+    app_settings = await get_or_create_app_settings(db)
+    error: str | None = None
+    try:
+        result = await asyncio.to_thread(
+            tasks.enable_ssh_certificate.delay(str(machine.id), setup).get,
+            timeout=app_settings.ssh_connect_timeout * 2 + 90,
+        )
+        if not (isinstance(result, dict) and result.get("ok")):
+            raw = result.get("error") if isinstance(result, dict) else None
+            if raw == "other_ca":
+                error = (
+                    "The machine already trusts another certificate authority "
+                    f"({result.get('path')})."
+                )
+            else:
+                error = str(raw or "Unknown error.")
+    except CeleryTimeoutError:
+        error = "Timed out."
+    except Exception as exc:
+        error = str(exc)
+    await log_event(
+        db,
+        request=request,
+        action="machine.ssh_certificate.enable",
+        summary=f'Switched "{machine.name}" to SSH certificates'
+        if error is None
+        else f'Could not switch "{machine.name}" to SSH certificates',
+        outcome=AuditOutcome.SUCCESS if error is None else AuditOutcome.FAILURE,
+        target_type="machine",
+        target_id=machine.id,
+        target_label=machine.name,
+        details={"setup": setup, **({"error": error} if error else {})},
+    )
+    if error is not None:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=error)
+    return {"ok": True, "ssh_certificate": True}
+
+
+@router.delete("/machines/{machine_id}/ssh-certificate", dependencies=[_manage_machines])
+async def disable_ssh_certificate_api(
+    request: Request,
+    machine_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_api_token_user),
+) -> dict[str, object]:
+    """Back to the plain SSH key (it must still be in the machine's
+    `authorized_keys`)."""
+    machine = await _get_machine_or_404(machine_id, db, user)
+    await ssh_ca.stop_using(db, machine)
+    await log_event(
+        db,
+        request=request,
+        action="machine.ssh_certificate.disable",
+        summary=f'"{machine.name}" signs in with the plain SSH key again',
+        target_type="machine",
+        target_id=machine.id,
+        target_label=machine.name,
+    )
+    return {"ok": True, "ssh_certificate": False}
 
 
 @router.post("/machines/{machine_id}/fix-readiness-directly", dependencies=[_manage_machines])

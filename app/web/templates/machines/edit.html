@@ -217,6 +217,47 @@ visudo -cf /etc/sudoers.d/{{ machine.username }}</code></pre>
     </section>
   {% endif %}
 
+  {% if machine.auth_method.value == 'ssh_key' and request.state.user.has_permission('machine.manage') %}
+    <section class="panel" id="ssh-certificate">
+      <h2>{{ t(request, "machine.ssh_certificate.heading") }}</h2>
+      {% if ssh_certificate_error %}
+        <div class="alert alert-error" role="alert"><p>{{ ssh_certificate_error }}</p></div>
+      {% elif ssh_certificate_done %}
+        <div class="alert alert-ok" role="status"><p>{{ t(request, "machine.ssh_certificate.done") }}</p></div>
+      {% endif %}
+      {% if machine.ssh_certificate %}
+        <p><span class="badge badge-ok">{{ t(request, "machine.ssh_certificate.on") }}</span></p>
+        <p class="hint">{{ t(request, "machine.ssh_certificate.on_hint") }}</p>
+        <form method="post" action="/machines/{{ machine.id }}/ssh-certificate/disable" class="inline-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit" class="button button-secondary">{{ t(request, "machine.ssh_certificate.disable") }}</button>
+        </form>
+      {% elif not ssh_ca_exists %}
+        <p class="hint">{{ t(request, "machine.ssh_certificate.no_ca") }} <a href="/settings?tab=general#ssh-ca">{{ t(request, "nav.settings") }}</a></p>
+      {% elif not machine.host_key_fingerprint %}
+        <p class="hint">{{ t(request, "machine.edit.confirm_key_overview_first") }}</p>
+      {% else %}
+        <p class="hint">{{ t(request, "machine.ssh_certificate.off_hint") }}</p>
+        <form method="post" action="/machines/{{ machine.id }}/ssh-certificate/enable" class="inline-form"
+              data-confirm="{{ t(request, 'machine.ssh_certificate.enable_confirm') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="setup" value="true">
+          <button type="submit" class="button">{{ t(request, "machine.ssh_certificate.enable") }}</button>
+        </form>
+        <details>
+          <summary>{{ t(request, "machine.ssh_certificate.manual") }}</summary>
+          <p class="hint">{{ t(request, "machine.ssh_certificate.manual_hint") }}</p>
+          <pre><code>{{ ssh_ca_setup_command }}</code></pre>
+          <form method="post" action="/machines/{{ machine.id }}/ssh-certificate/enable" class="inline-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="setup" value="false">
+            <button type="submit" class="button button-secondary">{{ t(request, "machine.ssh_certificate.check") }}</button>
+          </form>
+        </details>
+      {% endif %}
+    </section>
+  {% endif %}
+
   {% if request.state.user.has_permission('action.power') %}
     <section class="panel panel-danger">
       <h2>{{ t(request, "groups.all.power") }}</h2>
