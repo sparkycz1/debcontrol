@@ -165,7 +165,7 @@ async def test_ping_all_machines_publishes_a_status_event_per_checked_machine(
     assert [json.loads(m)["kind"] for _c, m in published] == ["status"]
 
 
-@pytest.mark.parametrize("kind", ["updates", "docker"])
+@pytest.mark.parametrize("kind", ["updates", "docker", "update-run", "audit"])
 async def test_updates_and_docker_events_also_ring_the_fleet_channel(published, kind):
     await live_updates.publish_machine_event("m1", kind)
 

@@ -54,6 +54,7 @@ from app.ai.base import (
     ChatTurnResult,
     ImageInput,
     ModelInfo,
+    TextSink,
     ToolCall,
     ToolDefinition,
 )
@@ -165,6 +166,8 @@ class AnthropicClient(BaseAiClient):
         tools: list[ToolDefinition],
         model: str,
         system_prompt: str,
+        *,
+        on_text: TextSink | None = None,
     ) -> ChatTurnResult:
         kwargs: dict[str, Any] = {}
         if tools:
@@ -178,15 +181,24 @@ class AnthropicClient(BaseAiClient):
             ]
             kwargs["tool_choice"] = {"type": "auto"}
 
+        params: dict[str, Any] = {
+            "model": model,
+            "max_tokens": MAX_OUTPUT_TOKENS,
+            "system": system_prompt,
+            "messages": messages,
+            "timeout": CHAT_TIMEOUT_SECONDS,
+            **kwargs,
+        }
         try:
-            response = await self._client.messages.create(
-                model=model,
-                max_tokens=MAX_OUTPUT_TOKENS,
-                system=system_prompt,
-                messages=messages,
-                timeout=CHAT_TIMEOUT_SECONDS,
-                **kwargs,
-            )
+            if on_text is None:
+                response = await self._client.messages.create(**params)
+            else:
+                # The same Messages call as a server-sent event stream; the
+                # SDK assembles the final message exactly as `create` returns it.
+                async with self._client.messages.stream(**params) as stream:
+                    async for piece in stream.text_stream:
+                        await on_text(piece)
+                    response = await stream.get_final_message()
         except anthropic.AnthropicError as exc:
             raise _wrap_provider_error("Anthropic", exc) from exc
 
@@ -303,6 +315,8 @@ class OpenAICompatibleClient(BaseAiClient):
         tools: list[ToolDefinition],
         model: str,
         system_prompt: str,
+        *,
+        on_text: TextSink | None = None,
     ) -> ChatTurnResult:
         kwargs: dict[str, Any] = {}
         if tools:
@@ -319,13 +333,32 @@ class OpenAICompatibleClient(BaseAiClient):
             ]
             kwargs["tool_choice"] = "auto"
 
+        params: dict[str, Any] = {
+            "model": model,
+            "messages": [{"role": "system", "content": system_prompt}, *messages],
+            "timeout": CHAT_TIMEOUT_SECONDS,
+            **kwargs,
+        }
+        delivered = False
+
+        async def relay(piece: str) -> None:
+            nonlocal delivered
+            delivered = True
+            if on_text is not None:
+                await on_text(piece)
+
         try:
-            response = await self._client.chat.completions.create(
-                model=model,
-                messages=[{"role": "system", "content": system_prompt}, *messages],
-                timeout=CHAT_TIMEOUT_SECONDS,
-                **kwargs,
-            )
+            if on_text is None:
+                response = await self._client.chat.completions.create(**params)
+            else:
+                try:
+                    response = await self._stream_completion(params, relay)
+                except openai.OpenAIError:
+                    # An OpenAI-compatible server that can't stream (or
+                    # rejects `stream_options`): the same call, whole.
+                    if delivered:
+                        raise
+                    response = await self._client.chat.completions.create(**params)
         except openai.OpenAIError as exc:
             raise _wrap_provider_error(self._label, exc) from exc
 
@@ -337,6 +370,10 @@ class OpenAICompatibleClient(BaseAiClient):
         message: dict[str, Any] = (
             choice.message.model_dump(mode="json", exclude_none=True) if choice else {}
         )
+        for entry in message.get("tool_calls") or []:
+            # A streamed answer's tool calls still carry the chunk position
+            # they were assembled from; it isn't part of a request message.
+            entry.pop("index", None)
 
         tool_calls: list[ToolCall] = []
         for entry in message.get("tool_calls") or []:
@@ -368,6 +405,24 @@ class OpenAICompatibleClient(BaseAiClient):
             output_tokens=usage.completion_tokens if usage else 0,
             raw_assistant_message=message,
         )
+
+    async def _stream_completion(self, params: dict[str, Any], relay: TextSink) -> Any:
+        """`chat.completions.create(stream=True)`, assembled by the SDK's
+        own stream state into the `ChatCompletion` a plain call returns
+        (the `.stream()` helper itself only accepts `strict` tools)."""
+        from openai.lib.streaming.chat import ChatCompletionStreamState
+
+        state: ChatCompletionStreamState[Any] = ChatCompletionStreamState()
+        stream = await self._client.chat.completions.create(
+            **params, stream=True, stream_options={"include_usage": True}
+        )
+        async with stream:
+            async for chunk in stream:
+                state.handle_chunk(chunk)
+                for choice in chunk.choices:
+                    if choice.delta and choice.delta.content:
+                        await relay(choice.delta.content)
+        return state.current_completion_snapshot
 
     def build_user_message(self, text: str, images: Sequence[ImageInput] = ()) -> Any:
         return _openai_user_message(text, images)
@@ -497,6 +552,8 @@ class GeminiClient(BaseAiClient):
         tools: list[ToolDefinition],
         model: str,
         system_prompt: str,
+        *,
+        on_text: TextSink | None = None,
     ) -> ChatTurnResult:
         config = genai.types.GenerateContentConfig(
             system_instruction=system_prompt,
@@ -510,25 +567,31 @@ class GeminiClient(BaseAiClient):
         )
 
         try:
-            response = await self._client.aio.models.generate_content(
-                model=model, contents=messages, config=config
-            )
+            if on_text is None:
+                response = await self._client.aio.models.generate_content(
+                    model=model, contents=messages, config=config
+                )
+                candidates = response.candidates or []
+                content = candidates[0].content if candidates and candidates[0].content else None
+                parts = content.parts or [] if content else []
+                usage = response.usage_metadata
+            else:
+                parts, usage = await self._stream_parts(model, messages, config, on_text)
         except genai.errors.APIError as exc:
             raise _wrap_provider_error("Gemini", exc) from exc
 
-        candidates = response.candidates or []
-        content = candidates[0].content if candidates and candidates[0].content else None
-        parts = content.parts or [] if content else []
         # `by_alias=True`: keeps the camelCase (`functionCall`, ...) shape
         # this client has always stored in `provider_native`, so an older
         # conversation's history (written before this SDK migration) and a
         # new one are byte-for-byte the same shape on replay.
-        part_dicts = [p.model_dump(mode="json", exclude_none=True, by_alias=True) for p in parts]
+        part_dicts = _merge_text_parts(
+            [p.model_dump(mode="json", exclude_none=True, by_alias=True) for p in parts]
+        )
 
         texts: list[str] = []
         tool_calls: list[ToolCall] = []
         for part in parts:
-            if part.text:
+            if part.text and not part.thought:
                 texts.append(part.text)
             if part.function_call is not None:
                 tool_calls.append(
@@ -539,14 +602,38 @@ class GeminiClient(BaseAiClient):
                     )
                 )
 
-        usage = response.usage_metadata
         return ChatTurnResult(
-            text="\n\n".join(texts) if texts else None,
+            # Streamed text arrives in pieces of one answer: no separator.
+            text=("" if on_text is not None else "\n\n").join(texts) if texts else None,
             tool_calls=tool_calls,
             input_tokens=(usage.prompt_token_count or 0) if usage else 0,
             output_tokens=(usage.candidates_token_count or 0) if usage else 0,
             raw_assistant_message={"role": "model", "parts": part_dicts},
         )
+
+    async def _stream_parts(
+        self, model: str, messages: list[Any], config: Any, on_text: TextSink
+    ) -> tuple[list[Any], Any]:
+        """`generate_content_stream`: every part of every chunk, in order
+        (a function call's `thoughtSignature` must be echoed back as it
+        came), and the usage from the last chunk that has it."""
+        parts: list[Any] = []
+        usage = None
+        stream = await self._client.aio.models.generate_content_stream(
+            model=model, contents=messages, config=config
+        )
+        async for chunk in stream:
+            if chunk.usage_metadata is not None:
+                usage = chunk.usage_metadata
+            candidates = chunk.candidates or []
+            content = candidates[0].content if candidates and candidates[0].content else None
+            for part in (content.parts or []) if content else []:
+                # Thought summaries (only with `include_thoughts`, never
+                # asked for here) are not the answer.
+                if part.text and not part.function_call and not part.thought:
+                    await on_text(part.text)
+                parts.append(part)
+        return parts, usage
 
     def build_user_message(self, text: str, images: Sequence[ImageInput] = ()) -> Any:
         parts: list[dict[str, Any]] = [
@@ -592,6 +679,20 @@ def _openai_user_message(text: str, images: Sequence[ImageInput]) -> dict[str, A
     if text:
         parts.insert(0, {"type": "text", "text": text})
     return {"role": "user", "content": parts}
+
+
+def _merge_text_parts(parts: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """A streamed Gemini answer arrives as many small text parts; adjacent
+    plain ones (nothing but `text`) become one, the shape a whole answer
+    has. A part with anything else (a call, a thought signature) is kept
+    as it came."""
+    merged: list[dict[str, Any]] = []
+    for part in parts:
+        if set(part) == {"text"} and merged and set(merged[-1]) == {"text"}:
+            merged[-1] = {"text": merged[-1]["text"] + part["text"]}
+        else:
+            merged.append(dict(part))
+    return merged
 
 
 def _gemini_declaration(tool: ToolDefinition) -> dict[str, Any]:

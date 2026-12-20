@@ -1966,6 +1966,19 @@ hr { border: none; border-top: 1px solid var(--color-border); margin: var(--spac
 }
 
 /* "Assistant is typing" — three dots, no JS, no inline style (CSP). */
+/* The reply while it streams in (partials/ai_draft.html): plain text,
+   with Stop next to the "Assistant" label. */
+.chat-stop-form {
+  margin-left: auto;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.chat-draft {
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
 .chat-typing {
   display: inline-flex;
   gap: 0.3em;

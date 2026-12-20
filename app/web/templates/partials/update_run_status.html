@@ -2,7 +2,8 @@
   id="update-run-status"
   {% if run.status.value in ('pending', 'running') %}
   hx-get="/machines/{{ run.machine_id }}/updates/{{ run.id }}/status"
-  hx-trigger="every 3s"
+  hx-trigger="every 3s, live-update-run from:body"
+  data-live-doorbell
   hx-swap="outerHTML"
   {% endif %}
 >

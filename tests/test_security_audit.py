@@ -247,7 +247,7 @@ async def test_auditing_from_the_pages_the_api_and_a_schedule(
     assert "has not been audited yet" in never.text
     assert started.status_code == 303 and "audit_error" not in started.headers["location"]
     assert again.status_code == 303 and "audit_error=" in again.headers["location"]
-    assert 'hx-trigger="every 5s"' in running.text and "<html" not in running.text
+    assert "live-audit from:body" in running.text and "<html" not in running.text
     assert fleet.status_code == 200 and "db1" in fleet.text and "fresh" in fleet.text
     # db1 is busy and "fresh" has no host key: nothing new to start.
     assert bulk.headers["location"] == "/security/audit?started=0&skipped=2"

@@ -34,7 +34,7 @@ from __future__ import annotations
 
 import abc
 import base64
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -110,6 +110,11 @@ class ModelInfo:
     display_name: str | None = None
 
 
+#: Receives the reply's text piece by piece while the provider streams it
+#: (`BaseAiClient.send(on_text=...)`, see `app.services.ai_live`).
+TextSink = Callable[[str], Awaitable[None]]
+
+
 class BaseAiClient(abc.ABC):
     """One provider's HTTP surface: list its models, and run one chat turn.
 
@@ -133,9 +138,15 @@ class BaseAiClient(abc.ABC):
         tools: list[ToolDefinition],
         model: str,
         system_prompt: str,
+        *,
+        on_text: TextSink | None = None,
     ) -> ChatTurnResult:
         """Run one chat turn. `messages` is this provider's own history
-        representation (see the module docstring). Raises `AiProviderError`."""
+        representation (see the module docstring). Raises `AiProviderError`.
+
+        With `on_text`, the reply is streamed: each piece of its text goes
+        to `on_text` as it arrives, and the returned result is the same as
+        without it (the whole turn, tool calls and usage included)."""
 
     @abc.abstractmethod
     def build_user_message(self, text: str, images: Sequence[ImageInput] = ()) -> Any:

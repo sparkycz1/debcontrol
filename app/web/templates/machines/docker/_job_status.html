@@ -5,7 +5,7 @@
 {% set active = job.status in ('pending', 'running') %}
 {% set r = job.result or {} %}
 <div id="docker-job-status" data-run-status
-  {% if active %}hx-get="{{ docker_base }}/jobs/{{ job.id }}/status" hx-trigger="every 3s" hx-swap="outerHTML"{% endif %}>
+  {% if active %}hx-get="{{ docker_base }}/jobs/{{ job.id }}/status" hx-trigger="every 3s, live-docker from:body" hx-swap="outerHTML"{% endif %}>
   <p>{{ t(request, "docker.jobs.status") }}: {{ job_status(request, job) }}
     {% if job.started_by %}· {{ t(request, "docker.job.started_by", who=job.started_by) }}{% endif %}
   </p>

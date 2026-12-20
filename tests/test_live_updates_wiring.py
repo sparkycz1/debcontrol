@@ -107,7 +107,6 @@ def test_the_fleet_route_is_matched_before_the_per_machine_one():
 
 def test_the_machine_list_opts_into_live_fleet_updates():
     template = (_TEMPLATES_DIR / "machines" / "list.html").read_text(encoding="utf-8")
-    assert "js/live-fleet.js" in template
     assert 'id="machine-results" data-live-fleet data-live-kinds="status,updates"' in template
     assert '"[data-live-fleet]"' in _LIVE_FLEET_JS
 
@@ -134,3 +133,35 @@ def test_fleet_pages_opt_into_live_fleet_updates(path: str, marker: str) -> None
 def test_live_fleet_refreshes_only_for_the_kinds_a_block_wants() -> None:
     assert "data-live-kinds" in _LIVE_FLEET_JS
     assert "data-live-url" in _LIVE_FLEET_JS
+
+
+@pytest.mark.parametrize(
+    ("path", "kind"),
+    [
+        ("partials/update_batch_status.html", "update-run"),
+        ("partials/update_run_status.html", "update-run"),
+        ("partials/runbook_batch_status.html", "runbook"),
+        ("health/_tune_up_runs.html", "tune-up"),
+        ("machines/_security_audit.html", "audit"),
+        ("security/audit.html", "audit"),
+    ],
+)
+def test_job_panels_listen_for_their_doorbell(path: str, kind: str) -> None:
+    """These panels used to poll every 3-10 s; now a push re-fetches them
+    and the interval is only a fallback."""
+    template = (_TEMPLATES_DIR / path).read_text(encoding="utf-8")
+    assert f"live-{kind} from:body" in template
+    assert "data-live-doorbell" in template
+    assert '"[data-live-fleet], [data-live-doorbell]"' in _LIVE_FLEET_JS
+    assert "document.body.dispatchEvent(new Event(`live-${kind}`))" in _LIVE_FLEET_JS
+
+
+def test_doorbell_kinds_exist_on_the_server() -> None:
+    from app.services import live_updates
+
+    assert {
+        live_updates.KIND_UPDATE_RUN,
+        live_updates.KIND_RUNBOOK,
+        live_updates.KIND_TUNE_UP,
+        live_updates.KIND_AUDIT,
+    } == {"update-run", "runbook", "tune-up", "audit"}

@@ -1,10 +1,13 @@
 {# The chat itself (oldest first, newest at the bottom; the scrolling box
    around it lives in ai/conversation.html, so this element can be swapped
-   without losing the scroll position). Polls itself every ~2s while a
-   reply is coming or a shell command is still running (`polling`),
-   stopping on its own once neither holds: the same self-replacing
-   (outerHTML) pattern partials/update_run_status.html uses — dropping this
-   element's own hx-trigger from the *next* response is how polling stops.
+   without losing the scroll position). While a reply is coming or a shell
+   command is still running (`polling`) it re-fetches itself when the
+   worker rings the conversation's channel (`live-ai-done`, opened by
+   live-fleet.js from ai/conversation.html's `data-live-doorbell`), with a
+   slow interval as the fallback; the reply's text streams into the
+   waiting bubble meanwhile (`#ai-draft`, partials/ai_draft.html). The
+   self-replacing (outerHTML) pattern: dropping this element's own
+   hx-trigger from the *next* response is how it stops.
    See GET /ai/conversations/{id}/messages-panel and static/js/ai-chat.js. #}
 {% macro result_badge(status) -%}
   <span class="badge {{ {'ok': 'badge-ok', 'running': 'badge-warn', 'skipped': 'badge-tag'}.get(status, 'badge-error') }}">{{ t(request, "ai.result." ~ status) }}</span>
@@ -15,7 +18,7 @@
   data-awaiting="{{ 'true' if awaiting_reply else 'false' }}"
   {% if polling %}
   hx-get="/ai/conversations/{{ conversation.id }}/messages-panel"
-  hx-trigger="every 2s"
+  hx-trigger="every 15s, live-ai-done from:body"
   hx-swap="outerHTML"
   {% endif %}
 >
@@ -210,9 +213,18 @@
       {% if awaiting_reply %}
         <div class="chat-row chat-row-assistant">
           <div class="chat-bubble chat-bubble-assistant chat-bubble-pending">
-            <div class="chat-bubble-role">{{ t(request, "ai.chat.assistant") }}</div>
-            <div class="chat-typing" aria-live="polite">
-              <span></span><span></span><span></span>
+            <div class="chat-bubble-role">
+              {{ t(request, "ai.chat.assistant") }}
+              <form method="post" action="/ai/conversations/{{ conversation.id }}/stop" class="inline-form chat-stop-form"
+                    hx-post="/ai/conversations/{{ conversation.id }}/stop" hx-swap="none" hx-disabled-elt="find button">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button type="submit" class="button button-secondary button-small">{{ t(request, "ai.chat.stop") }}</button>
+              </form>
+            </div>
+            <div id="ai-draft" aria-live="polite"
+                 hx-get="/ai/conversations/{{ conversation.id }}/draft"
+                 hx-trigger="load, live-ai-draft from:body throttle:300ms" hx-swap="innerHTML">
+              {% include "partials/ai_draft.html" %}
             </div>
           </div>
         </div>

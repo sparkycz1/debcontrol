@@ -4,7 +4,9 @@ Overview/Monitoring/Updates tabs' htmx panels refresh the moment a
 background job finishes instead of waiting out their own polling interval
 (browser side: `app/web/static/js/live-updates.js`) — and the fleet
 channel, what redraws the machine list after e.g. a bulk "check for
-updates" (browser side: `app/web/static/js/live-fleet.js`).
+updates" (browser side: `app/web/static/js/live-fleet.js`) — and one AI
+conversation's channel (`app/services/ai_live.py`), what streams a reply
+into the chat page while it is written.
 
 Auth follows the exact same pattern `app/web/routes/terminal_ws.py`
 documents in its own module docstring, for the same reason:
@@ -16,9 +18,13 @@ permission-checked htmx panel to re-fetch, never any machine data itself,
 so anyone who could load the Overview tab in the first place learns
 nothing new from it.
 
+The AI conversation socket needs `AI_ACCESS` instead and is the
+conversation owner's only: the same rule (and the same not-found answer)
+as `app.web.routes.ai._get_conversation`.
+
 **Protocol**: text frames only, each `{"kind": "status"|"facts"|
-"packages"|"services"|"updates"}` — see `live_updates.py`'s `Kind`
-constants. One-way (server to client); anything the client sends is
+"packages"|"services"|"updates"|...}` — see `live_updates.py`'s `Kind`
+constants and `ai_live.KIND_*`. One-way (server to client); anything the client sends is
 ignored. No DB/SSH access happens here at all — this is pure Redis
 pub/sub relay, so a slow or stuck machine can never block this socket.
 """
@@ -35,8 +41,10 @@ from redis.asyncio.client import PubSub
 from app.auth import session_policy
 from app.auth.sessions import SESSION_COOKIE_NAME, get_valid_session
 from app.auth.websocket_origin import is_same_origin
+from app.db.models.ai_conversation import AiConversation
 from app.db.models.machine import Machine
 from app.db.models.role import Permission
+from app.services import ai_live
 from app.services.access_scope import can_see_machine
 from app.services.live_updates import FLEET_CHANNEL, channel_for
 
@@ -51,22 +59,30 @@ _POLICY_VIOLATION = status.WS_1008_POLICY_VIOLATION
 _SESSION_MAX_SECONDS = 6 * 60 * 60  # 6 hours
 
 
+async def _signed_in_token(websocket: WebSocket) -> str | None:
+    """The session cookie of a same-origin connection from an allowed
+    network, or None after closing the socket with the reason."""
+    # Cross-site WebSocket hijacking guard — see `app.auth.websocket_origin`.
+    if not is_same_origin(websocket.headers):
+        await websocket.close(code=_POLICY_VIOLATION, reason="Cross-origin request refused.")
+        return None
+    if not await session_policy.websocket_network_allowed(websocket):
+        await websocket.close(code=_POLICY_VIOLATION, reason="Not allowed from this network.")
+        return None
+    raw_token = websocket.cookies.get(SESSION_COOKIE_NAME)
+    if not raw_token:
+        await websocket.close(code=_POLICY_VIOLATION, reason="Not authenticated.")
+        return None
+    return raw_token
+
+
 async def _authenticate(websocket: WebSocket, machine_id: uuid.UUID | None) -> Machine | bool:
     """For a machine: returns it if this connection may subscribe to its
     channel. For the fleet (`machine_id=None`): returns True if the viewer
     may see the machine list at all. `False` after already closing the
     socket with an explanatory reason."""
-    # Cross-site WebSocket hijacking guard — see `app.auth.websocket_origin`.
-    if not is_same_origin(websocket.headers):
-        await websocket.close(code=_POLICY_VIOLATION, reason="Cross-origin request refused.")
-        return False
-    if not await session_policy.websocket_network_allowed(websocket):
-        await websocket.close(code=_POLICY_VIOLATION, reason="Not allowed from this network.")
-        return False
-
-    raw_token = websocket.cookies.get(SESSION_COOKIE_NAME)
-    if not raw_token:
-        await websocket.close(code=_POLICY_VIOLATION, reason="Not authenticated.")
+    raw_token = await _signed_in_token(websocket)
+    if raw_token is None:
         return False
 
     db_session_factory = websocket.app.state.db_session_factory
@@ -97,6 +113,29 @@ async def fleet_live_websocket(websocket: WebSocket) -> None:
     if await _authenticate(websocket, None) is False:
         return
     await _serve(websocket, FLEET_CHANNEL)
+
+
+@router.websocket("/ai/conversations/{conversation_id}/live/ws")
+async def ai_conversation_live_websocket(websocket: WebSocket, conversation_id: uuid.UUID) -> None:
+    """One AI conversation's socket: `ai-draft` while a reply streams,
+    `ai-done` when it is stored. For the conversation's owner only."""
+    raw_token = await _signed_in_token(websocket)
+    if raw_token is None:
+        return
+    async with websocket.app.state.db_session_factory() as db:
+        session = await get_valid_session(db, raw_token)
+        if session is None:
+            await websocket.close(code=_POLICY_VIOLATION, reason="Not authenticated.")
+            return
+        user = session.user
+        if not user.has_permission(Permission.AI_ACCESS):
+            await websocket.close(code=_POLICY_VIOLATION, reason="Missing permission.")
+            return
+        conversation = await db.get(AiConversation, conversation_id)
+        if conversation is None or conversation.user_id != user.id:
+            await websocket.close(code=_POLICY_VIOLATION, reason="Conversation not found.")
+            return
+    await _serve(websocket, ai_live.channel_for(conversation_id))
 
 
 @router.websocket("/machines/{machine_id}/live/ws")

@@ -147,6 +147,8 @@
   <script src="{{ static_url('js/notification-conditions.js') }}" defer></script>
   <script src="{{ static_url('js/notification-delivery.js') }}" defer></script>
   <script src="{{ static_url('js/ai-chat.js') }}" defer></script>
+  {# No-op unless the page has [data-live-fleet] or [data-live-doorbell]. #}
+  <script src="{{ static_url('js/live-fleet.js') }}" defer></script>
   {% block extra_scripts %}{% endblock %}
 </body>
 </html>

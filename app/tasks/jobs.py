@@ -106,12 +106,15 @@ from app.services.endpoint_checks import (
 )
 from app.services.fleet_stats import compute_fleet_stats
 from app.services.live_updates import (
+    KIND_AUDIT,
     KIND_DOCKER,
     KIND_FACTS,
     KIND_MONITORING,
     KIND_PACKAGES,
+    KIND_RUNBOOK,
     KIND_SERVICES,
     KIND_STATUS,
+    KIND_UPDATE_RUN,
     KIND_UPDATES,
     publish_fleet_event,
     publish_machine_event,
@@ -2713,6 +2716,7 @@ async def _run_machine_update(run_id: str) -> None:
         if getattr(claimed, "rowcount", 0) != 1:
             return  # Already started (or over) — someone else has it.
         await session.refresh(run)
+        await publish_machine_event(str(run.machine_id), KIND_UPDATE_RUN)
 
         machine = await session.get(Machine, run.machine_id)
         if machine is None:
@@ -3079,6 +3083,7 @@ async def _close_update_run(
     if getattr(closed, "rowcount", 0) != 1:
         return
     await session.refresh(run)
+    await publish_machine_event(str(run.machine_id), KIND_UPDATE_RUN)
 
     if machine is not None:
         if status == UpdateRunStatus.FAILED:
@@ -3545,6 +3550,7 @@ async def _rollback_machine_update(run_id: str) -> None:
         run.status = UpdateRunStatus.RUNNING
         run.started_at = datetime.now(UTC)
         await session.commit()
+        await publish_machine_event(str(run.machine_id), KIND_UPDATE_RUN)
 
         secret = await resolve_machine_credential(machine, session)
 
@@ -3585,6 +3591,7 @@ async def _rollback_machine_update(run_id: str) -> None:
 
         run.finished_at = datetime.now(UTC)
         await session.commit()
+        await publish_machine_event(str(run.machine_id), KIND_UPDATE_RUN)
 
     refresh_machine_packages.delay(str(run.machine_id))
     check_machine_updates.delay(str(run.machine_id))
@@ -3988,6 +3995,7 @@ async def _run_security_audit(audit_id: str) -> None:
         audit.status = SecurityAuditStatus.RUNNING
         started_at = audit.started_at = datetime.now(UTC)
         await session.commit()
+        await publish_machine_event(str(machine.id), KIND_AUDIT)
 
         error: str | None = None
         succeeded = False
@@ -4057,6 +4065,7 @@ async def _run_security_audit(audit_id: str) -> None:
         await session.flush()
         await security_audit.prune(session, machine.id)
         await session.commit()
+        await publish_machine_event(str(machine.id), KIND_AUDIT)
         await machine_health.refresh(session, machine)
 
 
@@ -4085,6 +4094,7 @@ async def _run_runbook(run_id: str) -> None:
         run.status = RunbookRunStatus.RUNNING
         run.started_at = datetime.now(UTC)
         await session.commit()
+        await publish_fleet_event(KIND_RUNBOOK)
 
         output: list[str] = []
         error: str | None = None
@@ -4110,6 +4120,7 @@ async def _run_runbook(run_id: str) -> None:
                 output.append(result.output.rstrip())
                 run.output = _truncate_output("\n".join(output))
                 await session.commit()
+                await publish_fleet_event(KIND_RUNBOOK)
                 if result.exit_status != 0:
                     error = (
                         f'Step {index} ("{name}") exited with status {result.exit_status}; '
@@ -4121,6 +4132,7 @@ async def _run_runbook(run_id: str) -> None:
         run.status = RunbookRunStatus.FAILED if error else RunbookRunStatus.SUCCEEDED
         run.finished_at = datetime.now(UTC)
         await session.commit()
+        await publish_fleet_event(KIND_RUNBOOK)
 
 
 @celery_app.task(
