@@ -2554,7 +2554,7 @@ def _target(kind: str, name: str) -> docker_files.Target:
     )
     if target_kind is None or not valid:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found.")
-    return docker_files.Target(target_kind, name)  # type: ignore[arg-type]
+    return docker_files.Target(target_kind, name)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 
 
 def _path(path: str) -> str:

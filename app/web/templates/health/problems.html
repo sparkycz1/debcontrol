@@ -51,6 +51,8 @@
                 <td>
                   {% if p.source.startswith('task:') %}
                     {{ t(request, "background_problems.source.task") }} <code>{{ p.source[5:] }}</code>
+                  {% elif p.source.startswith('csp:') %}
+                    {{ t(request, "background_problems.source.csp") }} <code>{{ p.source[4:] }}</code>
                   {% else %}
                     {{ t(request, "background_problems.source." ~ p.source) }}
                   {% endif %}

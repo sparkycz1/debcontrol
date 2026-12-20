@@ -21,7 +21,7 @@ import json
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -202,9 +202,9 @@ class BackupForm:
             backup.env_encrypted = encrypt_secret(self.env)
         elif self.clear_env:
             backup.env_encrypted = None
-        backup.volumes = list(parsed["volumes"])  # type: ignore[call-overload]
-        backup.paths = list(parsed["paths"])  # type: ignore[call-overload]
-        backup.excludes = list(parsed["excludes"])  # type: ignore[call-overload]
+        backup.volumes = list(cast("list[str]", parsed["volumes"]))
+        backup.paths = list(cast("list[str]", parsed["paths"]))
+        backup.excludes = list(cast("list[str]", parsed["excludes"]))
         hooks = self.hooks(backup if backup.id is not None else None)
         backup.hook_container = hooks.container if (hooks.pre or hooks.post) else None
         backup.pre_command = hooks.pre or None
@@ -212,7 +212,7 @@ class BackupForm:
         backup.stop_containers = self.stop_containers
         backup.all_snapshots = self.all_snapshots
         backup.enabled = self.enabled
-        keep: dict[str, int | None] = parsed["keep"]  # type: ignore[assignment]
+        keep = cast("dict[str, int | None]", parsed["keep"])
         backup.keep_last = keep.get("last")
         backup.keep_daily = keep.get("daily")
         backup.keep_weekly = keep.get("weekly")

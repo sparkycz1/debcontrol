@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import uuid
+from typing import Any
 
 from celery.exceptions import TimeoutError as CeleryTimeoutError
 from fastapi import APIRouter, Depends, Form, Request, Response, status
@@ -990,9 +991,9 @@ async def push_ssh_key(request: Request, db: AsyncSession = Depends(get_db)) -> 
 
     dispatched = [(machine, push_pending_ssh_key.delay(str(machine.id))) for machine in machines]
 
-    async def _await_one(machine: Machine, async_result: object) -> tuple[str, str | None]:
+    async def _await_one(machine: Machine, async_result: Any) -> tuple[str, str | None]:
         try:
-            outcome = await asyncio.to_thread(async_result.get, timeout=_PUSH_WAIT_SECONDS)  # type: ignore[attr-defined]
+            outcome = await asyncio.to_thread(async_result.get, timeout=_PUSH_WAIT_SECONDS)
         except CeleryTimeoutError:
             return machine.name, t(request, "common.error.timed_out")
         except Exception as exc:

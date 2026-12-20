@@ -16,6 +16,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
 from app.auth.middleware import require_auth
+from app.core import server_timing, tempdir
 from app.core.config import get_settings
 from app.core.logging import configure_logging
 from app.core.proxy_headers import ProxyHeadersMiddleware
@@ -60,6 +61,7 @@ from app.web.routes import (
     check_push,
     checks,
     config_backups,
+    csp_report,
     dashboard,
     disks,
     docker_fleet,
@@ -100,6 +102,7 @@ configure_logging(settings.log_level)
 # again in each forked Celery worker child) so the worker processes have it
 # too without needing to import this module.
 register_builtin_actions()
+server_timing.install()
 
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "web" / "static"
@@ -121,8 +124,16 @@ CONTENT_SECURITY_POLICY = (
     "object-src 'none'; "
     "base-uri 'none'; "
     "frame-ancestors 'none'; "
-    "form-action 'self'"
+    "form-action 'self'; "
+    # Violations are reported to `app.web.routes.csp_report`, which puts
+    # them on Health -> Problems: `report-uri` for browsers without the
+    # Reporting API, `report-to` (+ the Reporting-Endpoints header below)
+    # for the rest.
+    "report-uri /csp-report; "
+    "report-to csp"
 )
+REPORTING_ENDPOINTS = 'csp="/csp-report"'
+
 
 
 def _custom_openapi(app: FastAPI) -> dict[str, Any]:
@@ -182,6 +193,7 @@ def _custom_openapi(app: FastAPI) -> dict[str, Any]:
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     settings.ssh_data_dir.mkdir(parents=True, exist_ok=True)
+    tempdir.ensure()
     # One long-lived Redis connection pool for the *login rate limiter*
     # (app.auth.rate_limit) — nothing to do with the task queue, which is
     # Celery and talks to Redis from the worker processes on its own. Kept
@@ -220,7 +232,10 @@ def create_app() -> FastAPI:
         openapi_url=None,
     )
     app.openapi = lambda: _custom_openapi(app)  # type: ignore[method-assign]
-    app.add_exception_handler(StarletteHTTPException, html_http_exception_handler)  # type: ignore[arg-type]
+    app.add_exception_handler(
+        StarletteHTTPException,
+        html_http_exception_handler,  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
+    )
 
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
@@ -267,11 +282,15 @@ def create_app() -> FastAPI:
     async def security_headers(
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
+        timing = server_timing.start()
         response = await call_next(request)
+        if getattr(request.state, "user", None) is not None:
+            response.headers["Server-Timing"] = timing.header()
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["Content-Security-Policy"] = CONTENT_SECURITY_POLICY
+        response.headers["Reporting-Endpoints"] = REPORTING_ENDPOINTS
         response.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()"
         # Severs `window.opener` for any cross-origin page this app opens
         # or is opened by (e.g. an OIDC provider's popup/redirect chain).
@@ -298,6 +317,7 @@ def create_app() -> FastAPI:
     app.include_router(status_page.router)
     app.include_router(status_page.public_router)
     app.include_router(check_push.router)
+    app.include_router(csp_report.router)
     app.include_router(docker_hooks.router)
     app.include_router(checks.router)
     app.include_router(machines.router)

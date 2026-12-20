@@ -42,5 +42,5 @@ def fleet_recent_bans(machines: list[Machine], limit: int = 50) -> list[dict[str
         for m in machines
         for ban in firewall.recent_bans(m.fail2ban, limit)
     ]
-    bans.sort(key=lambda b: b.get("since") or "", reverse=True)
+    bans.sort(key=lambda b: str(b.get("since") or ""), reverse=True)
     return bans[:limit]

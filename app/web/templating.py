@@ -45,6 +45,12 @@ TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
 
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 templates.env.autoescape = True
+# Templates only change with a new image (and a restart), so Jinja need not
+# stat every template file again on each render to see whether it changed.
+templates.env.auto_reload = False
+# Typed loosely on purpose: Jinja infers its globals' value type from its
+# own defaults, and these hold every kind of helper.
+template_globals: dict[str, Any] = templates.env.globals
 
 
 def _display_zone(tz_name: str) -> ZoneInfo:
@@ -168,9 +174,9 @@ def _chart(*args: Any, **kwargs: Any) -> charts.Chart:
     return charts.build_chart(*args, **kwargs)
 
 
-templates.env.globals["chart"] = _chart
-templates.env.globals["sudo_command_list"] = SUDO_COMMAND_LIST
-templates.env.globals["level_for"] = fleet_overview.level_for
+template_globals["chart"] = _chart
+template_globals["sudo_command_list"] = SUDO_COMMAND_LIST
+template_globals["level_for"] = fleet_overview.level_for
 
 
 def _cert_days(expires_at: datetime) -> int:
@@ -179,10 +185,10 @@ def _cert_days(expires_at: datetime) -> int:
     return int((value - datetime.now(UTC)).total_seconds() // 86400)
 
 
-templates.env.globals["cert_days"] = _cert_days
-templates.env.globals["chart_palette"] = charts.PALETTE
-templates.env.globals["ack_active"] = acknowledgements.is_active
-templates.env.globals["ack_durations"] = acknowledgements.DURATION_CHOICES
+template_globals["cert_days"] = _cert_days
+template_globals["chart_palette"] = charts.PALETTE
+template_globals["ack_active"] = acknowledgements.is_active
+template_globals["ack_durations"] = acknowledgements.DURATION_CHOICES
 
 
 def strategy_label(request: Request, value: str | None) -> str:
@@ -194,7 +200,7 @@ def strategy_label(request: Request, value: str | None) -> str:
     return label
 
 
-templates.env.globals["strategy_label"] = strategy_label
+template_globals["strategy_label"] = strategy_label
 
 
 def short_duration(seconds: float | int | None) -> str:
@@ -211,10 +217,10 @@ def short_duration(seconds: float | int | None) -> str:
 
 
 templates.env.filters["short_duration"] = short_duration
-templates.env.globals["reboot_hint_packages"] = reboot_hint_packages
-templates.env.globals["noise_interfaces"] = charts.noise_interfaces
-templates.env.globals["display_zone_name"] = lambda: get_settings().tz or "UTC"
-templates.env.globals["secondary_sensors"] = charts.secondary_sensors
+template_globals["reboot_hint_packages"] = reboot_hint_packages
+template_globals["noise_interfaces"] = charts.noise_interfaces
+template_globals["display_zone_name"] = lambda: get_settings().tz or "UTC"
+template_globals["secondary_sensors"] = charts.secondary_sensors
 
 
 def proxmox_summary(machine: Any) -> dict[str, Any] | None:
@@ -264,7 +270,7 @@ def proxmox_summary(machine: Any) -> dict[str, Any] | None:
     }
 
 
-templates.env.globals["proxmox_summary"] = proxmox_summary
+template_globals["proxmox_summary"] = proxmox_summary
 templates.env.filters["chart_value"] = charts.format_value
 templates.env.filters["bytes"] = charts.format_bytes
 
@@ -350,7 +356,7 @@ def t(request: Request, key: str, **kwargs: object) -> str:
     return _translate(locale, key, **kwargs)
 
 
-templates.env.globals["t"] = t
+template_globals["t"] = t
 
 
 def audit_text(
@@ -391,7 +397,7 @@ def audit_text(
     return summary
 
 
-templates.env.globals["audit_text"] = audit_text
+template_globals["audit_text"] = audit_text
 
 
 def smart_attr_label(request: Request, name: str) -> str:
@@ -405,7 +411,7 @@ def smart_attr_label(request: Request, name: str) -> str:
     return name if label == key else label
 
 
-templates.env.globals["smart_attr_label"] = smart_attr_label
+template_globals["smart_attr_label"] = smart_attr_label
 
 
 def _permitted_for(permission: str, user: User) -> bool:
@@ -435,10 +441,10 @@ def _net_series(values: list[float | None], request: Request) -> list[float | No
     return network_units.series(values, _net_units(request))
 
 
-templates.env.globals["level_of"] = live_overview.level
+template_globals["level_of"] = live_overview.level
 templates.env.filters["net_rate"] = _net_rate
 templates.env.filters["net_series"] = _net_series
-templates.env.globals["net_format"] = _net_format
+template_globals["net_format"] = _net_format
 
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -462,7 +468,7 @@ def static_url(path: str) -> str:
     return f"/static/{path}?v={_static_fingerprint(path)}"
 
 
-templates.env.globals["static_url"] = static_url
+template_globals["static_url"] = static_url
 
 
 def t_or(request: Request, key: str, fallback: str, **kwargs: object) -> str:
@@ -474,15 +480,15 @@ def t_or(request: Request, key: str, fallback: str, **kwargs: object) -> str:
     return fallback if text == key else text
 
 
-templates.env.globals["t_or"] = t_or
-templates.env.globals["flash"] = read_flash
-templates.env.globals["logo_src"] = logo_src
-templates.env.globals["favicon_href"] = favicon_href
+template_globals["t_or"] = t_or
+template_globals["flash"] = read_flash
+template_globals["logo_src"] = logo_src
+template_globals["favicon_href"] = favicon_href
 # A container's state group and exit code (Docker pages' state badges).
-templates.env.globals["docker_row_state"] = docker_overview.row_state
-templates.env.globals["docker_exit_code"] = docker_overview.exit_code
+template_globals["docker_row_state"] = docker_overview.row_state
+template_globals["docker_exit_code"] = docker_overview.exit_code
 
 # Footer (base.html) — same values settings/_general.html's "Version" panel
 # used to show before that panel was removed in favor of the footer.
-templates.env.globals["app_version"] = APP_VERSION
-templates.env.globals["git_commit"] = get_git_commit
+template_globals["app_version"] = APP_VERSION
+template_globals["git_commit"] = get_git_commit

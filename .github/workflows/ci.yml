@@ -59,6 +59,12 @@ jobs:
       - name: mypy
         run: uv run mypy app alembic tests
 
+      # Astral's ty over the strictly typed code ([tool.ty] in
+      # pyproject.toml): seconds, not minutes, and a second opinion that
+      # catches what mypy lets through (and the other way round).
+      - name: ty
+        run: uv run ty check
+
       # pytest-xdist: one worker per CPU (4 on a hosted runner) — about a
       # third of the single-process time.
       - name: pytest

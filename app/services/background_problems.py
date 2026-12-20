@@ -34,7 +34,13 @@ logger = logging.getLogger(__name__)
 SOURCES = (
     "facts", "packages", "services", "readiness", "updates", "monitoring", "monitoring_slow"
 )
-KINDS = ("timeout", "connection", "auth", "host_key", "error")
+KINDS = ("timeout", "connection", "auth", "host_key", "error", "csp")
+# A Content-Security-Policy violation a browser reported
+# (`app.web.routes.csp_report`): source `csp:<directive>`, no machine.
+# Nothing "succeeds" to close one, so it closes by itself once the browser
+# has stopped reporting it for `CSP_QUIET_DAYS`.
+CSP_SOURCE_PREFIX = "csp:"
+CSP_QUIET_DAYS = 7
 # Not a breakage: a machine that was never set up for SSH yet.
 _NOT_A_PROBLEM = ("no pinned host key", "machine not found")
 
@@ -65,8 +71,11 @@ async def record(
     source: str,
     message: str,
     now: datetime | None = None,
+    *,
+    kind: str | None = None,
 ) -> None:
-    """Open or bump the problem for (machine, source). Commits."""
+    """Open or bump the problem for (machine, source). Commits. `kind`
+    defaults to what `classify` reads from the message."""
     now = now or datetime.now(UTC)
     message = (message or "Unknown error.").strip()[:1000] or "Unknown error."
     query = select(BackgroundProblem).where(
@@ -82,7 +91,7 @@ async def record(
             BackgroundProblem(
                 machine_id=machine_id,
                 source=source[:128],
-                kind=classify(message),
+                kind=kind or classify(message),
                 message=message,
                 count=1,
                 first_at=now,
@@ -93,7 +102,7 @@ async def record(
         problem.count = (problem.count or 0) + 1
         problem.last_at = now
         problem.message = message
-        problem.kind = classify(message)
+        problem.kind = kind or classify(message)
     await db.commit()
 
 
@@ -293,8 +302,20 @@ def to_dict(row: ProblemRow) -> dict[str, Any]:
 
 
 async def purge(db: AsyncSession, now: datetime | None = None) -> int:
-    """Delete problems closed more than `RETENTION_DAYS` ago. Commits."""
-    cutoff = (now or datetime.now(UTC)) - timedelta(days=RETENTION_DAYS)
+    """Close CSP reports nobody has sent for `CSP_QUIET_DAYS`, then delete
+    problems closed more than `RETENTION_DAYS` ago. Commits."""
+    now = now or datetime.now(UTC)
+    await db.execute(
+        update(BackgroundProblem)
+        .where(
+            BackgroundProblem.source.startswith(CSP_SOURCE_PREFIX),
+            BackgroundProblem.resolved_at.is_(None),
+            BackgroundProblem.last_at < now - timedelta(days=CSP_QUIET_DAYS),
+        )
+        .values(resolved_at=now)
+        .execution_options(synchronize_session=False)
+    )
+    cutoff = now - timedelta(days=RETENTION_DAYS)
     result = await db.execute(
         delete(BackgroundProblem).where(
             BackgroundProblem.resolved_at.is_not(None), BackgroundProblem.resolved_at < cutoff

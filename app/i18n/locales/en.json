@@ -4796,6 +4796,8 @@
     "background_problems.kind.auth": "Sign-in refused",
     "background_problems.kind.host_key": "Host key problem",
     "background_problems.kind.error": "Error",
+    "background_problems.source.csp": "Browser security policy (CSP)",
+    "background_problems.kind.csp": "Blocked in the browser",
     "background_problems.machine_link": "Background problems: {count}",
     "tune_up.cancelled": "Stopped {count} machines.",
     "scheduling.action.tune_up.label": "Tune-up (everything)",

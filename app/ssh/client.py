@@ -168,7 +168,8 @@ async def open_connection(
     machine: Machine, secret: str | None, timeout_seconds: int
 ) -> asyncssh.SSHClientConnection:
     """Open an SSH connection to a machine with strict pinned host-key verification."""
-    if not machine.host_key_fingerprint:
+    fingerprint = machine.host_key_fingerprint
+    if not fingerprint:
         raise UnknownHostKeyError(
             f"Machine {machine.ip_address} has no pinned SSH host key fingerprint — "
             "discover and confirm it first."
@@ -177,7 +178,7 @@ async def open_connection(
     holder: dict[str, _PinnedSSHClient] = {}
 
     def factory() -> _PinnedSSHClient:
-        client = _PinnedSSHClient(machine.host_key_fingerprint)  # type: ignore[arg-type]
+        client = _PinnedSSHClient(fingerprint)
         holder["client"] = client
         return client
 

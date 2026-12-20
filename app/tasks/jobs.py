@@ -35,7 +35,7 @@ import logging
 import shlex
 import time
 import uuid
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -2325,7 +2325,7 @@ async def _evaluate_notification_conditions() -> None:
                     if state.first_matched_at is None:
                         state.first_matched_at = now
 
-                    held_seconds = (now - state.first_matched_at).total_seconds()
+                    held_seconds = (now - (state.first_matched_at or now)).total_seconds()
                     if held_seconds < rule_sustain or state.notified_at is not None:
                         continue
 
@@ -2750,10 +2750,10 @@ async def _run_machine_update(run_id: str) -> None:
                     )
                 # Recorded before starting: from here on, a run nobody follows
                 # any more is resumed by reading the job, not guessed at.
-                run.remote_job = str(run.id)
+                remote_job = run.remote_job = str(run.id)
                 await session.commit()
                 await detached_updates.start(
-                    machine, secret, run.remote_job, run.strategy, app_settings.ssh_connect_timeout
+                    machine, secret, remote_job, run.strategy, app_settings.ssh_connect_timeout
                 )
             except (SSHConnectionError, TimeoutError, update_snapshots.SnapshotFailedError) as exc:
                 logger.warning("run_machine_update failed for %s: %s", machine.name, exc)
@@ -2826,7 +2826,7 @@ _HEARTBEAT_STALE_SECONDS = 120
 
 
 @contextlib.asynccontextmanager
-async def _heartbeat(run_id: uuid.UUID) -> AsyncIterator[None]:
+async def _heartbeat(run_id: uuid.UUID) -> AsyncGenerator[None]:
     """Keep `heartbeat_at` fresh while the body runs, from a session of its
     own (the body's session is busy with the run itself)."""
 
@@ -3645,13 +3645,14 @@ async def _check_machine_updates(machine_id: str) -> dict[str, Any]:
             previous_packages = machine.apt_upgradable_packages
             machine.upgradable_count = result.upgradable_count
             machine.security_upgradable_count = result.security_upgradable_count
-            machine.apt_upgradable_packages = [dict(p) for p in result.apt_upgradable_packages]
+            upgradable = [dict(p) for p in result.apt_upgradable_packages]
+            machine.apt_upgradable_packages = upgradable
             await session.commit()
             await config_drift.record_new_security_updates(
                 session,
                 machine,
                 config_drift.new_security_packages(
-                    previous_packages, machine.apt_upgradable_packages
+                    previous_packages, upgradable
                 ),
             )
             await machine_health.refresh(session, machine)
