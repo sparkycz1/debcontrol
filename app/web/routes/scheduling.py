@@ -43,6 +43,7 @@ from app.schemas.scheduling_config import SchedulingConfigExport
 from app.services import month_calendar
 from app.services.access_scope import groups_visible_to, is_restricted, machines_visible_to
 from app.services.scheduling_config import export_scheduling_config, import_scheduling_config
+from app.web.flash import read_flash, sign_flash
 from app.web.templating import t, templates
 
 router = APIRouter(
@@ -526,7 +527,9 @@ async def edit_scheduled_task_form(
         "require_maintenance_window": "on" if task.require_maintenance_window else "",
         **{f"param_{k}": v for k, v in (task.action_params or {}).items()},
     }
-    context = await _form_context(db, current_user, form, [], keep_action=task.action)
+    cron_error = read_flash(request, "cron_error")
+    errors = [cron_error] if cron_error else []
+    context = await _form_context(db, current_user, form, errors, keep_action=task.action)
     context["csrf_token"] = csrf_token
     context["task"] = task
     response = templates.TemplateResponse(request, "scheduling/edit.html", context)
@@ -642,10 +645,20 @@ async def toggle_scheduled_task(
     current_user: User = Depends(get_current_user),
 ) -> Response:
     task = await _get_task_or_404(task_id, db, current_user)
+    if not task.is_enabled:
+        try:
+            next_run = compute_next_run(task.cron_expression, timezone=task.timezone)
+        except ValueError:
+            # A stored expression a newer croniter no longer accepts (or
+            # that has no future run): stay disabled and send the user to
+            # the edit form to fix it, instead of a 500.
+            message = sign_flash(t(request, "scheduling.error.cron_needs_fixing"))
+            return RedirectResponse(
+                url=f"/scheduling/{task.id}/edit?cron_error={message}",
+                status_code=status.HTTP_303_SEE_OTHER,
+            )
     task.is_enabled = not task.is_enabled
-    task.next_run_at = (
-        compute_next_run(task.cron_expression, timezone=task.timezone) if task.is_enabled else None
-    )
+    task.next_run_at = next_run if task.is_enabled else None
     await db.commit()
     await log_event(
         db,

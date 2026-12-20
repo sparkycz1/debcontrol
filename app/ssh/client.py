@@ -36,7 +36,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import asyncssh
 
@@ -139,10 +139,12 @@ def _build_connect_kwargs(
     machine: Machine,
     secret: str | None,
     client_factory: Callable[[], asyncssh.SSHClient],
-) -> dict[str, object]:
+) -> dict[str, Any]:
+    # `Any`, not `object`: asyncssh 2.25 types every `connect()` keyword, so
+    # a `**dict[str, object]` no longer type-checks against them.
     from app.db.models.machine import AuthMethod  # local import, see TYPE_CHECKING above
 
-    kwargs: dict[str, object] = {
+    kwargs: dict[str, Any] = {
         "host": machine.ip_address,
         "port": machine.port,
         "username": machine.username,
@@ -243,7 +245,7 @@ async def open_shell_session(
     """
     conn = await open_connection(machine, secret, timeout_seconds)
     try:
-        process = await conn.create_process(
+        process: asyncssh.SSHClientProcess[bytes] = await conn.create_process(
             command,
             term_type=term_type,
             term_size=term_size,

@@ -29,6 +29,12 @@ def validate_cron_expression(expression: str) -> None:
             "fields (minute hour day-of-month month day-of-week), e.g. \"0 3 * * *\" for "
             "03:00 every day."
         )
+    # Valid syntax that can never fire (`0 0 31 2 *`) would otherwise only
+    # fail later, when the next run is computed, as a 500 on save.
+    try:
+        croniter(expression, datetime.now(UTC)).get_next(datetime)
+    except ValueError as exc:
+        raise ValueError(f'"{expression}" never fires (no such date).') from exc
 
 
 def _iterator(expression: str, after: datetime | None, timezone: str | None) -> croniter:
