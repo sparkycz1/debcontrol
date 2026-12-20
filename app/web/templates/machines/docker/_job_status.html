@@ -22,7 +22,7 @@
     {% if r.snapshot_id %}<dt>{{ t(request, "docker.backup.snapshot") }}</dt><dd><code>{{ r.snapshot_id[:12] }}</code>{% if r.bytes_added is number %} · {{ t(request, "docker.backup.added", size=(r.bytes_added | bytes)) }}{% endif %}</dd>{% endif %}
     {% if r.scanned is number %}<dt>{{ t(request, "docker.job.scanned") }}</dt><dd>{{ t(request, "docker.job.scanned_count", scanned=r.scanned, failed=(r.failed or 0)) }}</dd>{% endif %}
   </dl>
-  {% if r.note %}<div class="alert alert-ok"><p>{{ t(request, "docker.job.note." ~ r.note) }}</p></div>{% endif %}
+  {% if r.note %}<div class="alert alert-ok" role="status"><p>{{ t(request, "docker.job.note." ~ r.note) }}</p></div>{% endif %}
   {% if r.gate %}
     <div class="alert {{ 'alert-ok' if r.gate.allowed else 'alert-error' }}">
       <p>{{ t(request, "docker.gate.verdict." ~ r.gate.reason) }}</p>

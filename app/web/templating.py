@@ -29,6 +29,7 @@ from app.services import (
     fleet_overview,
     live_overview,
     network_units,
+    ui_theme,
 )
 from app.ssh import proxmox
 from app.ssh.onboarding import SUDO_COMMAND_LIST
@@ -445,6 +446,15 @@ template_globals["level_of"] = live_overview.level
 templates.env.filters["net_rate"] = _net_rate
 templates.env.filters["net_series"] = _net_series
 template_globals["net_format"] = _net_format
+
+
+def _ui_theme(request: Request) -> str:
+    """`dark`, `light` or `system` for this viewer (`app.services.ui_theme`)."""
+    return ui_theme.resolve(getattr(request.state, "user", None), request.cookies.get("theme"))
+
+
+template_globals["ui_theme"] = _ui_theme
+template_globals["ui_theme_next"] = ui_theme.NEXT
 
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"

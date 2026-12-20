@@ -45,7 +45,7 @@
           {% endif %}
         </div>
       </div>
-      {% if daemon.error %}<div class="alert alert-error"><p>{{ daemon.error }}</p></div>{% endif %}
+      {% if daemon.error %}<div class="alert alert-error" role="alert"><p>{{ daemon.error }}</p></div>{% endif %}
       {% if daemon.restart_pending %}
         <p><span class="badge badge-warn">{{ t(request, "docker.settings.state_restart") }}</span>
           {{ t(request, "docker.settings.restart_pending_hint_self" if is_self_host else "docker.settings.restart_pending_hint") }}</p>

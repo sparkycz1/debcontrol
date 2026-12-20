@@ -32,7 +32,7 @@
       </form>
       {% if fits is not none %}
         {% if best %}
-          <div class="alert alert-ok"><p>{% if best.node.cluster %}{{ t(request, "map.capacity.best_in_cluster", node=best.node.node, cluster=best.node.cluster) }}{% else %}{{ t(request, "map.capacity.best", node=best.node.node) }}{% endif %}</p></div>
+          <div class="alert alert-ok" role="status"><p>{% if best.node.cluster %}{{ t(request, "map.capacity.best_in_cluster", node=best.node.node, cluster=best.node.cluster) }}{% else %}{{ t(request, "map.capacity.best", node=best.node.node) }}{% endif %}</p></div>
         {% else %}
           <div class="alert alert-warn"><p>{{ t(request, "map.capacity.none_fits") }}</p></div>
         {% endif %}

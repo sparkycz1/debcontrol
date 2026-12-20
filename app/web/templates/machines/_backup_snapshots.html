@@ -1,6 +1,6 @@
 {#- The machine's snapshots in the repository (htmx panel of the Backup tab). -#}
 {% if error %}
-  <div class="alert alert-error"><p>{{ error }}</p></div>
+  <div class="alert alert-error" role="alert"><p>{{ error }}</p></div>
 {% elif snapshots %}
   <div class="monitoring-table-wrap">
     <table class="data-table" id="config-backup-snapshots-table">

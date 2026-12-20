@@ -18,7 +18,7 @@
   <p class="hint">{{ t(request, "security_audit.fleet_intro") }}</p>
 
   {% if started is not none %}
-    <div class="alert alert-ok"><p>{{ t(request, "security_audit.started", count=(started | int), skipped=(skipped | int)) }}</p></div>
+    <div class="alert alert-ok" role="status"><p>{{ t(request, "security_audit.started", count=(started | int), skipped=(skipped | int)) }}</p></div>
   {% endif %}
 
   {% if can_run %}

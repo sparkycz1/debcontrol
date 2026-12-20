@@ -2,7 +2,7 @@
     the machine itself sees, read just now. -#}
 {% macro ms(value) -%}{{ '—' if value is none else '%.1f ms' % value }}{%- endmacro %}
 {% if not answer.ok %}
-  <div class="alert alert-error"><p>{{ answer.error }}</p></div>
+  <div class="alert alert-error" role="alert"><p>{{ answer.error }}</p></div>
 {% else %}
   {% set s = live_settings %}
   <table class="data-table data-table-compact">

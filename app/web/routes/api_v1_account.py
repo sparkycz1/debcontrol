@@ -35,7 +35,7 @@ from app.db.models.saved_machine_view import SavedMachineView
 from app.db.models.user import User
 from app.db.session import get_db
 from app.i18n import Locale, available_locales, get_locale
-from app.services import dashboard_layout, network_units
+from app.services import dashboard_layout, network_units, ui_theme
 from app.services.saved_audit_views import (
     DuplicateViewNameError as DuplicateAuditViewNameError,
 )
@@ -96,6 +96,7 @@ async def get_account_api(user: User = Depends(get_api_token_user)) -> dict[str,
         # web-only, like the assistant itself (see app/web/routes/ai.py).
         "ai_command_mode": user.ai_mode.value,
         "network_units": network_units.of(user),
+        "theme": ui_theme.normalize(user.theme),
     }
 
 
@@ -157,6 +158,27 @@ async def update_own_network_units_api(
         target_label=account.username,
     )
     return {"network_units": account.network_units}
+
+
+class _ThemeUpdate(BaseModel):
+    theme: str = Field(pattern="^(dark|light|system)$")
+
+
+@router.post("/account/theme")
+async def update_own_theme_api(
+    payload: _ThemeUpdate,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_api_token_user),
+) -> dict[str, object]:
+    """The API equivalent of `POST /theme` (the header toggle and the
+    Account page): `dark`, `light` or `system` (follow the operating
+    system), for this account in every browser."""
+    account = await db.get(User, user.id)
+    assert account is not None
+    account.theme = ui_theme.normalize(payload.theme)
+    # Not audited: a display preference, like the Dashboard layout.
+    await db.commit()
+    return {"theme": account.theme}
 
 
 def _saved_view_to_dict(view: SavedMachineView) -> dict[str, object]:

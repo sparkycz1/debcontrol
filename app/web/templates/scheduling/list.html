@@ -16,7 +16,7 @@
   </div>
 
   {% if ran %}
-    <div class="alert alert-ok"><p>{{ t(request, "scheduling.run_enqueued") }}</p></div>
+    <div class="alert alert-ok" role="status"><p>{{ t(request, "scheduling.run_enqueued") }}</p></div>
   {% endif %}
 
   {% if tasks %}

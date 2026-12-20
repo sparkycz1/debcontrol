@@ -4,13 +4,13 @@
    without the poll response re-nesting the wrapping #update-availability
    div inside itself. #}
 {% if error %}
-  <div class="alert alert-error">
+  <div class="alert alert-error" role="alert">
     <p>{{ t(request, "machine.availability.check_error", error=(error | e)) | safe }}</p>
   </div>
 {% endif %}
 
 {% if machine.updates_check_error and not error %}
-  <div class="alert alert-error">
+  <div class="alert alert-error" role="alert">
     <p>{{ t(request, "machine.availability.last_check_error") }}</p>
     <pre class="changelog">{{ machine.updates_check_error }}</pre>
   </div>

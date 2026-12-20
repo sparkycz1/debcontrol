@@ -4,7 +4,7 @@
     stack, and every action behind the row's ⋯ menu. -#}
 {% from "machines/docker/_macros.html" import service_chips, stack_state %}
 {% if error %}
-  <div class="alert alert-error"><p>{{ error }}</p></div>
+  <div class="alert alert-error" role="alert"><p>{{ error }}</p></div>
 {% elif projects %}
   {% set ready = machine.host_key_fingerprint %}
   {% set can_act = ready and (can_power or can_updates or can_terminal) %}

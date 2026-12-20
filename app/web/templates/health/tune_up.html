@@ -12,8 +12,8 @@
   {{ render_tabnav(tabs, active_tab) }}
   <p class="hint">{{ t(request, "tune_up.intro") }}</p>
 
-  {% if notice %}<div class="alert alert-ok"><p>{{ notice }}</p></div>{% endif %}
-  {% if error %}<div class="alert alert-error"><p>{{ error }}</p></div>{% endif %}
+  {% if notice %}<div class="alert alert-ok" role="status"><p>{{ notice }}</p></div>{% endif %}
+  {% if error %}<div class="alert alert-error" role="alert"><p>{{ error }}</p></div>{% endif %}
 
   {% if can_run %}
     <section class="panel">

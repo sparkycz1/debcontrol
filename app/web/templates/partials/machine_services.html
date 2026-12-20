@@ -3,7 +3,7 @@
 
 <div id="services-panel" class="modal-body">
   {% if error %}
-    <div class="alert alert-error">
+    <div class="alert alert-error" role="alert">
       <p>{{ t(request, "machine.services.refresh_error", error=(error | e)) | safe }}</p>
     </div>
   {% endif %}

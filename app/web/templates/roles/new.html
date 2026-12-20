@@ -6,7 +6,7 @@
   <h1>{{ t(request, "roles.new.title") }}</h1>
 
   {% if errors %}
-    <div class="alert alert-error">
+    <div class="alert alert-error" role="alert">
       {% for error in errors %}<p>{{ error }}</p>{% endfor %}
     </div>
   {% endif %}

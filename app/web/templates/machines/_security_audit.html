@@ -127,7 +127,7 @@
       </p>
       {% if active %}<p class="hint">{{ t(request, "security_audit.running_hint") }}</p>{% endif %}
       {% if display_status(current) == 'interrupted' %}<p class="hint">{{ t(request, "security_audit.interrupted_hint") }}</p>{% endif %}
-      {% if current.error %}<div class="alert alert-error"><p>{{ current.error }}</p></div>{% endif %}
+      {% if current.error %}<div class="alert alert-error" role="alert"><p>{{ current.error }}</p></div>{% endif %}
       {% if display_status(current) == 'failed' and current.lynis_version is none %}<p class="hint">{{ t(request, "security_audit.missing_hint") }}</p>{% endif %}
     </section>
   {% endif %}

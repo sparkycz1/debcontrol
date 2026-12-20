@@ -123,6 +123,9 @@ class User(Base):
     # How network throughput is shown to this account: "bytes" (per
     # second, the default, also for NULL) or "bits".
     network_units: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    # Colour theme: "dark", "light" or "system" (follow the OS); None means
+    # the `theme` cookie's choice, else dark (`app.services.ui_theme`).
+    theme: Mapped[str | None] = mapped_column(String(8), nullable=True)
     # This account's own Dashboard: `{"order": [...], "hidden": [...]}` of
     # section keys, read through `app.services.dashboard_layout.resolve`.
     # None = the default order with everything shown.

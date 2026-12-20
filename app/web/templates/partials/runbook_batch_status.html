@@ -16,7 +16,7 @@
         {% elif run.status.value == 'running' %}<span class="badge badge-warn">{{ t(request, "runbooks.state.running") }}</span>
         {% else %}<span class="badge badge-warn">{{ t(request, "runbooks.state.pending") }}</span>{% endif %}
       </h2>
-      {% if run.error %}<div class="alert alert-error"><p>{{ run.error }}</p></div>{% endif %}
+      {% if run.error %}<div class="alert alert-error" role="alert"><p>{{ run.error }}</p></div>{% endif %}
       {% if run.output %}<pre class="run-output" tabindex="0">{{ run.output }}</pre>{% endif %}
     </section>
   {% endfor %}

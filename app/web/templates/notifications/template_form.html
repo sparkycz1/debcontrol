@@ -6,7 +6,7 @@
   <h1>{{ t(request, "notifications.template.title", event=t(request, "notifications.event." ~ event_type.name | lower)) }}</h1>
 
   {% if errors %}
-    <div class="alert alert-error">
+    <div class="alert alert-error" role="alert">
       {% for error in errors %}<p>{{ error }}</p>{% endfor %}
     </div>
   {% endif %}

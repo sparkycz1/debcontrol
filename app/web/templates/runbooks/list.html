@@ -9,7 +9,7 @@
   </div>
   <p class="hint">{{ t(request, "runbooks.intro") }}</p>
   {% if machine %}
-    <div class="alert alert-ok"><p>{{ t(request, "runbooks.for_machine", name=machine.name) }} <a href="/runbooks">{{ t(request, "runbooks.for_machine_clear") }}</a></p></div>
+    <div class="alert alert-ok" role="status"><p>{{ t(request, "runbooks.for_machine", name=machine.name) }} <a href="/runbooks">{{ t(request, "runbooks.for_machine_clear") }}</a></p></div>
   {% endif %}
 
   {% if runbooks %}

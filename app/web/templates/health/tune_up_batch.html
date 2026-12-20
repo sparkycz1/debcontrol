@@ -13,7 +13,7 @@
   {% if view.created_at %}
     <p class="hint">{{ t(request, "tune_up.started_at", when=(view.created_at | local_time('%Y-%m-%d %H:%M %Z')), who=(view.started_by or '—')) }}</p>
   {% endif %}
-  {% if notice %}<div class="alert alert-ok"><p>{{ notice }}</p></div>{% endif %}
+  {% if notice %}<div class="alert alert-ok" role="status"><p>{{ notice }}</p></div>{% endif %}
 
   {% if view.open and can_run %}
     <form method="post" action="/health/tune-up/{{ view.batch_id }}/cancel" class="inline-form"

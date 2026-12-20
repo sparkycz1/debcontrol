@@ -82,7 +82,8 @@ async def test_cannot_impersonate_self(client):
     # The `client` fixture's own id isn't directly exposed — resolve it via
     # the users list page, which links to /users/{id}/edit for every account.
     users_page = await client.get("/users")
-    row = next(r for r in users_page.text.split("<tr>") if f">{ADMIN_USERNAME}<" in r)
+    table = users_page.text.split("<tbody", 1)[1]
+    row = next(r for r in table.split("<tr>") if f">{ADMIN_USERNAME}<" in r)
     match = re.search(r"/users/([0-9a-f-]{36})/edit", row)
     assert match is not None, row
     self_id = match.group(1)

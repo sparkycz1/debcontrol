@@ -25,7 +25,7 @@
   </div>
 
   {% if errors %}
-    <div class="alert alert-error">{% for e in errors %}<p>{{ t(request, e) }}</p>{% endfor %}</div>
+    <div class="alert alert-error" role="alert">{% for e in errors %}<p>{{ t(request, e) }}</p>{% endfor %}</div>
   {% endif %}
 
   {% if replace_container %}
@@ -94,7 +94,7 @@
         {% if stack.created_by %}<dt>{{ t(request, "docker.stack.created_by") }}</dt><dd>{{ stack.created_by }} · {{ stack.created_at | local_time }}</dd>{% endif %}
       </dl>
       {% if stack.last_status == 'failed' and stack.last_error %}
-        <div class="alert alert-error"><p>{{ stack.last_error }}</p></div>
+        <div class="alert alert-error" role="alert"><p>{{ stack.last_error }}</p></div>
       {% endif %}
       {% if stack.drift_status in ('drift', 'error') and drift_summary %}
         <div class="alert {{ 'alert-error' if stack.drift_status == 'drift' else 'alert-warn' }}">

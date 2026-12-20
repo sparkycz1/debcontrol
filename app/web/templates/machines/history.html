@@ -34,7 +34,7 @@
   {% if can_manage %}
     <section class="panel">
       <h2>{{ t(request, "history.add_note") }}</h2>
-      {% if note_error %}<div class="alert alert-error"><p>{{ t(request, "history.note_empty") }}</p></div>{% endif %}
+      {% if note_error %}<div class="alert alert-error" role="alert"><p>{{ t(request, "history.note_empty") }}</p></div>{% endif %}
       <form method="post" action="/machines/{{ machine.id }}/notes" class="form">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <label for="note-body" class="visually-hidden">{{ t(request, "history.add_note") }}</label>

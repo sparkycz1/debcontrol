@@ -21,8 +21,8 @@
 
     {% set hold_notice = flash(request, 'hold_notice') %}
     {% set hold_error = flash(request, 'hold_error') %}
-    {% if hold_notice %}<div class="alert alert-ok"><p>{{ hold_notice }}</p></div>{% endif %}
-    {% if hold_error %}<div class="alert alert-error"><p>{{ t(request, "updates.hold.failed", error=hold_error) }}</p></div>{% endif %}
+    {% if hold_notice %}<div class="alert alert-ok" role="status"><p>{{ hold_notice }}</p></div>{% endif %}
+    {% if hold_error %}<div class="alert alert-error" role="alert"><p>{{ t(request, "updates.hold.failed", error=hold_error) }}</p></div>{% endif %}
 
     {% include "partials/update_availability.html" %}
 

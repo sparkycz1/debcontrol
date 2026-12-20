@@ -6,7 +6,7 @@
           hx-get="/machines/{{ machine.id }}/processes" hx-target="#processes-panel">← {{ t(request, "processes.back") }}</button>
 </div>
 {% if not answer.ok %}
-  <div class="alert alert-error"><p>{{ answer.error }}</p></div>
+  <div class="alert alert-error" role="alert"><p>{{ answer.error }}</p></div>
 {% elif not process %}
   <p class="hint">{{ t(request, "processes.gone", pid=pid) }}</p>
 {% else %}

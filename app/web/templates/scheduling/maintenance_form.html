@@ -6,7 +6,7 @@
   <h1>{{ t(request, "maintenance.edit_title" if window else "maintenance.new_title") }}</h1>
 
   {% if errors %}
-    <div class="alert alert-error">{% for error in errors %}<p>{{ error }}</p>{% endfor %}</div>
+    <div class="alert alert-error" role="alert">{% for error in errors %}<p>{{ error }}</p>{% endfor %}</div>
   {% endif %}
 
   <form method="post" action="{{ '/scheduling/maintenance/' ~ window.id ~ '/edit' if window else '/scheduling/maintenance' }}" class="form form-wide">

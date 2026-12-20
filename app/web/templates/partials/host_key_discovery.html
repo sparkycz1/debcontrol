@@ -1,7 +1,7 @@
 <h2>{{ t(request, "machine.host_key_heading") }}</h2>
 
 {% if error %}
-  <div class="alert alert-error">
+  <div class="alert alert-error" role="alert">
     <p>{{ t(request, "machine.host_key.discovery_error", error=(error | e)) | safe }}</p>
   </div>
   <button

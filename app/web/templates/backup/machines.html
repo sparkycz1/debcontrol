@@ -9,8 +9,8 @@
     <h1>{{ t(request, "config_backup.fleet_title") }}</h1>
   </div>
   <p class="hint">{{ t(request, "config_backup.fleet_intro") }} <a href="/backup">{{ t(request, "backup.title") }}</a></p>
-  {% if notice %}<div class="alert alert-ok"><p>{{ notice }}</p></div>{% endif %}
-  {% if error %}<div class="alert alert-error"><p>{{ error }}</p></div>{% endif %}
+  {% if notice %}<div class="alert alert-ok" role="status"><p>{{ notice }}</p></div>{% endif %}
+  {% if error %}<div class="alert alert-error" role="alert"><p>{{ error }}</p></div>{% endif %}
 
   <section class="panel" id="repository">
     <h2>{{ t(request, "config_backup.repository") }}</h2>

@@ -15,9 +15,9 @@
       <div class="alert alert-warn status-message"><p>{{ status.message }}</p></div>
     {% endif %}
     {% if status.overall == 'up' %}
-      <div class="alert alert-ok"><p>{{ t(request, "status_page.all_up") }}</p></div>
+      <div class="alert alert-ok" role="status"><p>{{ t(request, "status_page.all_up") }}</p></div>
     {% elif status.overall == 'down' %}
-      <div class="alert alert-error"><p>{{ t(request, "status_page.some_down", count=status.down_count) }}</p></div>
+      <div class="alert alert-error" role="alert"><p>{{ t(request, "status_page.some_down", count=status.down_count) }}</p></div>
     {% else %}
       <div class="alert alert-warn"><p>{{ t(request, "status_page.nothing_known") }}</p></div>
     {% endif %}

@@ -75,12 +75,7 @@
     if (key) save(key, { state });
   });
 
-  // --- A submit button's own confirmation ---
-  document.addEventListener("submit", (event) => {
-    const button = event.submitter;
-    if (!button || !button.dataset || !button.dataset.confirm) return;
-    if (!window.confirm(button.dataset.confirm)) event.preventDefault();
-  });
+  // A submit button's own `data-confirm` is asked by confirm.js.
 
   // --- Grouped by stack ---
   function syncGroups(table) {

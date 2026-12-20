@@ -14,13 +14,13 @@
   {% endif %}
 
   {% if errors %}
-    <div class="alert alert-error">
+    <div class="alert alert-error" role="alert">
       {% for error in errors %}<p>{{ error }}</p>{% endfor %}
     </div>
   {% endif %}
 
   {% if notice in ("saved", "started", "deleted") %}
-    <div class="alert alert-ok"><p>{{ t(request, "backup.auto.notice_" ~ notice) }}</p></div>
+    <div class="alert alert-ok" role="status"><p>{{ t(request, "backup.auto.notice_" ~ notice) }}</p></div>
   {% endif %}
 
   {% if full_backup %}
@@ -119,7 +119,7 @@
 
     <section class="panel">
       <h2>{{ t(request, "backup.full.restore_heading") }}</h2>
-      <div class="alert alert-error"><p>{{ t(request, "backup.full.restore_warning") }}</p></div>
+      <div class="alert alert-error" role="alert"><p>{{ t(request, "backup.full.restore_warning") }}</p></div>
       <form method="post" action="/backup/full/restore" class="form" enctype="multipart/form-data"
             autocomplete="off">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

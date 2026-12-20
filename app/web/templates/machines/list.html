@@ -159,14 +159,14 @@
   {% endif %}
 
   {% if request.query_params.get('view_error') == 'duplicate_name' %}
-    <div class="alert alert-error"><p>{{ t(request, 'machines.save_view.duplicate') }}</p></div>
+    <div class="alert alert-error" role="alert"><p>{{ t(request, 'machines.save_view.duplicate') }}</p></div>
   {% endif %}
 
   {% if bulk_error %}
-    <div class="alert alert-error"><p>{{ bulk_error }}</p></div>
+    <div class="alert alert-error" role="alert"><p>{{ bulk_error }}</p></div>
   {% endif %}
   {% if bulk_notice %}
-    <div class="alert alert-ok"><p>{{ bulk_notice }}</p></div>
+    <div class="alert alert-ok" role="status"><p>{{ bulk_notice }}</p></div>
   {% endif %}
   {% if power_skipped %}
     <div class="alert alert-warn">

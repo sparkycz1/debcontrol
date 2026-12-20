@@ -15,7 +15,7 @@
     <div class="alert alert-warn"><p>{{ t(request, "docker.protected") }}</p></div>
   {% endif %}
   {% if error %}
-    <div class="alert alert-error"><p>{{ error }}</p></div>
+    <div class="alert alert-error" role="alert"><p>{{ error }}</p></div>
   {% elif found is none %}
     <div class="alert alert-warn"><p>{{ t(request, "docker.projects.not_found") }}</p></div>
   {% else %}
@@ -24,7 +24,7 @@
       <section class="panel">
         <h3><code>{{ f.path }}</code></h3>
         {% if f.error %}
-          <div class="alert alert-error"><p>{{ f.error }}</p></div>
+          <div class="alert alert-error" role="alert"><p>{{ f.error }}</p></div>
         {% elif editable %}
           <form method="post" action="{{ docker_base }}/projects/{{ project }}/compose" enctype="multipart/form-data" class="form form-wide">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

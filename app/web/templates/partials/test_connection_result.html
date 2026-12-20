@@ -1,14 +1,14 @@
 {% if error %}
-  <div class="alert alert-error">
+  <div class="alert alert-error" role="alert">
     <p>{{ t(request, "machine.test_connection.failed", error=(error | e)) | safe }}</p>
   </div>
 {% elif result and result.ok %}
-  <div class="alert alert-ok">
+  <div class="alert alert-ok" role="status">
     <p>{{ t(request, "machine.test_connection.works") | safe }}</p>
     <pre>{{ result.output }}</pre>
   </div>
 {% else %}
-  <div class="alert alert-error">
+  <div class="alert alert-error" role="alert">
     <p>{{ t(request, "machine.test_connection.failed", error=((result.error if result else t(request, "machine.test_connection.unknown_error")) | e)) | safe }}</p>
   </div>
 {% endif %}

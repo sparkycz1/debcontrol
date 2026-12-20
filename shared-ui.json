@@ -6,7 +6,7 @@
     "app/web/routes/api_v1_search.py": "6b8a6ac4cc4b5ba02c14a265481c05fb4ad45ab7e429d0279d2ced5bfc0cbf7a",
     "app/web/routes/search.py": "ec7ef2524fe5ef32bf0443b20d2b179684c607334d7430ff9c940b493d49423b",
     "app/web/static/js/auto-submit.js": "ecd0317951467d0f57f6857f12c9d3c87b76434e3eb2d37facb33e0c0be478a0",
-    "app/web/static/js/confirm.js": "5022674f74e272e6b2aba8346269aabad9b5cbdc00485d14c6f9e64c42c77fa5",
+    "app/web/static/js/confirm.js": "526cc87efcb0929c0a91b6425d0c1a3728643adb480ae519d09f3feb28778a00",
     "app/web/static/js/global-search.js": "0d7db4beb1d03a6bcabff6e67e880ecc81118dfd153312ac309c9d1aaeae6e5c",
     "app/web/static/js/log-viewer.js": "72a57bc70fa24bc273fcc3bc6d2982cc720fda5651365137d95e6988dd285b26",
     "app/web/static/js/monitoring-chart.js": "9e221ae76c98a7411c464df48d69266bde838b9c383b049b4845388f064e8ac0",
