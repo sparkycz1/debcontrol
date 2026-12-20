@@ -1,6 +1,6 @@
 [project]
 name = "debcontrol"
-version = "0.153.4"
+version = "0.154.0"
 description = "Web application for managing Debian machines over SSH"
 readme = "README.md"
 requires-python = ">=3.14"
@@ -123,6 +123,9 @@ dev = [
     "types-qrcode>=8.2.0.20260518",
     "types-pyyaml>=6.0.12.20261030",
     "pytest-xdist>=3.8.0",
+    # Astral's type checker (Rust): the same strict-typing gate as mypy in
+    # about two seconds instead of minutes. Runs in CI next to mypy.
+    "ty>=1.5.0",
 ]
 # Coverage-guided fuzzing (`python -m fuzz.run`, `.github/workflows/fuzz.yml`).
 # Atheris ships Linux wheels only, and none for Python 3.15 yet — so the
@@ -177,6 +180,21 @@ python_version = "3.15"
 plugins = ["pydantic.mypy"]
 strict = true
 warn_unused_ignores = true
+
+[tool.ty.environment]
+python-version = "3.15"
+
+[tool.ty.analysis]
+# Same as mypy's `ignore_missing_imports` for Celery below: it ships no
+# type information, so its untyped internals would otherwise be inferred
+# (wrongly) and flag the task layer for unrelated reasons.
+replace-imports-with-any = ["celery", "celery.**"]
+
+[tool.ty.src]
+# ty checks the strictly typed code (CI's `ty` step); the test suite stays
+# with mypy's looser `tests.*` override below — its fakes stand in for
+# WebSocket/Request objects on purpose.
+include = ["app", "alembic"]
 
 [[tool.mypy.overrides]]
 # Celery ships no type information (no py.typed, no stub package on PyPI as

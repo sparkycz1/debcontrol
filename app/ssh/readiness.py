@@ -22,7 +22,7 @@ fallback those other modules' *real* commands use.
 from __future__ import annotations
 
 import re
-from typing import TypedDict
+from typing import TypedDict, cast
 
 from app.db.models.machine import Machine
 from app.ssh.pool import machine_connection
@@ -125,7 +125,8 @@ def missing_requirements(result: ReadinessResult) -> list[str]:
     is only reported when flatpak or snap is actually present (no point
     telling an operator to fix sudo for a package manager the machine
     doesn't even have)."""
-    missing = [label for key, label in _REQUIREMENT_LABELS if not result[key]]  # type: ignore[literal-required]
+    values = cast("dict[str, object]", result)
+    missing = [label for key, label in _REQUIREMENT_LABELS if not values[key]]
     if result["flatpak_or_snap_present"] and not result["flatpak_snap_sudo_ok"]:
         missing.append("passwordless sudo for flatpak/snap (needed for those updates)")
     return missing

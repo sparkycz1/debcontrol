@@ -469,7 +469,7 @@ async def _collect(machine: Machine, secret: str | None, connect_timeout: int, d
                 while True:
                     # encoding=None: bytes at runtime, though asyncssh types
                     # an unbound AnyStr process as str.
-                    chunk: bytes = cast("bytes", await asyncio.wait_for(
+                    chunk: bytes = cast("bytes", await asyncio.wait_for(  # ty: ignore[redundant-cast]
                         process.stdout.read(65536), 600
                     ))
                     if not chunk:

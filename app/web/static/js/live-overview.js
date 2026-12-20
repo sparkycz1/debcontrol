@@ -9,9 +9,12 @@
   document.querySelectorAll("[popover][data-clear-on-close]").forEach((popover) => {
     const target = document.querySelector(popover.dataset.clearOnClose);
     if (!target) return;
-    const placeholder = target.innerHTML;
+    // Copies of the nodes, not an HTML string: no HTML parsing sink.
+    const placeholder = Array.from(target.childNodes, (node) => node.cloneNode(true));
     popover.addEventListener("toggle", (event) => {
-      if (event.newState === "closed") target.innerHTML = placeholder;
+      if (event.newState === "closed") {
+        target.replaceChildren(...placeholder.map((node) => node.cloneNode(true)));
+      }
     });
   });
 })();

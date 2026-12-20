@@ -44,6 +44,7 @@ from pathlib import Path
 from typing import IO, Any
 
 import sqlalchemy as sa
+import sqlalchemy.exc
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.scrypt import Scrypt

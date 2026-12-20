@@ -33,6 +33,7 @@ _NO_CSRF = {
     "/push/{token}": "push-check heartbeat from scripts (app/web/routes/check_push.py)",
     "/hooks/docker/{token}": "Git host webhook (app/web/routes/docker_hooks.py)",
     "/notifications/maintenance{rest:path}": "308 redirect only; the target checks CSRF",
+    "/csp-report": "browser-sent CSP violation report, no form; rate-limited, stores text only",
 }
 
 # Under /api/ but not authenticated with an API token.
@@ -55,6 +56,7 @@ _PUBLIC_PREFIXES = (
     "/logout",
     "/auth/oidc/",
     "/healthz",
+    "/csp-report",
     "/static",
     "/branding/",
     "/status/",

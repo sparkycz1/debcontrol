@@ -63,6 +63,9 @@ _PUBLIC_PATHS = frozenset(
         "/login/webauthn/verify",
         "/logout",
         "/healthz",
+        # Browsers' CSP violation reports, also from the login page and
+        # sent without cookies (app.web.routes.csp_report).
+        "/csp-report",
         "/auth/oidc/login",
         "/auth/oidc/callback",
     }

@@ -49,7 +49,7 @@ import hashlib
 import logging
 import time
 from collections import OrderedDict
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -164,7 +164,7 @@ async def _alive(conn: asyncssh.SSHClientConnection) -> bool:
 @contextlib.asynccontextmanager
 async def machine_connection(
     machine: Machine, secret: str | None, timeout_seconds: int
-) -> AsyncIterator[asyncssh.SSHClientConnection]:
+) -> AsyncGenerator[asyncssh.SSHClientConnection]:
     """An SSH connection to `machine` for the duration of the block —
     reused across tasks when this runs on the worker loop and reuse is on
     (see the module docstring), otherwise opened here and closed on exit."""

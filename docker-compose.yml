@@ -20,6 +20,11 @@ x-app-image: &app-image
     # to UTC if unset. Deliberately global, not per-schedule — see
     # wiki/Architecture.
     TZ: ${TZ:-UTC}
+    # Big temporary files (a full backup being written or restored, a
+    # configuration backup being staged) on the data volume rather than in
+    # the in-memory /tmp. Created at start (app.core.tempdir); Python falls
+    # back to /tmp while it doesn't exist.
+    TMPDIR: /app/data/tmp
   restart: unless-stopped
   # The app runs as an unprivileged user on port 8080 and needs no Linux
   # capability at all (ping checks use an unprivileged ICMP socket), so
@@ -28,6 +33,19 @@ x-app-image: &app-image
     - ALL
   security_opt:
     - no-new-privileges:true
+  # The image's own files can't be changed from inside a running container:
+  # code, templates and the venv stay exactly as built, even for someone
+  # who got a process in it to run their commands. What the app writes goes
+  # to the data volume (/app/data: SSH keys, backups, restic, its temporary
+  # files via TMPDIR) and to a small in-memory /tmp. Set
+  # DEBCONTROL_READ_ONLY=false in .env to turn this off if something of
+  # your own needs to write into the container (and tell us what it was).
+  read_only: ${DEBCONTROL_READ_ONLY:-true}
+  tmpfs:
+    - /tmp:size=64m,mode=1777
+  # A runaway fork can't exhaust the host's process table. Far above what
+  # the worker needs at its largest autoscale setting.
+  pids_limit: ${DEBCONTROL_PIDS_LIMIT:-1024}
 
 # Which optional services run is chosen with Compose profiles, set once in
 # .env as COMPOSE_PROFILES (comma-separated) — see wiki/Installation:
@@ -355,7 +373,18 @@ services:
   # any of them.
   beat:
     <<: *app-image
-    command: ["celery", "-A", "app.tasks.celery_app", "beat", "--loglevel=info"]
+    # The schedule's state (when each entry last ran) on the data volume:
+    # the container's own files are read-only, and it now also survives an
+    # upgrade instead of starting over.
+    command:
+      [
+        "celery",
+        "-A",
+        "app.tasks.celery_app",
+        "beat",
+        "--loglevel=info",
+        "--schedule=/app/data/celerybeat-schedule",
+      ]
     volumes:
       - ssh_data:/app/data
     depends_on:

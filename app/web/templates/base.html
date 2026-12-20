@@ -3,10 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  {# htmx otherwise injects its own <style> for .htmx-indicator on load,
-     which `style-src 'self'` blocks (a console error on every page).
-     Request feedback is styled in style.css (`.htmx-request`) instead. #}
-  <meta name="htmx-config" content='{"includeIndicatorStyles": false}'>
+  {# includeIndicatorStyles: htmx otherwise injects its own <style> for
+     .htmx-indicator on load, which `style-src 'self'` blocks (a console
+     error on every page). Request feedback is styled in style.css
+     (`.htmx-request`) instead.
+     allowEval / allowScriptTags: a second line of defence behind the CSP —
+     htmx never evaluates `hx-on`/`js:` expressions or runs a <script> that
+     arrives in a swapped fragment, even if a proxy dropped the CSP header.
+     No fragment here carries a script (tests/test_htmx_hardening.py).
+     historyCacheSize 0: no page snapshots (machine data) in localStorage. #}
+  <meta name="htmx-config" content='{"includeIndicatorStyles": false, "allowEval": false, "allowScriptTags": false, "historyCacheSize": 0}'>
   <title>{% block title %}debcontrol{% endblock %}</title>
   <link rel="icon" href="{{ favicon_href() or '/static/img/favicon.svg' }}">
   <link rel="stylesheet" href="{{ static_url('css/style.css') }}">

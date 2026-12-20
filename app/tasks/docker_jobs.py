@@ -34,7 +34,7 @@ import gzip
 import logging
 import time
 import uuid
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -302,7 +302,7 @@ async def _claim(session: AsyncSession, job: DockerJob) -> bool:
 
 
 @contextlib.asynccontextmanager
-async def _heartbeat(job_id: uuid.UUID) -> AsyncIterator[None]:
+async def _heartbeat(job_id: uuid.UUID) -> AsyncGenerator[None]:
     async def beat() -> None:
         while True:
             await asyncio.sleep(_HEARTBEAT_SECONDS)
@@ -1639,7 +1639,7 @@ async def _execute(session: AsyncSession, job: DockerJob) -> None:
     ctx = _Context(
         session=session,
         job=job,
-        machine=machine,  # type: ignore[arg-type]  # checked just below
+        machine=machine,  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]  # checked below
         secret=None,
         connect_timeout=app_settings.ssh_connect_timeout,
         result=dict(job.result or {}),
@@ -2067,7 +2067,7 @@ async def _docker_files(
     async with db_session.AsyncSessionLocal() as session:
         try:
             machine, secret, timeout = await _machine_and_secret(session, machine_id)
-            target = docker_files.Target(kind, name)  # type: ignore[arg-type]
+            target = docker_files.Target(kind, name)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
             return await _files_op(
                 machine, secret, timeout, target, op, path, data_b64, filename, expect_sha256
             )

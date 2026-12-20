@@ -4864,6 +4864,8 @@
     "background_problems.kind.auth": "Přihlášení odmítnuto",
     "background_problems.kind.host_key": "Problém s klíčem serveru",
     "background_problems.kind.error": "Chyba",
+    "background_problems.source.csp": "Bezpečnostní politika prohlížeče (CSP)",
+    "background_problems.kind.csp": "Zablokováno v prohlížeči",
     "background_problems.machine_link": "Problémy na pozadí: {count}",
     "tune_up.cancelled": "Zastaveno zařízení: {count}.",
     "scheduling.action.tune_up.label": "Komplet (vše)",

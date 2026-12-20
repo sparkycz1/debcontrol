@@ -64,7 +64,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from celery import Celery
-from celery.schedules import crontab, schedstate, schedule
+from celery.schedules import crontab, schedule
 from celery.signals import (
     task_failure,
     worker_before_create_process,
@@ -207,7 +207,8 @@ class SettingInterval(schedule):  # type: ignore[misc]  # celery ships untyped
     def _refresh(self) -> None:
         self.run_every = timedelta(seconds=current_interval_seconds(self.setting))
 
-    def is_due(self, last_run_at: datetime) -> schedstate:
+    # Celery's `schedstate` (a plain namedtuple, and Celery is untyped).
+    def is_due(self, last_run_at: datetime) -> Any:
         self._refresh()
         return super().is_due(last_run_at)
 
@@ -538,9 +539,11 @@ def _init_worker_process(**kwargs: Any) -> None:
     Runs in each `prefork` child right after the fork, before it takes its
     first task.
     """
+    from app.core import tempdir
     from app.db import session as db_session
     from app.scheduling.builtin_actions import register_builtin_actions
 
+    tempdir.ensure()
     child_settings = get_settings()
 
     # Rebuild, don't reuse: whatever engine this child inherited from the
