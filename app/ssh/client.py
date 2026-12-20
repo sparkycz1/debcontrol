@@ -139,6 +139,8 @@ def _build_connect_kwargs(
     machine: Machine,
     secret: str | None,
     client_factory: Callable[[], asyncssh.SSHClient],
+    *,
+    certificate_only: bool = False,
 ) -> dict[str, Any]:
     # `Any`, not `object`: asyncssh 2.25 types every `connect()` keyword, so
     # a `**dict[str, object]` no longer type-checks against them.
@@ -160,14 +162,31 @@ def _build_connect_kwargs(
     else:
         if not secret:
             raise SSHConnectionError("Missing private key for authentication.")
-        kwargs["client_keys"] = [asyncssh.import_private_key(secret)]
+        key = asyncssh.import_private_key(secret)
+        if getattr(machine, "ssh_certificate", False) or certificate_only:
+            # A fresh short-lived certificate first; the plain key after it
+            # as long as it is still in authorized_keys (app.ssh.certificates).
+            from app.ssh import certificates
+
+            certificate = certificates.issue(
+                key, machine.username, f"debcontrol {machine.name} ({machine.id})"
+            )
+            kwargs["client_keys"] = (
+                [(key, certificate)] if certificate_only else [(key, certificate), key]
+            )
+        else:
+            kwargs["client_keys"] = [key]
     return kwargs
 
 
 async def open_connection(
-    machine: Machine, secret: str | None, timeout_seconds: int
+    machine: Machine, secret: str | None, timeout_seconds: int, *, certificate_only: bool = False
 ) -> asyncssh.SSHClientConnection:
-    """Open an SSH connection to a machine with strict pinned host-key verification."""
+    """Open an SSH connection to a machine with strict pinned host-key verification.
+
+    `certificate_only` signs in with a CA certificate and nothing else — the
+    check that a machine really trusts debcontrol's CA before switching it
+    over (`app.tasks.jobs._enable_ssh_certificate`)."""
     fingerprint = machine.host_key_fingerprint
     if not fingerprint:
         raise UnknownHostKeyError(
@@ -182,7 +201,9 @@ async def open_connection(
         holder["client"] = client
         return client
 
-    connect_kwargs = _build_connect_kwargs(machine, secret, factory)
+    connect_kwargs = _build_connect_kwargs(
+        machine, secret, factory, certificate_only=certificate_only
+    )
 
     try:
         async with asyncio.timeout(timeout_seconds):

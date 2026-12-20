@@ -17,6 +17,13 @@ What's exposed and why:
   These are also *writable* here (`PATCH /api/v1/settings`,
   `settings.manage`), with exactly the ranges the Settings page enforces
   (`app.services.settings_limits`) and the same audit action codes.
+- **The optional SSH certificate authority** (Settings -> General):
+  its public key, fingerprint and how many machines use it are in
+  `GET /api/v1/settings`; `POST /api/v1/settings/ssh-ca` creates it and
+  `DELETE` removes it (`settings.manage`, same audit action codes as the
+  page). Neither can lock anyone out: creating changes no machine, and
+  removing is refused (409) while a machine still signs in with a
+  certificate. The private half is never returned.
 - **Updating debcontrol itself** (Settings -> Update):
   `GET /api/v1/settings/update` (`settings.view`) reports what the host
   watcher last saw; `POST .../update/check` and `POST .../update/upgrade`
@@ -85,7 +92,7 @@ from app.core.version import APP_VERSION, commit_url, get_git_commit
 from app.db import timescale
 from app.db.models.role import Permission
 from app.db.session import get_db
-from app.services import app_update
+from app.services import app_update, ssh_ca
 from app.services.settings_limits import (
     AUDIT_ACTION_BY_FIELD,
     BOOLEAN_FIELDS,
@@ -122,6 +129,9 @@ async def get_settings_api(db: AsyncSession = Depends(get_db)) -> dict[str, obje
         "ssh_public_key": identity.public_key,
         "ssh_fingerprint": identity.fingerprint,
         "ssh_pending_fingerprint": identity.pending_fingerprint,
+        "ssh_ca_public_key": identity.ca_public_key,
+        "ssh_ca_fingerprint": identity.ca_fingerprint,
+        "ssh_ca_machines": await ssh_ca.machines_using(db) if identity.ca_public_key else 0,
         **{field: getattr(app_settings, field) for field in _WRITABLE_FIELDS},
         # Read-only here: whether terminal sessions are recorded is decided
         # by a person on Settings -> Security, not by a script.
@@ -280,3 +290,44 @@ async def upgrade_app_api(
     `scripts/upgrade.sh`. debcontrol restarts during it; poll
     `GET /api/v1/settings/update` for the outcome."""
     return await _request_app_update_api(request, db, app_update.UPGRADE)
+
+
+@router.post("/ssh-ca", dependencies=[_manage], status_code=status.HTTP_201_CREATED)
+async def create_ssh_ca_api(
+    request: Request, db: AsyncSession = Depends(get_db)
+) -> dict[str, object]:
+    """Create the SSH certificate authority (409 when one exists). No
+    machine changes until it is switched over
+    (`POST /api/v1/machines/{id}/ssh-certificate`)."""
+    try:
+        identity = await ssh_ca.create(db)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="The certificate authority exists."
+        ) from exc
+    await log_event(
+        db,
+        request=request,
+        action="settings.ssh_ca.create",
+        summary=f"Created the SSH certificate authority ({identity.ca_fingerprint})",
+    )
+    return {"public_key": identity.ca_public_key, "fingerprint": identity.ca_fingerprint}
+
+
+@router.delete("/ssh-ca", dependencies=[_manage], status_code=status.HTTP_204_NO_CONTENT)
+async def remove_ssh_ca_api(request: Request, db: AsyncSession = Depends(get_db)) -> None:
+    """Remove the SSH certificate authority; 409 while a machine still
+    signs in with a certificate."""
+    try:
+        await ssh_ca.remove(db)
+    except ssh_ca.CertificateAuthorityInUseError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"{exc.count} machine(s) still sign in with certificates.",
+        ) from exc
+    await log_event(
+        db,
+        request=request,
+        action="settings.ssh_ca.remove",
+        summary="Removed the SSH certificate authority",
+    )

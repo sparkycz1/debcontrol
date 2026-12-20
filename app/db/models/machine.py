@@ -17,6 +17,7 @@ from sqlalchemy import (
     LargeBinary,
     String,
     Text,
+    false,
     func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -118,6 +119,13 @@ class Machine(Base):
     secret_encrypted: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
 
     host_key_fingerprint: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # Sign in with a short-lived certificate from debcontrol's SSH
+    # certificate authority (app.ssh.certificates) — the machine trusts the
+    # CA (`TrustedUserCAKeys`). Only for `AuthMethod.SSH_KEY`; the plain key
+    # stays a fallback while it is still in `authorized_keys`.
+    ssh_certificate: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false(), nullable=False
+    )
 
     group_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("machine_groups.id", ondelete="SET NULL"), nullable=True, index=True
