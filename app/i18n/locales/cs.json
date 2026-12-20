@@ -5124,6 +5124,7 @@
     "health.finding.config_backup_stale": "Poslední úspěšná záloha konfigurace je stará {days} dní",
     "scheduling.action.config_backup.label": "Záloha konfigurace",
     "scheduling.action.config_backup.description": "Zazálohuje /etc (včetně /etc/pve), crontaby a seznam nainstalovaných balíčků každého zařízení do repozitáře restic nastaveného v Záloha a obnova → Konfigurace zařízení.",
+    "scheduling.error.cron_needs_fixing": "Výraz cron této úlohy už není platný (novější pravidla cronu) nebo se už nikdy nespustí. Opravte ho a uložte, aby se úloha zapnula.",
     "audit.action_label.config_backup.run": "Spuštěna záloha konfigurace",
     "audit.action_label.config_backup.settings.update": "Změněno nastavení zálohy konfigurace",
     "audit.action_label.config_backup.file.download": "Stažen soubor ze zálohy konfigurace",

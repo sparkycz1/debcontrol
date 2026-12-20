@@ -5046,6 +5046,7 @@
     "health.finding.config_backup_stale": "The last good configuration backup is {days} days old",
     "scheduling.action.config_backup.label": "Configuration backup",
     "scheduling.action.config_backup.description": "Backs up /etc (with /etc/pve), the crontabs and the list of installed packages of each machine into the restic repository set under Backup & restore → Machine configuration.",
+    "scheduling.error.cron_needs_fixing": "This task's cron expression is no longer valid (newer cron rules) or never fires again. Fix it and save to enable the task.",
     "audit.action_label.config_backup.run": "Configuration backup started",
     "audit.action_label.config_backup.settings.update": "Configuration backup settings changed",
     "audit.action_label.config_backup.file.download": "File downloaded from a configuration backup",

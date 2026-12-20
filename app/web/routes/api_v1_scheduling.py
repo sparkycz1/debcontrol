@@ -283,8 +283,17 @@ async def enable_scheduled_task_api(
     user: User = Depends(get_api_token_user),
 ) -> dict[str, object]:
     task = await _get_task_or_404(task_id, db, user)
+    try:
+        next_run = compute_next_run(task.cron_expression, timezone=task.timezone)
+    except ValueError as exc:
+        # The stored expression is no longer accepted (e.g. after a croniter
+        # upgrade) or never fires again: fix it with PUT first.
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"The task's cron expression can't be scheduled: {exc}",
+        ) from exc
     task.is_enabled = True
-    task.next_run_at = compute_next_run(task.cron_expression, timezone=task.timezone)
+    task.next_run_at = next_run
     await db.commit()
     await log_event(
         db,

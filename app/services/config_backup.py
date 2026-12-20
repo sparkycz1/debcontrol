@@ -47,7 +47,7 @@ from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import asyncssh
 from sqlalchemy import func, select, update
@@ -467,7 +467,11 @@ async def _collect(machine: Machine, secret: str | None, connect_timeout: int, d
             stderr_task = asyncio.create_task(_read_capped(process.stderr, 256 * 1024))
             with archive.open("wb") as out:
                 while True:
-                    chunk = await asyncio.wait_for(process.stdout.read(65536), 600)
+                    # encoding=None: bytes at runtime, though asyncssh types
+                    # an unbound AnyStr process as str.
+                    chunk: bytes = cast("bytes", await asyncio.wait_for(
+                        process.stdout.read(65536), 600
+                    ))
                     if not chunk:
                         break
                     written += len(chunk)

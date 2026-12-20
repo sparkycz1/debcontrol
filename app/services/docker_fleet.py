@@ -198,8 +198,8 @@ def _matches_text(row: FleetRow, needle: str) -> bool:
 async def all_rows(db: AsyncSession, user: User) -> tuple[list[FleetRow], bool]:
     """Every container of every visible machine with readable Docker, and
     whether the list stopped at `MAX_CONTAINERS`."""
-    query = (await machines_visible_to(db, user)).where(Machine.docker_status == "ok")
-    query = query.with_only_columns(
+    visible = (await machines_visible_to(db, user)).where(Machine.docker_status == "ok")
+    query = visible.with_only_columns(
         Machine.id,
         Machine.name,
         Machine.ip_address,

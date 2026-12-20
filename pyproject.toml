@@ -1,6 +1,6 @@
 [project]
 name = "debcontrol"
-version = "0.153.3"
+version = "0.153.4"
 description = "Web application for managing Debian machines over SSH"
 readme = "README.md"
 requires-python = ">=3.14"
@@ -38,7 +38,7 @@ dependencies = [
     "itsdangerous>=2.2.0",
     # Standard 5-field cron expression parsing/next-run computation for
     # Scheduling (app/scheduling/). Well-established, tiny, no transitive deps.
-    "croniter>=6.0.0",
+    "croniter>=8.0.0",
     # YAML export/import for condition-based Notification rules
     # (app/web/routes/notifications.py) — already an indirect dependency
     # (a Celery-ecosystem package pulls it in), promoted to direct since
