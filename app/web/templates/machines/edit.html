@@ -71,7 +71,7 @@ visudo -cf /etc/sudoers.d/{{ machine.username }}</code></pre>
   {% endif %}
 
   {% if errors %}
-    <div class="alert alert-error">
+    <div class="alert alert-error" role="alert">
       {% for error in errors %}<p>{{ error }}</p>{% endfor %}
     </div>
   {% endif %}
@@ -196,10 +196,10 @@ visudo -cf /etc/sudoers.d/{{ machine.username }}</code></pre>
           {{ t(request, "machine.edit.onboarding_hint") | safe }}
         </p>
         {% if onboarding_error %}
-          <div class="alert alert-error"><p>{{ onboarding_error }}</p></div>
+          <div class="alert alert-error" role="alert"><p>{{ onboarding_error }}</p></div>
         {% endif %}
         {% if onboarding_output %}
-          <div class="alert alert-ok">
+          <div class="alert alert-ok" role="status">
             <p>{{ t(request, "machine.edit.setup_completed") }}</p>
           </div>
           <details>

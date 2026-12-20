@@ -2,7 +2,7 @@
      bottom instead of one per section. The per-section endpoints still
      exist for anything that posts to them directly. #}
   {% if request.query_params.get('saved') %}
-    <div class="alert alert-ok"><p>{{ t(request, "settings.saved") }}</p></div>
+    <div class="alert alert-ok" role="status"><p>{{ t(request, "settings.saved") }}</p></div>
   {% endif %}
 
   {% macro retention_input(name, placeholder_key) %}

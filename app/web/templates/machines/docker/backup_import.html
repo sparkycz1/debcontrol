@@ -9,7 +9,7 @@
   </div>
   <p class="hint">{{ t(request, "docker.backups.import_hint") }}</p>
   {% if import_error %}
-    <div class="alert alert-error"><p>{{ t(request, import_error) }}</p></div>
+    <div class="alert alert-error" role="alert"><p>{{ t(request, import_error) }}</p></div>
   {% endif %}
 
   {% if definitions %}

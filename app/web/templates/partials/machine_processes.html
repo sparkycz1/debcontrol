@@ -18,7 +18,7 @@
     {% endif %}
   </div>
   {% if not answer.ok %}
-    <div class="alert alert-error"><p>{{ answer.error }}</p></div>
+    <div class="alert alert-error" role="alert"><p>{{ answer.error }}</p></div>
   {% elif not answer.processes %}
     <p class="hint">{{ t(request, "processes.none") }}</p>
   {% else %}

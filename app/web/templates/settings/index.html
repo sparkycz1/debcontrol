@@ -9,7 +9,7 @@
   {{ render_tabnav(tabs, active_tab) }}
 
   {% if errors %}
-    <div class="alert alert-error">
+    <div class="alert alert-error" role="alert">
       {% for error in errors %}<p>{{ error }}</p>{% endfor %}
     </div>
   {% endif %}

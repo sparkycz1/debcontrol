@@ -14,13 +14,13 @@
     <div class="panel">
       {% set notice = flash(request, 'notice') %}
       {% if notice %}
-        <div class="alert alert-ok"><p>{{ notice }}</p></div>
+        <div class="alert alert-ok" role="status"><p>{{ notice }}</p></div>
       {% endif %}
       {% if oidc_error %}
-        <div class="alert alert-error"><p>{{ oidc_error }}</p></div>
+        <div class="alert alert-error" role="alert"><p>{{ oidc_error }}</p></div>
       {% endif %}
       {% if error %}
-        <div class="alert alert-error"><p>{{ error }}</p></div>
+        <div class="alert alert-error" role="alert"><p>{{ error }}</p></div>
       {% endif %}
 
       {# Step one of two: just the account, no password field here — see

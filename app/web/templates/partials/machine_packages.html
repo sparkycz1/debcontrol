@@ -3,7 +3,7 @@
 
 <div id="packages-panel">
   {% if error %}
-    <div class="alert alert-error">
+    <div class="alert alert-error" role="alert">
       <p>{{ t(request, "machine.packages.refresh_error", error=(error | e)) | safe }}</p>
     </div>
   {% endif %}

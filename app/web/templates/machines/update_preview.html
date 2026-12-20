@@ -6,7 +6,7 @@
   <h1>{{ t(request, "machine.preview.heading", name=(machine.name | e)) | safe }}</h1>
 
   {% if error %}
-    <div class="alert alert-error"><p>{{ t(request, "machine.preview.simulate_error", error=(error | e)) | safe }}</p></div>
+    <div class="alert alert-error" role="alert"><p>{{ t(request, "machine.preview.simulate_error", error=(error | e)) | safe }}</p></div>
     <p>
       <a class="button button-secondary" href="/machines/{{ machine.id }}">{{ t(request, "machine.preview.back") }}</a>
     </p>

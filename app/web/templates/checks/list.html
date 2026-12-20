@@ -17,7 +17,7 @@
   <p class="hint">{{ t(request, "checks.intro") }}</p>
 
   {% if run_error %}
-    <div class="alert alert-error"><p>{{ t(request, "checks.run_failed") }}</p></div>
+    <div class="alert alert-error" role="alert"><p>{{ t(request, "checks.run_failed") }}</p></div>
   {% endif %}
 
   {% if checks %}

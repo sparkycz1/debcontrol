@@ -78,7 +78,7 @@
   {% endif %}
 
   {% if view_error == 'duplicate_name' %}
-    <div class="alert alert-error"><p>{{ t(request, "audit.save_view.duplicate") }}</p></div>
+    <div class="alert alert-error" role="alert"><p>{{ t(request, "audit.save_view.duplicate") }}</p></div>
   {% endif %}
 
   {% if entries %}

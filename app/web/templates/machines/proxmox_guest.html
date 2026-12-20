@@ -14,8 +14,8 @@
 
   {% set guest_notice = flash(request, 'guest_notice') %}
   {% set guest_error = flash(request, 'guest_error') %}
-  {% if guest_notice %}<div class="alert alert-ok"><p>{{ guest_notice }}</p></div>{% endif %}
-  {% if guest_error %}<div class="alert alert-error"><p>{{ guest_error }}</p></div>{% endif %}
+  {% if guest_notice %}<div class="alert alert-ok" role="status"><p>{{ guest_notice }}</p></div>{% endif %}
+  {% if guest_error %}<div class="alert alert-error" role="alert"><p>{{ guest_error }}</p></div>{% endif %}
 
   <div class="panel-header">
     <h2>

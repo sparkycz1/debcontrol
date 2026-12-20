@@ -1,7 +1,7 @@
 {#- One network as `docker network inspect` describes it right now
     (machines_docker.docker_network_panel). -#}
 {% if error %}
-  <div class="alert alert-error"><p>{{ error }}</p></div>
+  <div class="alert alert-error" role="alert"><p>{{ error }}</p></div>
 {% elif network is none %}
   <div class="alert alert-warn"><p>{{ t(request, "docker.network.not_found") }}</p></div>
 {% else %}

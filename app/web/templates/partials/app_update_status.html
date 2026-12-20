@@ -39,7 +39,7 @@
 
     {% if a %}
       {% if not a.ok and not a.checking %}
-        <div class="alert alert-error">
+        <div class="alert alert-error" role="alert">
           <p>{{ t(request, "settings.update.check_failed") }}</p>
           {% if a.error %}<pre class="run-output" tabindex="0">{{ a.error }}</pre>{% endif %}
         </div>

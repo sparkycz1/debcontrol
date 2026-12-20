@@ -13,14 +13,14 @@
   </div>
 
   {% if errors %}
-    <div class="alert alert-error">
+    <div class="alert alert-error" role="alert">
       {% for error in errors %}<p>{{ error }}</p>{% endfor %}
     </div>
   {% endif %}
 
   {% set perm_error = flash(request, 'perm_error') %}
   {% if perm_error %}
-    <div class="alert alert-error"><p>{{ perm_error }}</p></div>
+    <div class="alert alert-error" role="alert"><p>{{ perm_error }}</p></div>
   {% endif %}
 
   <section class="panel">

@@ -10,7 +10,7 @@
   {% include "machines/docker/_file_crumbs.html" %}
 
   {% if error %}
-    <div class="alert alert-error"><p>{{ error }}</p></div>
+    <div class="alert alert-error" role="alert"><p>{{ error }}</p></div>
   {% endif %}
   {% if not error or kept %}
     {% if info %}

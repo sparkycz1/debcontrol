@@ -48,7 +48,7 @@
   <h1>{{ t(request, "notifications.rule.edit_title") if rule else t(request, "notifications.rule.new_title") }}</h1>
 
   {% if errors %}
-    <div class="alert alert-error">
+    <div class="alert alert-error" role="alert">
       {% for error in errors %}<p>{{ error }}</p>{% endfor %}
     </div>
   {% endif %}
@@ -126,9 +126,9 @@
       <h2>{{ t(request, "notifications.rule.section_delivery") }}</h2>
 
       {% if test_sent %}
-        <div class="alert alert-ok"><p>{{ t(request, "notifications.rule.test_sent") }}</p></div>
+        <div class="alert alert-ok" role="status"><p>{{ t(request, "notifications.rule.test_sent") }}</p></div>
       {% elif test_error %}
-        <div class="alert alert-error"><p>{{ t(request, "notifications.rule.test_failed", error=test_error) }}</p></div>
+        <div class="alert alert-error" role="alert"><p>{{ t(request, "notifications.rule.test_failed", error=test_error) }}</p></div>
       {% endif %}
 
       <label for="delivery_channel">{{ t(request, "notifications.rule.send_via_label") }}</label>

@@ -6,7 +6,7 @@
   <h1>{{ t(request, "account.totp.enable_button") }}</h1>
 
   {% if required_by_role %}
-    <div class="alert alert-error">
+    <div class="alert alert-error" role="alert">
       <p>
         {{ t(request, "totp_enroll.required_by_role") }}
       </p>
@@ -22,7 +22,7 @@
     <p><strong>{{ t(request, "totp_enroll.setup_key") }}</strong> <code>{{ secret }}</code></p>
 
     {% if error %}
-      <div class="alert alert-error"><p>{{ error }}</p></div>
+      <div class="alert alert-error" role="alert"><p>{{ error }}</p></div>
     {% endif %}
 
     <form method="post" action="/account/totp/enroll" class="form" autocomplete="off">

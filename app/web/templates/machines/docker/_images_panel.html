@@ -2,7 +2,7 @@
     (machines_docker.docker_images_panel). -#}
 {% from "machines/docker/_macros.html" import severity_counts %}
 {% if error %}
-  <div class="alert alert-error"><p>{{ error }}</p></div>
+  <div class="alert alert-error" role="alert"><p>{{ error }}</p></div>
 {% else %}
   {% set ready = machine.host_key_fingerprint %}
   {% if df %}

@@ -2,7 +2,7 @@
     its tags, configuration and layers, with Pull again, Tag and Remove.
     Environment variables are left out on purpose (they can hold secrets). -#}
 {% if error %}
-  <div class="alert alert-error"><p>{{ error }}</p></div>
+  <div class="alert alert-error" role="alert"><p>{{ error }}</p></div>
 {% elif details %}
   {% set ready = machine.host_key_fingerprint %}
   {% set back = docker_base ~ "/images/" ~ image_id %}

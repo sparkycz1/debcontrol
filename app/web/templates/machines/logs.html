@@ -49,11 +49,11 @@
     </div>
   {% endif %}
   {% if view_error == 'duplicate_name' %}
-    <div class="alert alert-error"><p>{{ t(request, 'machines.save_view.duplicate') }}</p></div>
+    <div class="alert alert-error" role="alert"><p>{{ t(request, 'machines.save_view.duplicate') }}</p></div>
   {% endif %}
 
   {% if error %}
-    <div class="alert alert-error"><p>{{ error }}</p></div>
+    <div class="alert alert-error" role="alert"><p>{{ error }}</p></div>
   {% endif %}
 
   <form method="get" action="{{ base }}" class="log-toolbar">

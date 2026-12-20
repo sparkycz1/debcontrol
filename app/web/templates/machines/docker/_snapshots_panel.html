@@ -3,7 +3,7 @@
     snapshot" on, other hosts' and backups' snapshots are listed too; they
     can be restored into a volume or directory of this machine. -#}
 {% if error %}
-  <div class="alert alert-error"><p>{{ error }}</p></div>
+  <div class="alert alert-error" role="alert"><p>{{ error }}</p></div>
 {% elif snapshots %}
   {% set ready = machine.host_key_fingerprint %}
   {% set own_tag = "dc-" ~ backup.id %}

@@ -4,7 +4,7 @@
 
 {% block content %}
   <h1>{{ t(request, "runbooks.edit_title") if runbook else t(request, "runbooks.new") }}</h1>
-  {% if error %}<div class="alert alert-error"><p>{{ error }}</p></div>{% endif %}
+  {% if error %}<div class="alert alert-error" role="alert"><p>{{ error }}</p></div>{% endif %}
 
   <form method="post" action="{{ '/runbooks/' ~ runbook.id ~ '/edit' if runbook else '/runbooks' }}" class="form form-wide" autocomplete="off">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

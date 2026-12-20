@@ -12,8 +12,8 @@
   <section class="panel">
     <h2>{{ t(request, "watched_files.title") }}</h2>
     <p class="hint">{{ t(request, "watched_files.intro", kib=max_kib) }}</p>
-    {% if notice %}<div class="alert alert-ok"><p>{{ notice }}</p></div>{% endif %}
-    {% if error %}<div class="alert alert-error"><p>{{ error }}</p></div>{% endif %}
+    {% if notice %}<div class="alert alert-ok" role="status"><p>{{ notice }}</p></div>{% endif %}
+    {% if error %}<div class="alert alert-error" role="alert"><p>{{ error }}</p></div>{% endif %}
 
     {% if files %}
       <table class="data-table">

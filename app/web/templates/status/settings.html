@@ -8,7 +8,7 @@
     <a class="button button-secondary" href="/checks">{{ t(request, "checks.title") }}</a>
   </div>
   <p class="hint">{{ t(request, "status_page.intro", days=window_days) }}</p>
-  {% if saved %}<div class="alert alert-ok"><p>{{ t(request, "status_page.saved") }}</p></div>{% endif %}
+  {% if saved %}<div class="alert alert-ok" role="status"><p>{{ t(request, "status_page.saved") }}</p></div>{% endif %}
 
   {% if enabled and token %}
     <section class="panel">

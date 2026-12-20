@@ -11,13 +11,13 @@
   </p>
 
   {% if errors %}
-    <div class="alert alert-error">
+    <div class="alert alert-error" role="alert">
       {% for error in errors %}<p>{{ error }}</p>{% endfor %}
     </div>
   {% endif %}
 
   {% if result %}
-    <div class="alert alert-ok">
+    <div class="alert alert-ok" role="status">
       <p>
         {{ t(request, "machine.import.added", count=result.created) }}
         {% if result.skipped %}{{ t(request, "machine.import.skipped_rows", count=result.skipped) }}{% endif %}

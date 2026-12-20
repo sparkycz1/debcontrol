@@ -86,6 +86,7 @@ from app.web.routes import (
     scheduling,
     search,
     security,
+    speculation,
     status_page,
     terminal_recordings,
     terminal_ws,
@@ -286,6 +287,8 @@ def create_app() -> FastAPI:
         response = await call_next(request)
         if getattr(request.state, "user", None) is not None:
             response.headers["Server-Timing"] = timing.header()
+            if response.headers.get("content-type", "").startswith("text/html"):
+                response.headers["Speculation-Rules"] = f'"{speculation.PATH}"'
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "no-referrer"
@@ -318,6 +321,7 @@ def create_app() -> FastAPI:
     app.include_router(status_page.public_router)
     app.include_router(check_push.router)
     app.include_router(csp_report.router)
+    app.include_router(speculation.router)
     app.include_router(docker_hooks.router)
     app.include_router(checks.router)
     app.include_router(machines.router)

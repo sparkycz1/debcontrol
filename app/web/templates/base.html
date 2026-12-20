@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="{{ request.state.locale.code }}" data-theme="{{ 'light' if request.cookies.get('theme') == 'light' else 'dark' }}">
+<html lang="{{ request.state.locale.code }}" data-theme="{{ ui_theme(request) }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -18,89 +18,112 @@
   <link rel="stylesheet" href="{{ static_url('css/style.css') }}">
   {% block extra_head %}{% endblock %}
 </head>
-<body>
+<body class="app-shell">
+  <div id="request-progress" class="request-progress" aria-hidden="true"></div>
   {% from "partials/_brand.html" import render as render_brand %}
   <a class="skip-link" href="#main-content">{{ t(request, "nav.skip_to_content") }}</a>
-  <header class="site-header">
-    <a class="brand" href="/dashboard">{{ render_brand('header') }}</a>
-    <input type="checkbox" id="nav-toggle" class="nav-toggle">
-    <label for="nav-toggle" class="nav-toggle-label" aria-label="{{ t(request, 'nav.toggle_navigation') }}">☰</label>
-    {% set current_user = request.state.user %}
-    {% set current_path = request.url.path %}
-    {# Day-to-day pages first, in the order an operator moves through them
-       (overview → machines → what runs against them → who gets told);
-       account/instance administration folded into one "Administration"
-       menu — a plain <details>, so it needs no JS under the strict CSP.
-       Each entry is (href, key, permission or none, active prefix). #}
-    {% set main_links = [
+  {% set current_user = request.state.user %}
+  {% set current_path = request.url.path %}
+  {# The menu: a sidebar in sections, in the order an operator moves
+     through the work (what is going on → the machines → what runs against
+     them → who may do what). Below the sidebar breakpoint it slides in from
+     the left (the checkbox below, so it needs no JS under the strict CSP).
+     Each entry is (href, key, permission or none, active prefix); a
+     permission may be a tuple: shown when any one is held. #}
+  {% set nav_sections = [
+    ('nav.section.overview', [
       ('/dashboard', 'nav.dashboard', none, '/dashboard'),
-      ('/machines', 'nav.machines', 'machine.view', '/machines'),
       ('/health', 'nav.health', 'machine.view', '/health'),
-      ('/disks', 'nav.disks', 'machine.view', '/disks'),
       ('/map', 'nav.map', 'machine.view', '/map'),
-      ('/docker', 'nav.docker', 'machine.view', '/docker'),
-      ('/security/updates', 'nav.security', 'machine.view', '/security'),
+    ]),
+    ('nav.section.fleet', [
+      ('/machines', 'nav.machines', 'machine.view', '/machines'),
       ('/machine-groups', 'nav.machine_groups', 'group.view', '/machine-groups'),
+      ('/disks', 'nav.disks', 'machine.view', '/disks'),
+      ('/docker', 'nav.docker', 'machine.view', '/docker'),
+    ]),
+    ('nav.section.operations', [
+      ('/security/updates', 'nav.security', 'machine.view', '/security'),
       ('/checks', 'nav.checks', 'machine.view', '/checks'),
       ('/scheduling', 'nav.scheduling', 'scheduling.view', '/scheduling'),
       ('/runbooks', 'nav.runbooks', 'runbook.run', '/runbooks'),
       ('/notifications', 'nav.notifications', 'notification.view', '/notifications'),
       ('/ai', 'nav.ai', 'ai.access', '/ai'),
-    ] %}
-    {% set admin_links = [
+    ]),
+    ('nav.administration', [
       ('/users', 'nav.users', 'user.manage', '/users'),
       ('/roles', 'nav.roles', 'user.manage', '/roles'),
       ('/audit', 'nav.audit', 'audit.view', '/audit'),
       ('/settings', 'nav.settings', 'settings.view', '/settings'),
       ('/backup', 'nav.backup', ('machine.view', 'scheduling.view', 'user.manage', 'notification.view'), '/backup'),
       ('/api', 'nav.api_docs', none, '/api'),
-    ] %}
-    {% macro nav_link(href, key, prefix) %}
-      {% set is_active = current_path == prefix or current_path.startswith(prefix ~ '/') %}
-      <a href="{{ href }}" {% if is_active %}class="active" aria-current="page"{% endif %}>{{ t(request, key) }}</a>
-    {% endmacro %}
-    <nav>
-      {# AI only once a model is enabled (request.state.ai_available) —
-         before that the page could only say "configure it in Settings".
-         Docker only once some machine reported Docker
-         (request.state.docker_available). #}
-      {% for href, key, perm, prefix in main_links if (perm is none or current_user.has_permission(perm)) and (href != '/ai' or request.state.ai_available or current_path.startswith('/ai')) and (href != '/docker' or request.state.docker_available or current_path.startswith('/docker')) %}
-        {{ nav_link(href, key, prefix) }}
+    ]),
+  ] %}
+  <input type="checkbox" id="nav-toggle" class="nav-toggle" aria-controls="site-sidebar"
+         aria-label="{{ t(request, 'nav.toggle_navigation') }}">
+  <aside class="sidebar" id="site-sidebar">
+    <a class="brand" href="/dashboard">{{ render_brand('header') }}</a>
+    <nav aria-label="{{ t(request, 'nav.main') }}">
+      {% for section_key, links in nav_sections %}
+        {% set visible = [] %}
+        {% for link in links %}
+          {% set perm = link[2] %}
+          {# AI only once a model is enabled (request.state.ai_available),
+             Docker only once some machine reported Docker
+             (request.state.docker_available) — unless already there. #}
+          {% if (perm is none or (perm is string and current_user.has_permission(perm)) or (perm is not string and perm | select('permitted_for', current_user) | list))
+                and (link[0] != '/ai' or request.state.ai_available or current_path.startswith('/ai'))
+                and (link[0] != '/docker' or request.state.docker_available or current_path.startswith('/docker')) %}
+            {% set _ = visible.append(link) %}
+          {% endif %}
+        {% endfor %}
+        {% if visible %}
+          <div class="nav-section">
+            <h2 class="nav-section-title">{{ t(request, section_key) }}</h2>
+            <ul>
+              {% for href, key, perm, prefix in visible %}
+                {% set is_active = current_path == prefix or current_path.startswith(prefix ~ '/') %}
+                <li><a href="{{ href }}" {% if is_active %}class="active" aria-current="page"{% endif %}>{{ t(request, key) }}</a></li>
+              {% endfor %}
+            </ul>
+          </div>
+        {% endif %}
       {% endfor %}
-      {% set visible_admin = [] %}
-      {# A link's permission may be a tuple: shown when any one is held. #}
-      {% for link in admin_links if link[2] is none or (link[2] is string and current_user.has_permission(link[2])) or (link[2] is not string and link[2] | select('permitted_for', current_user) | list) %}
-        {% set _ = visible_admin.append(link) %}
-      {% endfor %}
-      {% set ns = namespace(admin_active=false) %}
-      {% for link in visible_admin %}
-        {% if current_path == link[3] or current_path.startswith(link[3] ~ '/') %}{% set ns.admin_active = true %}{% endif %}
-      {% endfor %}
-      <details class="nav-menu">
-        <summary {% if ns.admin_active %}class="active"{% endif %}>{{ t(request, "nav.administration") }}</summary>
-        <div class="nav-menu-items">
-          {% for href, key, perm, prefix in visible_admin %}
-            {{ nav_link(href, key, prefix) }}
-          {% endfor %}
-        </div>
-      </details>
     </nav>
-    <div class="site-header-user">
-      <form method="get" action="/search" class="site-search" role="search">
-        <input type="search" name="q" maxlength="100" data-global-search
-               placeholder="{{ t(request, 'search.placeholder') }}" aria-label="{{ t(request, 'search.title') }}"
-               title="{{ t(request, 'search.shortcut_hint') }}">
+    {# Narrow phones: the account and sign-out live here, not in the bar. #}
+    <div class="sidebar-account">
+      <a href="/account">{{ current_user.display_name or current_user.username }}</a>
+      <form method="post" action="/logout" class="inline-form">
+        <input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}">
+        <button type="submit" class="link-button">
+          {{ t(request, "impersonation.stop") if request.state.impersonator else t(request, "nav.log_out") }}
+        </button>
       </form>
-      {% set current_theme = 'light' if request.cookies.get('theme') == 'light' else 'dark' %}
-      {% set next_theme_label = t(request, 'theme.dark' if current_theme == 'light' else 'theme.light') %}
+    </div>
+  </aside>
+  <label for="nav-toggle" class="nav-backdrop" aria-hidden="true"></label>
+
+  <div class="app-main">
+  <header class="topbar">
+    <label for="nav-toggle" class="nav-toggle-label" aria-hidden="true">☰</label>
+    <a class="brand brand-compact" href="/dashboard">{{ render_brand('header') }}</a>
+    <form method="get" action="/search" class="site-search" role="search">
+      <input type="search" name="q" maxlength="100" data-global-search
+             placeholder="{{ t(request, 'search.placeholder') }}" aria-label="{{ t(request, 'search.title') }}"
+             title="{{ t(request, 'search.shortcut_hint') }}">
+    </form>
+    <div class="site-header-user">
+      {% set current_theme = ui_theme(request) %}
+      {% set next_theme = ui_theme_next[current_theme] %}
+      {% set next_theme_label = t(request, 'theme.' ~ next_theme) %}
       <form method="post" action="/theme" class="inline-form">
         <input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}">
         <input type="hidden" name="next" value="{{ request.url.path }}">
-        <input type="hidden" name="theme" value="{{ 'dark' if current_theme == 'light' else 'light' }}">
+        <input type="hidden" name="theme" value="{{ next_theme }}">
         <button type="submit" class="link-button theme-toggle"
                 title="{{ t(request, 'nav.switch_theme', theme=next_theme_label) }}"
                 aria-label="{{ t(request, 'nav.switch_theme', theme=next_theme_label) }}">
-          {{ '☀️' if current_theme == 'light' else '🌙' }}
+          {{ {'light': '☀️', 'dark': '🌙', 'system': '🖥️'}[current_theme] }}
         </button>
       </form>
       {% set impersonator = request.state.impersonator %}
@@ -135,9 +158,15 @@
          title="{{ t(request, 'footer.commit', commit=(_commit[:12] if _commit else t(request, 'footer.commit_unknown'))) }}">v{{ app_version }}</a>
     </p>
   </footer>
+  </div>
+
+  {# The texts of the "Are you sure?" dialog (static/js/confirm.js). #}
+  <template id="confirm-dialog" data-confirm="{{ t(request, 'confirm_dialog.confirm') }}"
+            data-cancel="{{ t(request, 'common.cancel') }}"></template>
 
   <script src="{{ static_url('js/htmx.min.js') }}" defer></script>
   <script src="{{ static_url('js/confirm.js') }}" defer></script>
+  <script src="{{ static_url('js/ux.js') }}" defer></script>
   <script src="{{ static_url('js/global-search.js') }}" defer></script>
   <script src="{{ static_url('js/bulk-select.js') }}" defer></script>
   <script src="{{ static_url('js/model-picker.js') }}" defer></script>

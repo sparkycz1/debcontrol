@@ -11,7 +11,7 @@
   </div>
 
   {% if errors %}
-    <div class="alert alert-error">{% for e in errors %}<p>{{ t(request, e) }}</p>{% endfor %}</div>
+    <div class="alert alert-error" role="alert">{% for e in errors %}<p>{{ t(request, e) }}</p>{% endfor %}</div>
   {% endif %}
   {% if imported %}
     <div class="alert alert-warn">
@@ -49,7 +49,7 @@
       {% if can_terminal %}
         <p><a href="{{ docker_base }}/backups/{{ backup.id }}/export" download>{{ t(request, "docker.backup.export") }}</a></p>
       {% endif %}
-      {% if backup.last_backup_status == 'failed' and backup.last_error %}<div class="alert alert-error"><p>{{ backup.last_error }}</p></div>{% endif %}
+      {% if backup.last_backup_status == 'failed' and backup.last_error %}<div class="alert alert-error" role="alert"><p>{{ backup.last_error }}</p></div>{% endif %}
       {% if can_updates and ready %}
         <div class="page-header-actions">
           <form method="post" action="{{ docker_base }}/backups/{{ backup.id }}/run" class="inline-form"

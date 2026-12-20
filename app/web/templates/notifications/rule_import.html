@@ -7,12 +7,12 @@
   <p class="hint">{{ t(request, "notifications.rule.import_hint") }}</p>
 
   {% if errors %}
-    <div class="alert alert-error">
+    <div class="alert alert-error" role="alert">
       {% for error in errors %}<p>{{ error }}</p>{% endfor %}
     </div>
   {% endif %}
   {% if imported %}
-    <div class="alert alert-ok">
+    <div class="alert alert-ok" role="status">
       {{ t(request, "notifications.rule.import_result", created=imported.created, updated=imported.updated) }}
     </div>
   {% endif %}

@@ -27,7 +27,7 @@
   {{ render_tabnav(tabs, active_tab) }}
 
   {% if machine.host_key_changed_fingerprint %}
-    <div class="alert alert-error">
+    <div class="alert alert-error" role="alert">
       <p>
         <strong>{{ t(request, "host_key_changed.title") }}</strong>
         {{ t(request, "host_key_changed.banner", since=(machine.host_key_changed_at | local_time('%Y-%m-%d %H:%M %Z'))) }}
@@ -80,8 +80,8 @@
     <p class="hint"><span class="badge">debcontrol</span> {{ t(request, "self_host.overview_hypervisor") }}</p>
   {% endif %}
 
-  {% if wake_notice %}<div class="alert alert-ok"><p>{{ wake_notice }}</p></div>{% endif %}
-  {% if wake_error %}<div class="alert alert-error"><p>{{ wake_error }}</p></div>{% endif %}
+  {% if wake_notice %}<div class="alert alert-ok" role="status"><p>{{ wake_notice }}</p></div>{% endif %}
+  {% if wake_error %}<div class="alert alert-error" role="alert"><p>{{ wake_error }}</p></div>{% endif %}
   {% if wake_plan %}
     <form method="post" action="/machines/{{ machine.id }}/wake" class="form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -90,114 +90,17 @@
     </form>
   {% endif %}
 
-  <section
-    class="panel"
-    id="live-panel"
-    hx-get="/machines/{{ machine.id }}/live-panel"
-    hx-trigger="load, every 120s, live-monitoring from:body"
-    hx-swap="innerHTML"
-  >
-    <h2>{{ t(request, "live_overview.heading") }}</h2>
-    <p class="hint">{{ t(request, "machine.loading") }}</p>
-  </section>
 
-  {# Top processes: the CPU and memory cards load the list here; it asks
-     again every few seconds only while open (static/js/live-overview.js
-     empties it on close, which stops that). #}
-  <div id="processes-modal" popover class="modal" data-clear-on-close="#processes-panel">
-    <div class="modal-dialog modal-dialog-wide">
-      <div class="modal-header">
-        <h2 class="modal-title">{{ t(request, "processes.title", name=machine.name) }}</h2>
-        <button type="button" class="modal-close" popovertarget="processes-modal"
-                popovertargetaction="hide" aria-label="{{ t(request, 'settings.ai.close') }}">&times;</button>
-      </div>
-      <div id="processes-panel" class="modal-body">
-        <p class="hint">{{ t(request, "machine.loading") }}</p>
-      </div>
-    </div>
-  </div>
 
-  <div id="connectivity-modal" popover class="modal">
-    <div class="modal-dialog">
-      <div class="modal-header">
-        <h2 class="modal-title">{{ t(request, "connectivity.title") }}</h2>
-        <button type="button" class="modal-close" popovertarget="connectivity-modal"
-                popovertargetaction="hide" aria-label="{{ t(request, 'settings.ai.close') }}">&times;</button>
-      </div>
-      <div class="modal-body">
-        <p class="hint">{{ t(request, "connectivity.intro") }}</p>
-        <button type="button" class="button"
-                hx-post="/machines/{{ machine.id }}/connectivity-test"
-                hx-vals='{"csrf_token": "{{ csrf_token }}"}'
-                hx-target="#connectivity-result" hx-swap="innerHTML"
-                hx-indicator="#connectivity-busy"
-                {% if not machine.host_key_fingerprint %}disabled{% endif %}>
-          {{ t(request, "connectivity.run") }}
-        </button>
-        <span id="connectivity-busy" class="htmx-indicator hint">{{ t(request, "connectivity.running") }}</span>
-        <div id="connectivity-result"></div>
-      </div>
-    </div>
-  </div>
 
-  <section
-    class="panel"
-    id="health-panel"
-    hx-get="/machines/{{ machine.id }}/health-panel"
-    hx-trigger="every 60s, live-status from:body"
-    hx-swap="innerHTML settle:600ms"
-  >
-    {% set can_manage = can_manage_machine %}
-    {% include "partials/machine_health.html" %}
-  </section>
 
-  {% if hardware_applies %}
-    <section class="panel" id="hardware">
-      <h2>{{ t(request, "hardware.panel") }}</h2>
-      {% if asset_error %}<div class="alert alert-error"><p>{{ asset_error }}</p></div>{% endif %}
-      <dl class="detail-list">
-        <dt>{{ t(request, "hardware.vendor_model") }}</dt>
-        <dd>{{ [machine.hw_vendor, machine.hw_model] | select | join(" ") or '—' }}</dd>
-        <dt>{{ t(request, "hardware.serial") }}</dt>
-        <dd>{% if hardware_serial %}<code>{{ hardware_serial }}</code>{% else %}—{% endif %}</dd>
-        <dt>{{ t(request, "hardware.purchased") }}</dt>
-        <dd>{{ machine.purchase_date or '—' }}</dd>
-        <dt>{{ t(request, "hardware.warranty_until") }}</dt>
-        <dd>
-          {% if machine.warranty_until %}
-            {{ machine.warranty_until }}
-            {% if warranty_days_left < 0 %}<span class="badge badge-error">{{ t(request, "hardware.expired") }}</span>
-            {% elif warranty_days_left <= warranty_soon_days %}<span class="badge badge-warn">{{ t(request, "hardware.days_left", count=warranty_days_left) }}</span>{% endif %}
-          {% else %}—{% endif %}
-        </dd>
-        {% if machine.asset_note %}<dt>{{ t(request, "hardware.note") }}</dt><dd>{{ machine.asset_note }}</dd>{% endif %}
-      </dl>
-      {% if can_manage_machine %}
-        <details>
-          <summary>{{ t(request, "hardware.edit") }}</summary>
-          <form method="post" action="/machines/{{ machine.id }}/asset" class="form" autocomplete="off">
-            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-            <label for="purchase_date">{{ t(request, "hardware.purchased") }}</label>
-            <input type="date" id="purchase_date" name="purchase_date" value="{{ machine.purchase_date or '' }}">
-            <label for="warranty_until">{{ t(request, "hardware.warranty_until") }}</label>
-            <input type="date" id="warranty_until" name="warranty_until" value="{{ machine.warranty_until or '' }}">
-            <label for="asset_serial">{{ t(request, "hardware.serial") }}</label>
-            <input type="text" id="asset_serial" name="asset_serial" maxlength="128" value="{{ machine.asset_serial or '' }}"
-                   placeholder="{{ machine.hw_serial or '' }}">
-            <p class="hint">{{ t(request, "hardware.serial_hint") }}</p>
-            <label for="asset_note">{{ t(request, "hardware.note") }}</label>
-            <input type="text" id="asset_note" name="asset_note" maxlength="255" value="{{ machine.asset_note or '' }}">
-            <button type="submit" class="button">{{ t(request, "common.save") }}</button>
-          </form>
-        </details>
-      {% endif %}
-    </section>
-  {% endif %}
 
-  <p class="hint"><a href="/machines/{{ machine.id }}/files">{{ t(request, "watched_files.link") }}</a></p>
-  {% if request.state.user.has_permission('runbook.run') and machine.host_key_fingerprint %}
-    <p class="hint"><a href="/runbooks?machine_id={{ machine.id }}">{{ t(request, "runbooks.run_on_this") }}</a></p>
-  {% endif %}
+
+
+
+
+
+
 
   {% if machine.readiness_missing %}
     <div class="alert alert-warn">
@@ -208,7 +111,6 @@
       </p>
     </div>
   {% endif %}
-
   {% if power_sent %}
     <div class="alert alert-warn">
       <p>
@@ -217,142 +119,257 @@
     </div>
   {% endif %}
 
-  <dl class="detail-list">
-    <dt>{{ t(request, "machines.table.ip") }}</dt><dd>{{ machine.ip_address }}</dd>
-    <dt>{{ t(request, "machine.port") }}</dt><dd>{{ machine.port }}</dd>
-    <dt>{{ t(request, "groups.detail.user") }}</dt><dd>{{ machine.username }}</dd>
-    <dt>{{ t(request, "machine.auth_method") }}</dt>
-    <dd>{{ t(request, "machine.auth_method_ssh_key") if machine.auth_method.value == 'ssh_key' else t(request, "machine.auth_method_password") }}</dd>
-    <dt>{{ t(request, "machine.operating_system") }}</dt>
-    <dd>{{ machine.os_display or '—' }}</dd>
-    <dt>{{ t(request, "machines.table.group") }}</dt>
-    <dd>
-      {% if machine.group %}
-        <a href="/machine-groups/{{ machine.group.id }}">{{ machine.group.name }}</a>
-      {% else %}
-        —
-      {% endif %}
-    </dd>
-    <dt>{{ t(request, "machines.table.status") }}</dt>
-    <dd>{% include "partials/machine_status.html" %}</dd>
-    <dt>{{ t(request, "machine.tags") }}</dt>
-    <dd>
-      {% if machine.tags %}
-        {% for tag in machine.tags %}
-          <a class="badge badge-tag" href="/machines?tag={{ tag.name }}">{{ tag.name }}</a>
-        {% endfor %}
-      {% else %}
-        —
-      {% endif %}
-    </dd>
-    <dt>{{ t(request, "machine.notes") }}</dt><dd>{{ machine.description or '—' }}</dd>
-  </dl>
-
-  {% if machine.runbook %}
-    <section class="panel runbook">
-      <h2>{{ t(request, "machine.runbook") }}</h2>
-      {{ machine.runbook | markdown }}
+  {# Overview in two columns on a wide screen: what is going on (live,
+     health, facts, packages) on the left; what the machine is and how it
+     is reached on the right. One column below the breakpoint. #}
+  <div class="overview-grid">
+    <div class="overview-main">
+    <section
+      class="panel"
+      id="live-panel"
+      hx-get="/machines/{{ machine.id }}/live-panel"
+      hx-trigger="load, every 120s, live-monitoring from:body"
+      hx-swap="innerHTML"
+    >
+      <h2>{{ t(request, "live_overview.heading") }}</h2>
+      <p class="hint">{{ t(request, "machine.loading") }}</p>
     </section>
-  {% endif %}
 
-  <section class="panel" id="host-key-panel">
-    <h2>{{ t(request, "machine.host_key_heading") }}</h2>
-    {% if machine.host_key_fingerprint %}
-      <p>{{ t(request, "machine.pinned_fingerprint") }}: <code>{{ machine.host_key_fingerprint }}</code></p>
-      {% if machine.host_key_changed_fingerprint %}
-        <div class="alert alert-error">
-          <p>
-            <strong>{{ t(request, "host_key_changed.title") }}</strong>
-            {{ t(request, "host_key_changed.since", since=(machine.host_key_changed_at | local_time('%Y-%m-%d %H:%M %Z'))) }}
-          </p>
-          <p>{{ t(request, "host_key_changed.presented") }} <code>{{ machine.host_key_changed_fingerprint }}</code></p>
-          <p class="hint">{{ t(request, "host_key_changed.accept_hint") }}</p>
-          {% if request.state.user.has_permission('machine.manage') %}
-            <form method="post" action="/machines/{{ machine.id }}/trust-host-key"
-                  class="inline-form" data-confirm="{{ t(request, 'host_key_changed.accept_confirm') }}">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-              <input type="hidden" name="fingerprint" value="{{ machine.host_key_changed_fingerprint }}">
-              <button type="submit" class="button button-danger">{{ t(request, "host_key_changed.accept_button") }}</button>
-            </form>
-          {% endif %}
+    {# Top processes: the CPU and memory cards load the list here; it asks
+       again every few seconds only while open (static/js/live-overview.js
+       empties it on close, which stops that). #}
+    <div id="processes-modal" popover class="modal" data-clear-on-close="#processes-panel">
+      <div class="modal-dialog modal-dialog-wide">
+        <div class="modal-header">
+          <h2 class="modal-title">{{ t(request, "processes.title", name=machine.name) }}</h2>
+          <button type="button" class="modal-close" popovertarget="processes-modal"
+                  popovertargetaction="hide" aria-label="{{ t(request, 'settings.ai.close') }}">&times;</button>
         </div>
-      {% endif %}
-      <p class="hint">
-        {{ t(request, "machine.host_key_pinned_hint") }}
-      </p>
-    {% else %}
-      <p class="hint">
-        {{ t(request, "machine.host_key_missing_hint") }}
-      </p>
-      <button
-        class="button"
-        hx-post="/machines/{{ machine.id }}/discover-host-key"
-        hx-vals='{"csrf_token": "{{ csrf_token }}"}'
-        hx-target="#host-key-panel"
-        hx-swap="innerHTML"
-        hx-trigger="click, load"
-      >
-        {{ t(request, "machine.discover_key") }}
-      </button>
-    {% endif %}
-  </section>
-
-  <section
-    class="panel"
-    id="facts-panel"
-    hx-get="/machines/{{ machine.id }}/facts-panel"
-    hx-trigger="every 60s, live-facts from:body"
-    hx-swap="innerHTML settle:600ms"
-  >
-    {% include "partials/machine_facts.html" %}
-  </section>
-
-  <section class="panel">
-    {{ render_packages_summary(machine, package_counts, held_count, poll=True) }}
-  </section>
-
-  {# Full package listing is fetched only when opened (hundreds of rows on a
-     typical machine — showing them inline made the page slow and cluttered).
-     A native popover, not a JS-built dialog: opens/closes with no script of
-     our own, and works fine under this app's strict CSP (no inline
-     scripts/styles). See wiki/Architecture. #}
-  <div id="packages-modal" popover class="modal">
-    <div class="modal-dialog">
-      <div class="modal-header">
-        <h2 class="modal-title">{{ t(request, "machine.installed_packages_title", name=(machine.name | e)) | safe }}</h2>
-        <button
-          type="button"
-          class="modal-close"
-          popovertarget="packages-modal"
-          popovertargetaction="hide"
-          aria-label="{{ t(request, 'settings.ai.close') }}"
-        >
-          &times;
-        </button>
-      </div>
-      <div id="packages-panel">
-        <p class="hint">{{ t(request, "machine.loading") }}</p>
+        <div id="processes-panel" class="modal-body">
+          <p class="hint">{{ t(request, "machine.loading") }}</p>
+        </div>
       </div>
     </div>
-  </div>
 
-  <section class="panel">
-    <h2>{{ t(request, "machine.connection_heading") }}</h2>
-    <button
-      class="button"
-      hx-post="/machines/{{ machine.id }}/test-connection"
-      hx-vals='{"csrf_token": "{{ csrf_token }}"}'
-      hx-target="#test-result"
-      hx-swap="innerHTML"
-      {% if not machine.host_key_fingerprint %}disabled{% endif %}
+    <div id="connectivity-modal" popover class="modal">
+      <div class="modal-dialog">
+        <div class="modal-header">
+          <h2 class="modal-title">{{ t(request, "connectivity.title") }}</h2>
+          <button type="button" class="modal-close" popovertarget="connectivity-modal"
+                  popovertargetaction="hide" aria-label="{{ t(request, 'settings.ai.close') }}">&times;</button>
+        </div>
+        <div class="modal-body">
+          <p class="hint">{{ t(request, "connectivity.intro") }}</p>
+          <button type="button" class="button"
+                  hx-post="/machines/{{ machine.id }}/connectivity-test"
+                  hx-vals='{"csrf_token": "{{ csrf_token }}"}'
+                  hx-target="#connectivity-result" hx-swap="innerHTML"
+                  hx-indicator="#connectivity-busy"
+                  {% if not machine.host_key_fingerprint %}disabled{% endif %}>
+            {{ t(request, "connectivity.run") }}
+          </button>
+          <span id="connectivity-busy" class="htmx-indicator hint">{{ t(request, "connectivity.running") }}</span>
+          <div id="connectivity-result"></div>
+        </div>
+      </div>
+    </div>
+
+    <section
+      class="panel"
+      id="health-panel"
+      hx-get="/machines/{{ machine.id }}/health-panel"
+      hx-trigger="every 60s, live-status from:body"
+      hx-swap="innerHTML settle:600ms"
     >
-      {{ t(request, "machine.test_connection") }}
-    </button>
-    {% if not machine.host_key_fingerprint %}
-      <p class="hint">{{ t(request, "machine.confirm_key_first") }}</p>
+      {% set can_manage = can_manage_machine %}
+      {% include "partials/machine_health.html" %}
+    </section>
+    {% if machine.runbook %}
+      <section class="panel runbook">
+        <h2>{{ t(request, "machine.runbook") }}</h2>
+        {{ machine.runbook | markdown }}
+      </section>
     {% endif %}
-    <div id="test-result"></div>
-  </section>
+    <section
+      class="panel"
+      id="facts-panel"
+      hx-get="/machines/{{ machine.id }}/facts-panel"
+      hx-trigger="every 60s, live-facts from:body"
+      hx-swap="innerHTML settle:600ms"
+    >
+      {% include "partials/machine_facts.html" %}
+    </section>
+    <section class="panel">
+      {{ render_packages_summary(machine, package_counts, held_count, poll=True) }}
+    </section>
+
+    {# Full package listing is fetched only when opened (hundreds of rows on a
+       typical machine — showing them inline made the page slow and cluttered).
+       A native popover, not a JS-built dialog: opens/closes with no script of
+       our own, and works fine under this app's strict CSP (no inline
+       scripts/styles). See wiki/Architecture. #}
+    <div id="packages-modal" popover class="modal">
+      <div class="modal-dialog">
+        <div class="modal-header">
+          <h2 class="modal-title">{{ t(request, "machine.installed_packages_title", name=(machine.name | e)) | safe }}</h2>
+          <button
+            type="button"
+            class="modal-close"
+            popovertarget="packages-modal"
+            popovertargetaction="hide"
+            aria-label="{{ t(request, 'settings.ai.close') }}"
+          >
+            &times;
+          </button>
+        </div>
+        <div id="packages-panel">
+          <p class="hint">{{ t(request, "machine.loading") }}</p>
+        </div>
+      </div>
+    </div>
+    </div>
+    <aside class="overview-side">
+    <section class="panel" id="machine-details">
+      <h2>{{ t(request, "machine.details_heading") }}</h2>
+      <dl class="detail-list">
+        <dt>{{ t(request, "machines.table.ip") }}</dt><dd>{{ machine.ip_address }}</dd>
+        <dt>{{ t(request, "machine.port") }}</dt><dd>{{ machine.port }}</dd>
+        <dt>{{ t(request, "groups.detail.user") }}</dt><dd>{{ machine.username }}</dd>
+        <dt>{{ t(request, "machine.auth_method") }}</dt>
+        <dd>{{ t(request, "machine.auth_method_ssh_key") if machine.auth_method.value == 'ssh_key' else t(request, "machine.auth_method_password") }}</dd>
+        <dt>{{ t(request, "machine.operating_system") }}</dt>
+        <dd>{{ machine.os_display or '—' }}</dd>
+        <dt>{{ t(request, "machines.table.group") }}</dt>
+        <dd>
+          {% if machine.group %}
+            <a href="/machine-groups/{{ machine.group.id }}">{{ machine.group.name }}</a>
+          {% else %}
+            —
+          {% endif %}
+        </dd>
+        <dt>{{ t(request, "machines.table.status") }}</dt>
+        <dd>{% include "partials/machine_status.html" %}</dd>
+        <dt>{{ t(request, "machine.tags") }}</dt>
+        <dd>
+          {% if machine.tags %}
+            {% for tag in machine.tags %}
+              <a class="badge badge-tag" href="/machines?tag={{ tag.name }}">{{ tag.name }}</a>
+            {% endfor %}
+          {% else %}
+            —
+          {% endif %}
+        </dd>
+        <dt>{{ t(request, "machine.notes") }}</dt><dd>{{ machine.description or '—' }}</dd>
+      </dl>
+      <ul class="link-list">
+        <li><a href="/machines/{{ machine.id }}/files">{{ t(request, "watched_files.link") }}</a></li>
+        {% if request.state.user.has_permission('runbook.run') and machine.host_key_fingerprint %}
+          <li><a href="/runbooks?machine_id={{ machine.id }}">{{ t(request, "runbooks.run_on_this") }}</a></li>
+        {% endif %}
+      </ul>
+    </section>
+    <section class="panel">
+      <h2>{{ t(request, "machine.connection_heading") }}</h2>
+      <button
+        class="button"
+        hx-post="/machines/{{ machine.id }}/test-connection"
+        hx-vals='{"csrf_token": "{{ csrf_token }}"}'
+        hx-target="#test-result"
+        hx-swap="innerHTML"
+        {% if not machine.host_key_fingerprint %}disabled{% endif %}
+      >
+        {{ t(request, "machine.test_connection") }}
+      </button>
+      {% if not machine.host_key_fingerprint %}
+        <p class="hint">{{ t(request, "machine.confirm_key_first") }}</p>
+      {% endif %}
+      <div id="test-result"></div>
+    </section>
+    <section class="panel" id="host-key-panel">
+      <h2>{{ t(request, "machine.host_key_heading") }}</h2>
+      {% if machine.host_key_fingerprint %}
+        <p>{{ t(request, "machine.pinned_fingerprint") }}: <code>{{ machine.host_key_fingerprint }}</code></p>
+        {% if machine.host_key_changed_fingerprint %}
+          <div class="alert alert-error" role="alert">
+            <p>
+              <strong>{{ t(request, "host_key_changed.title") }}</strong>
+              {{ t(request, "host_key_changed.since", since=(machine.host_key_changed_at | local_time('%Y-%m-%d %H:%M %Z'))) }}
+            </p>
+            <p>{{ t(request, "host_key_changed.presented") }} <code>{{ machine.host_key_changed_fingerprint }}</code></p>
+            <p class="hint">{{ t(request, "host_key_changed.accept_hint") }}</p>
+            {% if request.state.user.has_permission('machine.manage') %}
+              <form method="post" action="/machines/{{ machine.id }}/trust-host-key"
+                    class="inline-form" data-confirm="{{ t(request, 'host_key_changed.accept_confirm') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="fingerprint" value="{{ machine.host_key_changed_fingerprint }}">
+                <button type="submit" class="button button-danger">{{ t(request, "host_key_changed.accept_button") }}</button>
+              </form>
+            {% endif %}
+          </div>
+        {% endif %}
+        <p class="hint">
+          {{ t(request, "machine.host_key_pinned_hint") }}
+        </p>
+      {% else %}
+        <p class="hint">
+          {{ t(request, "machine.host_key_missing_hint") }}
+        </p>
+        <button
+          class="button"
+          hx-post="/machines/{{ machine.id }}/discover-host-key"
+          hx-vals='{"csrf_token": "{{ csrf_token }}"}'
+          hx-target="#host-key-panel"
+          hx-swap="innerHTML"
+          hx-trigger="click, load"
+        >
+          {{ t(request, "machine.discover_key") }}
+        </button>
+      {% endif %}
+    </section>
+    {% if hardware_applies %}
+      <section class="panel" id="hardware">
+        <h2>{{ t(request, "hardware.panel") }}</h2>
+        {% if asset_error %}<div class="alert alert-error" role="alert"><p>{{ asset_error }}</p></div>{% endif %}
+        <dl class="detail-list">
+          <dt>{{ t(request, "hardware.vendor_model") }}</dt>
+          <dd>{{ [machine.hw_vendor, machine.hw_model] | select | join(" ") or '—' }}</dd>
+          <dt>{{ t(request, "hardware.serial") }}</dt>
+          <dd>{% if hardware_serial %}<code>{{ hardware_serial }}</code>{% else %}—{% endif %}</dd>
+          <dt>{{ t(request, "hardware.purchased") }}</dt>
+          <dd>{{ machine.purchase_date or '—' }}</dd>
+          <dt>{{ t(request, "hardware.warranty_until") }}</dt>
+          <dd>
+            {% if machine.warranty_until %}
+              {{ machine.warranty_until }}
+              {% if warranty_days_left < 0 %}<span class="badge badge-error">{{ t(request, "hardware.expired") }}</span>
+              {% elif warranty_days_left <= warranty_soon_days %}<span class="badge badge-warn">{{ t(request, "hardware.days_left", count=warranty_days_left) }}</span>{% endif %}
+            {% else %}—{% endif %}
+          </dd>
+          {% if machine.asset_note %}<dt>{{ t(request, "hardware.note") }}</dt><dd>{{ machine.asset_note }}</dd>{% endif %}
+        </dl>
+        {% if can_manage_machine %}
+          <details>
+            <summary>{{ t(request, "hardware.edit") }}</summary>
+            <form method="post" action="/machines/{{ machine.id }}/asset" class="form" autocomplete="off">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <label for="purchase_date">{{ t(request, "hardware.purchased") }}</label>
+              <input type="date" id="purchase_date" name="purchase_date" value="{{ machine.purchase_date or '' }}">
+              <label for="warranty_until">{{ t(request, "hardware.warranty_until") }}</label>
+              <input type="date" id="warranty_until" name="warranty_until" value="{{ machine.warranty_until or '' }}">
+              <label for="asset_serial">{{ t(request, "hardware.serial") }}</label>
+              <input type="text" id="asset_serial" name="asset_serial" maxlength="128" value="{{ machine.asset_serial or '' }}"
+                     placeholder="{{ machine.hw_serial or '' }}">
+              <p class="hint">{{ t(request, "hardware.serial_hint") }}</p>
+              <label for="asset_note">{{ t(request, "hardware.note") }}</label>
+              <input type="text" id="asset_note" name="asset_note" maxlength="255" value="{{ machine.asset_note or '' }}">
+              <button type="submit" class="button">{{ t(request, "common.save") }}</button>
+            </form>
+          </details>
+        {% endif %}
+      </section>
+    {% endif %}
+    </aside>
+  </div>
 
 {% endblock %}
 

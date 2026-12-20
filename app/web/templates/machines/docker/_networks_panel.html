@@ -1,7 +1,7 @@
 {#- Networks as the machine reports them right now
     (machines_docker.docker_networks_panel). -#}
 {% if error %}
-  <div class="alert alert-error"><p>{{ error }}</p></div>
+  <div class="alert alert-error" role="alert"><p>{{ error }}</p></div>
 {% elif networks %}
   <div class="monitoring-table-wrap table-cards-wrap">
     <table class="data-table table-cards" id="networks-table" data-remember="docker-networks-table">

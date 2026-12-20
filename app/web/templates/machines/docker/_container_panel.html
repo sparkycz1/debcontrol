@@ -2,7 +2,7 @@
     (machines_docker.docker_container_panel). -#}
 {% from "machines/docker/_macros.html" import severity_counts, container_state, web_links, image_links %}
 {% if error %}
-  <div class="alert alert-error"><p>{{ error }}</p></div>
+  <div class="alert alert-error" role="alert"><p>{{ error }}</p></div>
 {% elif container is none %}
   <div class="alert alert-warn"><p>{{ t(request, "docker.container.not_found") }}</p></div>
 {% else %}
