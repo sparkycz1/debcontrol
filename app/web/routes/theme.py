@@ -39,9 +39,10 @@ def _safe_redirect_target(next_path: str) -> str:
     or protocol-relative ("//evil.example") value is rejected in favor of
     a safe default, the same way `app.auth.middleware`'s `next=` handling
     already treats it as untrusted input."""
-    target = safe_local_path(next_path, "/dashboard")
-    # Redundant after safe_local_path, but the shape static analysis
-    # (CodeQL py/url-redirection) recognises: no scheme and no host.
+    # Redundant after safe_local_path (which already refuses backslashes),
+    # but the shape static analysis (CodeQL py/url-redirection) recognises:
+    # backslashes removed, then no scheme and no host.
+    target = safe_local_path(next_path, "/dashboard").replace("\\", "")
     parsed = urlparse(target)
     if not parsed.netloc and not parsed.scheme:
         return target
