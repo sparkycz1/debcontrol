@@ -18,11 +18,13 @@ CHOICES = (DARK, LIGHT, SYSTEM)
 DEFAULT = DARK
 # What the header toggle switches to next.
 NEXT = {DARK: LIGHT, LIGHT: SYSTEM, SYSTEM: DARK}
+# Looked up, never echoed: a stored or cookie value is always our constant.
+_BY_NAME = {choice: choice for choice in CHOICES}
 
 
 def normalize(value: str | None) -> str | None:
     """One of `CHOICES`, or None for anything else."""
-    return value if value in CHOICES else None
+    return _BY_NAME.get(value or "")
 
 
 def resolve(user: Any, cookie: str | None) -> str:

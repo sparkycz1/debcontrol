@@ -13,6 +13,8 @@ Requires a session like every other page (this router isn't on
 
 from __future__ import annotations
 
+from urllib.parse import urlparse
+
 from fastapi import APIRouter, Depends, Form
 from fastapi.responses import RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -37,7 +39,13 @@ def _safe_redirect_target(next_path: str) -> str:
     or protocol-relative ("//evil.example") value is rejected in favor of
     a safe default, the same way `app.auth.middleware`'s `next=` handling
     already treats it as untrusted input."""
-    return safe_local_path(next_path, "/dashboard")
+    target = safe_local_path(next_path, "/dashboard")
+    # Redundant after safe_local_path, but the shape static analysis
+    # (CodeQL py/url-redirection) recognises: no scheme and no host.
+    parsed = urlparse(target)
+    if not parsed.netloc and not parsed.scheme:
+        return target
+    return "/dashboard"
 
 
 @router.post("/theme", dependencies=[Depends(verify_csrf)])
