@@ -443,14 +443,16 @@ async def test_api_creates_reports_and_removes_the_ca(
     assert response.status_code == 201
     created = response.json()
     assert created["public_key"].startswith("ssh-ed25519 ")
-    assert (await client.post("/api/v1/settings/ssh-ca", headers=headers)).status_code == 409
+    again = await client.post("/api/v1/settings/ssh-ca", headers=headers)
+    assert again.status_code == 409
 
     settings = (await client.get("/api/v1/settings", headers=headers)).json()
     assert settings["ssh_ca_fingerprint"] == created["fingerprint"]
     assert settings["ssh_ca_machines"] == 0
     assert "ca_private_key" not in str(settings)
 
-    assert (await client.delete("/api/v1/settings/ssh-ca", headers=headers)).status_code == 204
+    removed = await client.delete("/api/v1/settings/ssh-ca", headers=headers)
+    assert removed.status_code == 204
 
 
 async def test_api_switches_a_machine_and_refuses_removing_the_ca_in_use(
@@ -473,7 +475,8 @@ async def test_api_switches_a_machine_and_refuses_removing_the_ca_in_use(
         await session.commit()
     detail = (await client.get(f"/api/v1/machines/{machine_id}", headers=headers)).json()
     assert detail["ssh_certificate"] is True
-    assert (await client.delete("/api/v1/settings/ssh-ca", headers=headers)).status_code == 409
+    refused = await client.delete("/api/v1/settings/ssh-ca", headers=headers)
+    assert refused.status_code == 409
 
     response = await client.delete(
         f"/api/v1/machines/{machine_id}/ssh-certificate", headers=headers
