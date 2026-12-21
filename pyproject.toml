@@ -1,6 +1,6 @@
 [project]
 name = "debcontrol"
-version = "0.161.0"
+version = "0.162.0"
 description = "Web application for managing Debian machines over SSH"
 readme = "README.md"
 requires-python = ">=3.14"
@@ -107,6 +107,12 @@ dependencies = [
     # (this app downloads one itself; MaxMind's GeoLite2 license forbids
     # redistribution).
     "maxminddb>=2.7.0",
+    # uvicorn's own HTTP/1.1 + HTTP/2 protocol (Zig, wheels for cp315).
+    # Experimental and off unless UVICORN_HTTP=zttp and UVICORN_HTTP2=true
+    # are set in .env (wiki/Installation, "HTTP/2"); an explicit exception
+    # to "stable releases only", asked for by the maintainer (0.162.0). Pin
+    # exactly: a 0.0.x release may change anything.
+    "zttp==0.0.37",
 ]
 
 [dependency-groups]

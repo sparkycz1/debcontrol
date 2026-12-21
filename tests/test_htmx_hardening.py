@@ -27,18 +27,20 @@ _VENDORED = {
 }
 _SINKS = re.compile(
     r"\.innerHTML\s*=|\.outerHTML\s*=|insertAdjacentHTML|document\.write|"
-    r"\beval\s*\(|new\s+Function\s*\(|DOMParser|createContextualFragment"
+    r"\beval\s*\(|new\s+Function\s*\(|DOMParser|createContextualFragment|"
+    r"parseHTMLUnsafe|setHTMLUnsafe"
 )
 # A sink with a reason. live-fleet.js parses the fleet grid it fetched
 # from this same origin (a server-rendered, autoescaped page, exactly what
 # htmx itself would swap in) and moves nodes, never strings, into the page.
 # command-palette.js parses the /search page the same way and copies
-# only text out of it (textContent). trusted-types.js names DOMParser as
-# the one sink its report-only default policy lets through.
+# only text out of it (textContent). trusted-types.js names the two
+# inert-parse sinks its enforced default policy lets through.
 _ALLOWED_SINKS = {
     ("live-fleet.js", "DOMParser"),
     ("command-palette.js", "DOMParser"),
     ("trusted-types.js", "DOMParser"),
+    ("trusted-types.js", "parseHTMLUnsafe"),
 }
 # Fragments that do contain a <script>, each only ever part of a full page
 # (a macro or an {% include %}), never an htmx swap target's response.
@@ -51,15 +53,25 @@ _FULL_PAGE_ONLY = {
 }
 
 
-def test_htmx_config_turns_eval_and_scripts_off() -> None:
+def test_htmx_config_keeps_htmx_2_safety_and_behaviour() -> None:
     base = (TEMPLATES / "base.html").read_text()
     match = re.search(r"<meta name=\"htmx-config\" content='([^']*)'>", base)
     assert match is not None
     config = json.loads(match.group(1))
-    assert config["allowEval"] is False
-    assert config["allowScriptTags"] is False
-    assert config["historyCacheSize"] == 0
-    assert config["includeIndicatorStyles"] is False
+    # Only the hardening extension may register (it turns eval off).
+    assert config["extensions"] == "debcontrol-hardening"
+    assert config["history"] is False
+    assert config["includeIndicatorCSS"] is False
+    assert config["defaultTimeout"] == 0
+    assert config["noSwap"] == [204, 304, "4xx", "5xx"]
+    hardening = (JS / "htmx-hardening.js").read_text()
+    assert 'registerExtension("debcontrol-hardening"' in hardening
+    assert "api.initSecurity(null, refuse, refuse)" in hardening
+    assert base.index("'js/htmx.min.js'") < base.index("'js/htmx-hardening.js'")
+
+
+def test_vendored_htmx_is_4() -> None:
+    assert 'version="4.0.2"' in (JS / "htmx.min.js").read_text()
 
 
 def test_no_template_relies_on_htmx_eval() -> None:
@@ -67,7 +79,10 @@ def test_no_template_relies_on_htmx_eval() -> None:
         text = path.read_text()
         assert "hx-on" not in text.replace("hx-on`", ""), path
         assert not re.search(r'hx-trigger="[^"]*\[', text), path
-        assert not re.search(r"hx-(vals|headers)=['\"]js:", text), path
+        assert not re.search(r"hx-(vals|headers|confirm)=['\"]js:", text), path
+        # htmx 2 names that htmx 4 no longer reads.
+        assert "hx-disabled-elt" not in text, path
+        assert "hx-disinherit" not in text and "hx-inherit=" not in text, path
 
 
 def test_fragments_carry_no_script() -> None:

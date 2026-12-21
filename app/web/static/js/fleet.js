@@ -12,6 +12,6 @@
   }
 
   box.addEventListener("input", apply);
-  document.addEventListener("htmx:afterSwap", apply);
+  document.addEventListener("htmx:after:settle", apply);
   document.addEventListener("live:swapped", apply); // live-fleet.js
 })();

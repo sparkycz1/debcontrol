@@ -3,20 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  {# includeIndicatorStyles: htmx otherwise injects its own <style> for
-     .htmx-indicator on load, which `style-src 'self'` blocks (a console
-     error on every page). Request feedback is styled in style.css
+  {# htmx 4 settings (HCON, a superset of JSON):
+     includeIndicatorCSS: htmx would otherwise add its own stylesheet for
+     .htmx-indicator; request feedback is styled in style.css
      (`.htmx-request`) instead.
-     allowEval / allowScriptTags: a second line of defence behind the CSP —
-     htmx never evaluates `hx-on`/`js:` expressions or runs a <script> that
-     arrives in a swapped fragment, even if a proxy dropped the CSP header.
-     No fragment here carries a script (tests/test_htmx_hardening.py).
-     historyCacheSize 0: no page snapshots (machine data) in localStorage. #}
-  <meta name="htmx-config" content='{"includeIndicatorStyles": false, "allowEval": false, "allowScriptTags": false, "historyCacheSize": 0}'>
+     history: no page snapshots and no back/forward interception; nothing
+     here pushes URLs (hx-push-url).
+     defaultTimeout 0: no client-side limit, as with htmx 2 (some actions
+     wait on SSH for longer than htmx 4's 60 s default).
+     noSwap 4xx/5xx: an error answer is not swapped into the panel, as with
+     htmx 2 (htmx 4 would swap it).
+     extensions: only static/js/htmx-hardening.js may register — it turns
+     expression evaluation off (htmx 2's allowEval false); a <script> in a
+     swapped fragment is refused by Trusted Types (htmx 2's allowScriptTags
+     false). No fragment here carries a script (tests/test_htmx_hardening.py). #}
+  <meta name="htmx-config" content='{"includeIndicatorCSS": false, "history": false, "defaultTimeout": 0, "noSwap": [204, 304, "4xx", "5xx"], "extensions": "debcontrol-hardening"}'>
   <title>{% block title %}debcontrol{% endblock %}</title>
   <link rel="icon" href="{{ favicon_href() or '/static/img/favicon.svg' }}">
   <link rel="stylesheet" href="{{ static_url('css/style.css') }}">
-  {# Before anything else: the Trusted Types default policy (report-only). #}
+  {# Before anything else: the Trusted Types default policy (enforced). #}
   <script src="{{ static_url('js/trusted-types.js') }}"></script>
   {% block extra_head %}{% endblock %}
 </head>
@@ -182,6 +187,7 @@
             data-cancel="{{ t(request, 'common.cancel') }}"></template>
 
   <script src="{{ static_url('js/htmx.min.js') }}" defer></script>
+  <script src="{{ static_url('js/htmx-hardening.js') }}" defer></script>
   <script src="{{ static_url('js/confirm.js') }}" defer></script>
   <script src="{{ static_url('js/keep-state.js') }}" defer></script>
   <script src="{{ static_url('js/command-palette.js') }}" defer></script>

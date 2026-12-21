@@ -50,7 +50,7 @@ document.addEventListener("DOMContentLoaded", () => {
   if (textarea && !textarea.disabled) textarea.focus({ preventScroll: true });
 });
 
-document.addEventListener("htmx:afterSwap", (event) => {
+document.addEventListener("htmx:after:settle", (event) => {
   const box = scrollBox();
   if (!box || !box.contains(event.target)) return;
   if (followBottom) toBottom(box);

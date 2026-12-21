@@ -216,7 +216,7 @@
             <div class="chat-bubble-role">
               {{ t(request, "ai.chat.assistant") }}
               <form method="post" action="/ai/conversations/{{ conversation.id }}/stop" class="inline-form chat-stop-form"
-                    hx-post="/ai/conversations/{{ conversation.id }}/stop" hx-swap="none" hx-disabled-elt="find button">
+                    hx-post="/ai/conversations/{{ conversation.id }}/stop" hx-swap="none" hx-disable="find button">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                 <button type="submit" class="button button-secondary button-small">{{ t(request, "ai.chat.stop") }}</button>
               </form>
