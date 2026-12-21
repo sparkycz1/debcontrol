@@ -124,6 +124,33 @@ def test_guest_details_parse_config_and_addresses() -> None:
     assert proxmox.parse_guest_details("nothing here\n") == {}
 
 
+def test_container_addresses_from_pvesh_or_static_config() -> None:
+    """A container whose `lxc-info` says nothing: Proxmox's own
+    `/lxc/<vmid>/interfaces` answer, else the static `ip=` / `ip6=`."""
+    interfaces = json.dumps(
+        [
+            {"name": "lo", "inet": "127.0.0.1/8", "inet6": "::1/128"},
+            {"name": "eth0", "hwaddr": "bc:24:11:00:11:22", "inet": "192.168.1.31/24",
+             "inet6": "fe80::be24:11ff:fe00:1122/64"},
+            {"name": "eth1", "ip-addresses": [{"ip-address": "10.0.0.31", "prefix": 24}]},
+        ]
+    )
+    static = _CT_CONF.replace("ip=dhcp", "ip=192.168.1.40/24,ip6=2001:db8::40/64,gw=192.168.1.1")
+    section = (
+        f"@@GUEST lxc 201\n{_CT_CONF}\n@@IPS\n{interfaces}\n\n"
+        f"@@GUEST lxc 202\n{static}\n@@IPS\n\n"
+        f"@@GUEST lxc 203\n{_CT_CONF}\n@@IPS\n\n"
+        f"@@GUEST qemu 204\n{_VM_CONF}\n@@IPS\n\n"
+    )
+    details = proxmox.parse_guest_details(section)
+    assert details is not None
+    assert details["201"]["ips"] == ["10.0.0.31", "192.168.1.31"]
+    assert details["202"]["ips"] == ["192.168.1.40", "2001:db8::40"]
+    assert details["202"]["nets"][0]["ip6"] == "2001:db8::40/64"
+    assert details["203"]["ips"] == []  # dhcp, stopped: nothing to show
+    assert details["204"]["ips"] == []  # a VM has no static fallback
+
+
 def test_guest_details_script_reads_config_files(tmp_path: Path) -> None:
     """The shell loop itself, against a fake /etc/pve."""
     (tmp_path / "qemu-server").mkdir()
