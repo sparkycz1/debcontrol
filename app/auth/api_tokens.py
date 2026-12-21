@@ -13,7 +13,7 @@ from __future__ import annotations
 import hashlib
 import secrets
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -24,7 +24,14 @@ from app.db.models.role import Role
 from app.db.models.user import User
 
 _TOKEN_PREFIX = "dcpat_"  # noqa: S105 - a public format prefix, not a secret value
+# A script calling the API in a loop doesn't need its token's "last used"
+# time written on every single call.
+_USED_PRECISION = timedelta(seconds=60)
 _PREFIX_DISPLAY_LENGTH = 12  # "dcpat_" + 6 chars of the random part.
+
+
+def _as_aware_utc(value: datetime) -> datetime:
+    return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
 
 
 def _hash_token(raw_token: str) -> str:
@@ -71,7 +78,7 @@ async def get_user_for_api_token(db: AsyncSession, raw_token: str) -> User | Non
 async def get_valid_api_token(db: AsyncSession, raw_token: str) -> ApiToken | None:
     """Look up a bearer token with its (still active) user loaded, or None
     if the token is unknown, revoked, expired, or its owner is deactivated.
-    Also opportunistically records `last_used_at` — best-effort, a failure
+    Also records `last_used_at`, to the minute — best-effort, a failure
     here shouldn't block the request that's using the token, so callers
     should treat this as a read even though it writes.
     """
@@ -85,19 +92,17 @@ async def get_valid_api_token(db: AsyncSession, raw_token: str) -> ApiToken | No
     token = result.scalar_one_or_none()
     if token is None or token.revoked_at is not None:
         return None
-    if token.expires_at is not None:
-        expires_at = token.expires_at
-        if expires_at.tzinfo is None:
-            expires_at = expires_at.replace(tzinfo=UTC)
-        if expires_at <= datetime.now(UTC):
-            return None
+    now = datetime.now(UTC)
+    if token.expires_at is not None and _as_aware_utc(token.expires_at) <= now:
+        return None
     if not token.user.is_active:
         return None
     if not token.user.api_access_enabled:
         return None
 
-    token.last_used_at = datetime.now(UTC)
-    await db.commit()
+    if token.last_used_at is None or now - _as_aware_utc(token.last_used_at) >= _USED_PRECISION:
+        token.last_used_at = now
+        await db.commit()
     return token
 
 

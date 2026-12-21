@@ -38,9 +38,7 @@ import uuid
 from fastapi import APIRouter, WebSocket, status
 from redis.asyncio.client import PubSub
 
-from app.auth import session_policy
-from app.auth.sessions import SESSION_COOKIE_NAME, get_valid_session
-from app.auth.websocket_origin import is_same_origin
+from app.auth.websocket import signed_in_user
 from app.db.models.ai_conversation import AiConversation
 from app.db.models.machine import Machine
 from app.db.models.role import Permission
@@ -59,44 +57,22 @@ _POLICY_VIOLATION = status.WS_1008_POLICY_VIOLATION
 _SESSION_MAX_SECONDS = 6 * 60 * 60  # 6 hours
 
 
-async def _signed_in_token(websocket: WebSocket) -> str | None:
-    """The session cookie of a same-origin connection from an allowed
-    network, or None after closing the socket with the reason."""
-    # Cross-site WebSocket hijacking guard — see `app.auth.websocket_origin`.
-    if not is_same_origin(websocket.headers):
-        await websocket.close(code=_POLICY_VIOLATION, reason="Cross-origin request refused.")
-        return None
-    if not await session_policy.websocket_network_allowed(websocket):
-        await websocket.close(code=_POLICY_VIOLATION, reason="Not allowed from this network.")
-        return None
-    raw_token = websocket.cookies.get(SESSION_COOKIE_NAME)
-    if not raw_token:
-        await websocket.close(code=_POLICY_VIOLATION, reason="Not authenticated.")
-        return None
-    return raw_token
-
-
 async def _authenticate(websocket: WebSocket, machine_id: uuid.UUID | None) -> Machine | bool:
     """For a machine: returns it if this connection may subscribe to its
     channel. For the fleet (`machine_id=None`): returns True if the viewer
     may see the machine list at all. `False` after already closing the
     socket with an explanatory reason."""
-    raw_token = await _signed_in_token(websocket)
-    if raw_token is None:
+    signed_in = await signed_in_user(websocket)
+    if signed_in is None:
         return False
+    user, _raw_token = signed_in
+    if not user.has_permission(Permission.MACHINE_VIEW):
+        await websocket.close(code=_POLICY_VIOLATION, reason="Missing permission.")
+        return False
+    if machine_id is None:
+        return True
 
-    db_session_factory = websocket.app.state.db_session_factory
-    async with db_session_factory() as db:
-        session = await get_valid_session(db, raw_token)
-        if session is None:
-            await websocket.close(code=_POLICY_VIOLATION, reason="Not authenticated.")
-            return False
-        user = session.user
-        if not user.has_permission(Permission.MACHINE_VIEW):
-            await websocket.close(code=_POLICY_VIOLATION, reason="Missing permission.")
-            return False
-        if machine_id is None:
-            return True
+    async with websocket.app.state.db_session_factory() as db:
         machine: Machine | None = await db.get(Machine, machine_id)
         if machine is None or not await can_see_machine(db, user, machine):
             await websocket.close(code=_POLICY_VIOLATION, reason="Machine not found.")
@@ -119,18 +95,14 @@ async def fleet_live_websocket(websocket: WebSocket) -> None:
 async def ai_conversation_live_websocket(websocket: WebSocket, conversation_id: uuid.UUID) -> None:
     """One AI conversation's socket: `ai-draft` while a reply streams,
     `ai-done` when it is stored. For the conversation's owner only."""
-    raw_token = await _signed_in_token(websocket)
-    if raw_token is None:
+    signed_in = await signed_in_user(websocket)
+    if signed_in is None:
+        return
+    user, _raw_token = signed_in
+    if not user.has_permission(Permission.AI_ACCESS):
+        await websocket.close(code=_POLICY_VIOLATION, reason="Missing permission.")
         return
     async with websocket.app.state.db_session_factory() as db:
-        session = await get_valid_session(db, raw_token)
-        if session is None:
-            await websocket.close(code=_POLICY_VIOLATION, reason="Not authenticated.")
-            return
-        user = session.user
-        if not user.has_permission(Permission.AI_ACCESS):
-            await websocket.close(code=_POLICY_VIOLATION, reason="Missing permission.")
-            return
         conversation = await db.get(AiConversation, conversation_id)
         if conversation is None or conversation.user_id != user.id:
             await websocket.close(code=_POLICY_VIOLATION, reason="Conversation not found.")

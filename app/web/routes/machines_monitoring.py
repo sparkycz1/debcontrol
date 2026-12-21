@@ -24,6 +24,7 @@ from app.db.session import get_db
 from app.services import live_overview, monitoring_history, network_topology, power_estimate
 from app.services.notifications import condition_thresholds_for_machine
 from app.tasks import jobs as tasks
+from app.tasks.wait import task_answer
 from app.web.messages import LocalizedText
 from app.web.routes.machines_common import (
     _get_machine_or_404,
@@ -146,15 +147,9 @@ async def refresh_machine_monitoring_endpoint(
     error: str | None = None
     try:
         results = await asyncio.gather(
-            asyncio.to_thread(
-                monitoring_result.get, timeout=app_settings.ssh_connect_timeout + 30
-            ),
-            asyncio.to_thread(
-                reachability_result.get, timeout=app_settings.ssh_connect_timeout + 15
-            ),
-            asyncio.to_thread(
-                services_result.get, timeout=app_settings.ssh_connect_timeout + 15
-            ),
+            task_answer(monitoring_result, timeout=app_settings.ssh_connect_timeout + 30),
+            task_answer(reachability_result, timeout=app_settings.ssh_connect_timeout + 15),
+            task_answer(services_result, timeout=app_settings.ssh_connect_timeout + 15),
         )
         for result in results:
             if isinstance(result, dict) and not result.get("ok"):

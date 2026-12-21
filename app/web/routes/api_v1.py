@@ -90,6 +90,7 @@ from app.auth.dependencies import get_api_token_user, require_api_permission
 from app.core.app_settings import get_or_create_app_settings
 from app.core.config import get_settings
 from app.core.security import encrypt_secret
+from app.db.machine_columns import without_details
 from app.db.models.app_settings import AppSettings
 from app.db.models.audit_log import AuditOutcome
 from app.db.models.machine import AuthMethod, Machine
@@ -102,7 +103,7 @@ from app.db.models.machine_update_run import MachineUpdateRun, UpdateRunStatus, 
 from app.db.models.pending_machine import PendingMachine
 from app.db.models.role import Permission
 from app.db.models.user import User
-from app.db.session import get_db
+from app.db.session import get_db, release_request_connection
 from app.schemas.acknowledgement import AcknowledgeRequest
 from app.schemas.machine import MachineCreate, MachineUpdate
 from app.schemas.machine_config import MachineConfigExport
@@ -136,7 +137,7 @@ from app.services.access_scope import (
     visible_machines_by_ids,
 )
 from app.services.firewall_overview import firewall_rows, fleet_recent_bans
-from app.services.fleet_overview import build_fleet_overview
+from app.services.fleet_overview import FLEET_COLUMNS, build_fleet_overview
 from app.services.machine_actions import (
     send_power_to_machines,
     trigger_check_updates,
@@ -172,6 +173,7 @@ from app.tasks.jobs import (
     send_machine_power_command,
     wake_machine,
 )
+from app.tasks.wait import task_answer
 from app.web.machine_search import apply_group_filter, apply_status_filter, apply_tag_filter
 
 router = APIRouter(prefix="/api/v1")
@@ -416,7 +418,11 @@ async def fleet_overview_api(
 ) -> list[dict[str, object]]:
     """The Fleet page's cards as data — every visible, active machine with
     its latest CPU/RAM/disk/temperature/load/containers readings."""
-    query = (await machines_visible_to(db, user)).where(Machine.is_active)
+    query = (
+        (await machines_visible_to(db, user))
+        .options(*without_details(*FLEET_COLUMNS))
+        .where(Machine.is_active)
+    )
     result = await db.execute(query.order_by(Machine.name))
     rows = await build_fleet_overview(db, list(result.scalars().all()))
     return [row.as_dict() for row in rows]
@@ -563,8 +569,8 @@ async def proxmox_guest_action_api(
     app_settings = await get_or_create_app_settings(db)
     error: str | None = None
     try:
-        result = await asyncio.to_thread(
-            tasks.run_proxmox_guest_action.delay(str(machine.id), vmid, action).get,
+        result = await task_answer(
+            tasks.run_proxmox_guest_action.delay(str(machine.id), vmid, action),
             timeout=app_settings.ssh_connect_timeout + 90,
         )
         if isinstance(result, dict) and not result.get("ok"):
@@ -1072,13 +1078,9 @@ async def refresh_monitoring_api(
     error: str | None = None
     try:
         results = await asyncio.gather(
-            asyncio.to_thread(
-                monitoring_result.get, timeout=app_settings.ssh_connect_timeout + 30
-            ),
-            asyncio.to_thread(
-                reachability_result.get, timeout=app_settings.ssh_connect_timeout + 15
-            ),
-            asyncio.to_thread(services_result.get, timeout=app_settings.ssh_connect_timeout + 15),
+            task_answer(monitoring_result, timeout=app_settings.ssh_connect_timeout + 30),
+            task_answer(reachability_result, timeout=app_settings.ssh_connect_timeout + 15),
+            task_answer(services_result, timeout=app_settings.ssh_connect_timeout + 15),
         )
         for result in results:
             if isinstance(result, dict) and not result.get("ok"):
@@ -1262,9 +1264,7 @@ async def test_connection_api(
     result: dict[str, object] | None = None
     error: str | None = None
     try:
-        result = await asyncio.to_thread(
-            async_result.get, timeout=app_settings.ssh_connect_timeout + 5
-        )
+        result = await task_answer(async_result, timeout=app_settings.ssh_connect_timeout + 5)
     except CeleryTimeoutError:
         error = "The background job did not respond in time."
     except Exception as exc:
@@ -1296,6 +1296,7 @@ async def discover_host_key_api(
 
     fingerprint: str | None = None
     error: str | None = None
+    await release_request_connection()
     try:
         fingerprint = await discover_host_key_fingerprint(
             machine.ip_address, machine.port, app_settings.ssh_connect_timeout
@@ -1378,9 +1379,7 @@ async def refresh_facts_api(
     async_result = tasks.refresh_machine_facts.delay(str(machine.id))
     error: str | None = None
     try:
-        result = await asyncio.to_thread(
-            async_result.get, timeout=app_settings.ssh_connect_timeout + 5
-        )
+        result = await task_answer(async_result, timeout=app_settings.ssh_connect_timeout + 5)
         if isinstance(result, dict) and not result.get("ok"):
             error = str(result.get("error") or "Unknown error.")
     except CeleryTimeoutError:
@@ -1418,9 +1417,7 @@ async def refresh_packages_api(
     async_result = tasks.refresh_machine_packages.delay(str(machine.id))
     error: str | None = None
     try:
-        result = await asyncio.to_thread(
-            async_result.get, timeout=app_settings.ssh_connect_timeout + 15
-        )
+        result = await task_answer(async_result, timeout=app_settings.ssh_connect_timeout + 15)
         if isinstance(result, dict) and not result.get("ok"):
             error = str(result.get("error") or "Unknown error.")
     except CeleryTimeoutError:
@@ -1455,9 +1452,7 @@ async def refresh_services_api(
     async_result = tasks.refresh_machine_services.delay(str(machine.id))
     error: str | None = None
     try:
-        result = await asyncio.to_thread(
-            async_result.get, timeout=app_settings.ssh_connect_timeout + 15
-        )
+        result = await task_answer(async_result, timeout=app_settings.ssh_connect_timeout + 15)
         if isinstance(result, dict) and not result.get("ok"):
             error = str(result.get("error") or "Unknown error.")
     except CeleryTimeoutError:
@@ -1496,9 +1491,7 @@ async def run_onboarding_api(
     error: str | None = None
     output: str | None = None
     try:
-        result = await asyncio.to_thread(
-            async_result.get, timeout=app_settings.ssh_connect_timeout + 120
-        )
+        result = await task_answer(async_result, timeout=app_settings.ssh_connect_timeout + 120)
         if isinstance(result, dict):
             if result.get("ok"):
                 output = str(result.get("output") or "")
@@ -1551,8 +1544,8 @@ async def enable_ssh_certificate_api(
     app_settings = await get_or_create_app_settings(db)
     error: str | None = None
     try:
-        result = await asyncio.to_thread(
-            tasks.enable_ssh_certificate.delay(str(machine.id), setup).get,
+        result = await task_answer(
+            tasks.enable_ssh_certificate.delay(str(machine.id), setup),
             timeout=app_settings.ssh_connect_timeout * 2 + 90,
         )
         if not (isinstance(result, dict) and result.get("ok")):
@@ -1614,7 +1607,7 @@ async def _host_certificate_task(
 ) -> dict[str, object]:
     task = tasks.install_host_certificate if install else tasks.remove_host_certificate
     try:
-        result = await asyncio.to_thread(task.delay(str(machine.id)).get, timeout=wait_seconds)
+        result = await task_answer(task.delay(str(machine.id)), timeout=wait_seconds)
     except CeleryTimeoutError:
         return {"ok": False, "error": "Timed out."}
     except Exception as exc:
@@ -1713,9 +1706,7 @@ async def fix_readiness_directly_api(
     async_result = tasks.fix_root_readiness.delay(str(machine.id))
     error: str | None = None
     try:
-        result = await asyncio.to_thread(
-            async_result.get, timeout=app_settings.ssh_connect_timeout + 60
-        )
+        result = await task_answer(async_result, timeout=app_settings.ssh_connect_timeout + 60)
         if isinstance(result, dict) and not result.get("ok"):
             error = str(result.get("error") or "Unknown error.")
     except CeleryTimeoutError:
@@ -1749,7 +1740,7 @@ async def recheck_readiness_api(
 
     async_result = tasks.check_machine_readiness.delay(str(machine.id))
     with contextlib.suppress(Exception):
-        await asyncio.to_thread(async_result.get, timeout=app_settings.ssh_connect_timeout + 15)
+        await task_answer(async_result, timeout=app_settings.ssh_connect_timeout + 15)
     return {"ok": True}
 
 
@@ -1766,9 +1757,7 @@ async def check_image_updates_api(
     error: str | None = None
     try:
         async_result = tasks.check_machine_image_updates.delay(str(machine.id))
-        result = await asyncio.to_thread(
-            async_result.get, timeout=app_settings.ssh_connect_timeout + 150
-        )
+        result = await task_answer(async_result, timeout=app_settings.ssh_connect_timeout + 150)
         if isinstance(result, dict) and not result.get("ok"):
             error = str(result.get("error") or "Unknown error.")
     except CeleryTimeoutError:
@@ -1828,9 +1817,7 @@ async def container_action_api(
         async_result = tasks.run_container_action_task.delay(
             str(machine.id), action=action, container=container
         )
-        result = await asyncio.to_thread(
-            async_result.get, timeout=app_settings.ssh_connect_timeout + 90
-        )
+        result = await task_answer(async_result, timeout=app_settings.ssh_connect_timeout + 90)
         if isinstance(result, dict):
             if result.get("ok"):
                 output = str(result.get("output") or "")
@@ -1940,9 +1927,7 @@ async def machine_logs_api(
                 until=until,
                 **journal_options,
             )
-        result = await asyncio.to_thread(
-            async_result.get, timeout=app_settings.ssh_connect_timeout + 15
-        )
+        result = await task_answer(async_result, timeout=app_settings.ssh_connect_timeout + 15)
         if isinstance(result, dict):
             if result.get("ok"):
                 output = str(result.get("output") or "")
@@ -2010,9 +1995,7 @@ async def machine_logs_browse_api(
     error: str | None = None
     try:
         async_result = tasks.browse_machine_log_directory.delay(str(machine.id), path=current_path)
-        result = await asyncio.to_thread(
-            async_result.get, timeout=app_settings.ssh_connect_timeout + 15
-        )
+        result = await task_answer(async_result, timeout=app_settings.ssh_connect_timeout + 15)
         if isinstance(result, dict):
             if result.get("ok"):
                 entries = list(result.get("entries") or [])
@@ -2283,9 +2266,7 @@ async def preview_machine_update_api(
         # `AsyncResult.get()` is a blocking, synchronous call — off the event
         # loop it goes, or it would stall every other in-flight request for
         # as long as this preview takes.
-        result = await asyncio.to_thread(
-            async_result.get, timeout=app_settings.update_timeout_seconds + 5
-        )
+        result = await task_answer(async_result, timeout=app_settings.update_timeout_seconds + 5)
     except CeleryTimeoutError as exc:
         raise HTTPException(
             status_code=status.HTTP_504_GATEWAY_TIMEOUT,
@@ -2451,8 +2432,8 @@ async def wake_machine_api(
     error: str | None = None
     relay = ""
     try:
-        result = await asyncio.to_thread(
-            wake_machine.delay(str(machine.id)).get,
+        result = await task_answer(
+            wake_machine.delay(str(machine.id)),
             timeout=app_settings.ssh_connect_timeout + 90,
         )
         if isinstance(result, dict) and not result.get("ok"):
@@ -2673,8 +2654,8 @@ async def rollback_to_snapshot_api(
         )
     error: str | None = None
     try:
-        result = await asyncio.to_thread(
-            rollback_to_snapshot.delay(str(run.id)).get,
+        result = await task_answer(
+            rollback_to_snapshot.delay(str(run.id)),
             timeout=proxmox_snapshots.TASK_WAIT_SECONDS + 120,
         )
         if isinstance(result, dict) and not result.get("ok"):
@@ -2781,8 +2762,8 @@ async def _set_hold_api(
     app_settings = await get_or_create_app_settings(db)
     error: str | None = None
     try:
-        result = await asyncio.to_thread(
-            tasks.set_machine_package_hold.delay(str(machine.id), package, hold).get,
+        result = await task_answer(
+            tasks.set_machine_package_hold.delay(str(machine.id), package, hold),
             timeout=app_settings.ssh_connect_timeout + 90,
         )
         if isinstance(result, dict) and not result.get("ok"):
@@ -2855,8 +2836,8 @@ async def package_changelog_api(
         )
     app_settings = await get_or_create_app_settings(db)
     try:
-        result = await asyncio.to_thread(
-            tasks.view_package_changelog.delay(str(machine.id), package).get,
+        result = await task_answer(
+            tasks.view_package_changelog.delay(str(machine.id), package),
             timeout=app_settings.ssh_connect_timeout + 60,
         )
     except CeleryTimeoutError as exc:

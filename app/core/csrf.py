@@ -35,6 +35,12 @@ CSRF_FORM_FIELD = "csrf_token"
 _COOKIE_MAX_AGE_SECONDS = 60 * 60 * 8
 
 
+def same_secret(given: str, expected: str) -> bool:
+    """`secrets.compare_digest` for text a client sent: on its own it raises
+    for anything outside ASCII, which would answer junk with a 500."""
+    return secrets.compare_digest(given.encode(errors="replace"), expected.encode())
+
+
 def get_or_create_csrf_token(request: Request) -> tuple[str, str | None]:
     """Return (token_for_template, value_for_new_cookie_or_None).
 
@@ -70,12 +76,19 @@ def set_csrf_cookie(response: Response, token: str) -> None:
 async def verify_csrf(request: Request, db: AsyncSession = Depends(get_db)) -> None:
     """FastAPI dependency — add to every state-changing (POST/PUT/DELETE) endpoint."""
     cookie_token = request.cookies.get(CSRF_COOKIE_NAME)
+    # What the browser itself says about where the request comes from; no
+    # page can forge it. Closes the one gap a double-submit cookie has: a
+    # page on a sibling subdomain is "same-site", gets the session cookie
+    # sent along and may even set a `csrftoken` cookie of its own choosing.
+    # Browsers leave the header out on plain http, other clients always.
+    if request.headers.get("sec-fetch-site", "same-origin") not in ("same-origin", "none"):
+        cookie_token = None
     form = await request.form()
     form_token = form.get(CSRF_FORM_FIELD)
     if (
         not cookie_token
         or not form_token
-        or not secrets.compare_digest(str(form_token), cookie_token)
+        or not same_secret(str(form_token), cookie_token)
     ):
         # Imported lazily: app.audit -> app.db.session -> app.core.config
         # would otherwise be a real import-time cycle with app.core.csrf

@@ -13,7 +13,6 @@ web and the API side.
 
 from __future__ import annotations
 
-import asyncio
 import uuid
 from dataclasses import dataclass, field
 from typing import Any
@@ -46,6 +45,7 @@ from app.ssh.docker_compose import STACK_ACTIONS
 from app.ssh.docker_prune import PruneOptions
 from app.ssh.restic import is_snapshot_valid, normalize_host_path, normalize_snapshot_path
 from app.tasks.docker_jobs import run_docker_job
+from app.tasks.wait import task_answer
 
 SCAN_SCOPES = ("in_use", "unscanned", "all")
 UPDATE_SCOPES = ("auto", "with_update", "all")
@@ -175,7 +175,7 @@ async def run_bulk_action(
         async_result = tasks.run_container_action_task.delay(
             str(machine.id), action=action, containers=result.names
         )
-        answer = await asyncio.to_thread(async_result.get, timeout=timeout)
+        answer = await task_answer(async_result, timeout=timeout)
     except CeleryTimeoutError:
         result.error = "The command did not finish in time."
         return result

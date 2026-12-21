@@ -75,7 +75,7 @@ def wanted_checks(machine: Machine) -> list[Wanted]:
         if not name or labels.get("debcontrol.check", "").strip().lower() in _OFF:
             continue
         path = labels.get("debcontrol.check-path", "").strip()
-        path = path if _PATH_RE.match(path) and not path.startswith("//") else ""
+        path = path if _PATH_RE.fullmatch(path) and not path.startswith("//") else ""
         for link in web_links(container, machine.ip_address):
             url = _with_path(link.url, path) if path else link.url
             wanted.append(

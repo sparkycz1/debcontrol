@@ -165,7 +165,7 @@ def clean(raw: dict[str, Any]) -> dict[str, Any]:
         out["log_driver"] = driver
     size = str(raw.get("log_max_size") or "").strip().lower()
     if size:
-        if not _SIZE_RE.match(size):
+        if not _SIZE_RE.fullmatch(size):
             raise DaemonSettingsError("log_max_size", "docker.settings.error.size")
         out["log_max_size"] = size
     files = str(raw.get("log_max_file") or "").strip()
@@ -199,7 +199,7 @@ def clean(raw: dict[str, Any]) -> dict[str, Any]:
         out["dns"] = [_dns(s) for s in servers]
     keep = str(raw.get("builder_keep_storage") or "").strip().upper()
     if keep:
-        if not _KEEP_RE.match(keep):
+        if not _KEEP_RE.fullmatch(keep):
             raise DaemonSettingsError("builder_keep_storage", "docker.settings.error.keep")
         out["builder_keep_storage"] = keep
     return out

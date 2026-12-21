@@ -38,6 +38,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import re
 import secrets
 import ssl
 import time
@@ -104,9 +105,16 @@ def validate_target(kind: str, target: str) -> str | None:
     if not value:
         return "Target is required."
     if kind == "http":
-        parts = urlsplit(value)
-        if parts.scheme not in ("http", "https") or not parts.hostname:
+        try:
+            url = httpx2.URL(value)
+            parts = urlsplit(value)
+            port = parts.port
+        except (httpx2.InvalidURL, ValueError):
+            return "This isn't a valid URL."
+        if url.scheme not in ("http", "https") or not parts.hostname:
             return "An HTTP check needs a full http:// or https:// URL."
+        if port == 0:
+            return "Invalid port."
         return None
     if kind == "tls":
         if "://" in value or "/" in value:
@@ -358,6 +366,9 @@ def _json_text(value: object) -> str:
     return value if isinstance(value, str) else json.dumps(value)
 
 
+_LIST_INDEX = re.compile(r"-?[0-9]{1,9}")
+
+
 def evaluate_json_path(body: str, path: str, expected: str | None) -> str | None:
     """An error message, or None when the assertion holds. `path` is a
     dotted path (`status`, `checks.db.ok`, `items.0.state`; a leading `$.`
@@ -372,8 +383,10 @@ def evaluate_json_path(body: str, path: str, expected: str | None) -> str | None
     for part in [p for p in clean.split(".") if p] if clean else []:
         if isinstance(value, dict) and part in value:
             value = value[part]
-        elif isinstance(value, list) and part.lstrip("-").isdecimal() and (
-            -len(value) <= int(part) < len(value)
+        elif (
+            isinstance(value, list)
+            and _LIST_INDEX.fullmatch(part)
+            and -len(value) <= int(part) < len(value)
         ):
             value = value[int(part)]
         else:
@@ -410,18 +423,25 @@ async def probe_http(
     (kept for existing callers)."""
     body_rules = assertions or BodyAssertions(expected=expected_body)
     started = time.perf_counter()
-    try:
+
+    async def fetch() -> tuple[int, str]:
         async with (
             httpx2.AsyncClient(
                 timeout=timeout_seconds, verify=verify, follow_redirects=True
             ) as client,
             client.stream("GET", url, headers={"User-Agent": "debcontrol-check"}) as response,
         ):
-            code = response.status_code
             body = await _read_body_prefix(response) if body_rules.needs_body else ""
-    except httpx2.TimeoutException:
+            return response.status_code, body
+
+    try:
+        # The client's own timeout starts again with every redirect and every
+        # piece of the body; a server that sends one byte at a time would
+        # never reach it.
+        code, body = await asyncio.wait_for(fetch(), timeout_seconds * 3)
+    except (httpx2.TimeoutException, TimeoutError):
         result = ProbeResult(ok=False, error="Timed out.")
-    except httpx2.HTTPError as exc:
+    except (httpx2.HTTPError, httpx2.InvalidURL, ValueError) as exc:
         result = ProbeResult(ok=False, error=str(exc) or exc.__class__.__name__)
     else:
         latency = round((time.perf_counter() - started) * 1000, 1)

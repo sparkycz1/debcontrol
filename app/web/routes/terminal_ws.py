@@ -10,10 +10,8 @@ for `"websocket"` ones. A WebSocket connection reaches this handler having
 gone through *no* auth check at all. This module therefore re-implements,
 by hand, the same two checks every other page gets for free:
 
-1. A valid session cookie, via the exact same `app.auth.sessions.
-   get_valid_session` the HTTP middleware itself calls (same revocation/
-   expiry/`is_active` semantics — nothing new here, just called from a
-   different place).
+1. A valid session cookie, and whatever else a page would ask of the
+   account (`app.auth.websocket.signed_in_user`).
 2. `Permission.ACTION_TERMINAL` on that session's user, since this feature
    is gated behind its own dedicated permission (see the comment on it in
    `app/db/models/role.py`) — the single most powerful thing this app can
@@ -38,9 +36,13 @@ something, chasing down a problem, editing several files), short enough
 that a forgotten/abandoned browser tab against this app's most powerful
 capability doesn't hold an authenticated, potentially root-capable SSH
 connection open indefinitely. There's no separate idle timeout on top of
-it. The SSH connection and process are always torn down in a `finally`
-block — on a clean disconnect, an error, or the hard cap firing — so there
-is never a leaked SSH connection on any exit path.
+it. The account's right to the shell is checked again every few seconds, so
+signing out, "log out everywhere", deactivating the account or taking the
+permission away ends an open terminal too
+(`app.auth.websocket.wait_for_access_end`). The SSH connection and process
+are always torn down in a `finally` block — on a clean disconnect, an error,
+or the hard cap firing — so there is never a leaked SSH connection on any
+exit path.
 
 Only the session's start and end are audit-logged (`machine.terminal.open`/
 `.close`, with duration on close). By default nothing typed or shown is
@@ -63,12 +65,10 @@ from typing import Any
 
 import asyncssh
 from fastapi import APIRouter, WebSocket, status
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.audit import log_event
-from app.auth import session_policy
-from app.auth.sessions import SESSION_COOKIE_NAME, get_valid_session
-from app.auth.websocket_origin import is_same_origin
+from app.auth.websocket import ACCESS_ENDED, signed_in_user, wait_for_access_end
 from app.core.app_settings import get_or_create_app_settings
 from app.db.models.machine import Machine
 from app.db.models.role import Permission
@@ -117,34 +117,18 @@ _POLICY_VIOLATION = status.WS_1008_POLICY_VIOLATION
 
 async def _authenticate(
     websocket: WebSocket, machine_id: uuid.UUID
-) -> tuple[User, Machine] | None:
-    """Returns (user, machine) if the connection is allowed to proceed, or
+) -> tuple[User, Machine, str] | None:
+    """Returns (user, machine, session token) if the connection is allowed to proceed, or
     `None` after already closing the socket with an explanatory reason."""
-    # Cross-site WebSocket hijacking guard — see `app.auth.websocket_origin`.
-    if not is_same_origin(websocket.headers):
-        await websocket.close(code=_POLICY_VIOLATION, reason="Cross-origin request refused.")
+    signed_in = await signed_in_user(websocket)
+    if signed_in is None:
         return None
-    if not await session_policy.websocket_network_allowed(websocket):
-        await websocket.close(code=_POLICY_VIOLATION, reason="Not allowed from this network.")
-        return None
-
-    raw_token = websocket.cookies.get(SESSION_COOKIE_NAME)
-    if not raw_token:
-        await websocket.close(code=_POLICY_VIOLATION, reason="Not authenticated.")
-        return None
-
-    db_session_factory = websocket.app.state.db_session_factory
-    async with db_session_factory() as db:
-        session = await get_valid_session(db, raw_token)
-    if session is None:
-        await websocket.close(code=_POLICY_VIOLATION, reason="Not authenticated.")
-        return None
-
-    user = session.user
+    user, raw_token = signed_in
     if not user.has_permission(Permission.ACTION_TERMINAL):
         await websocket.close(code=_POLICY_VIOLATION, reason="Missing permission.")
         return None
 
+    db_session_factory = websocket.app.state.db_session_factory
     async with db_session_factory() as db:
         machine = await db.get(Machine, machine_id)
         # A machine outside this account's machine-group scope is reported
@@ -161,7 +145,22 @@ async def _authenticate(
                 reason="Machine has no pinned SSH host key fingerprint.",
             )
             return None
-    return user, machine
+    return user, machine, raw_token
+
+
+async def wait_for_shell_access_end(websocket: WebSocket, raw_token: str, machine: Machine) -> None:
+    """Returns when the account may no longer have a shell on `machine` —
+    see `app.auth.websocket.wait_for_access_end`."""
+
+    async def may_continue(db: AsyncSession, user: User) -> bool:
+        current = await db.get(Machine, machine.id)
+        return (
+            current is not None
+            and user.has_permission(Permission.ACTION_TERMINAL)
+            and await can_see_machine(db, user, current)
+        )
+
+    await wait_for_access_end(websocket, raw_token, may_continue)
 
 
 async def _relay_output(
@@ -220,7 +219,7 @@ async def _relay_input(
 
 
 async def _log_terminal_event(
-    db_session_factory: async_sessionmaker[AsyncSession],
+    websocket: WebSocket,
     *,
     action: str,
     summary: str,
@@ -232,12 +231,9 @@ async def _log_terminal_event(
     `Request` — there is no `Request` here (this is a WebSocket), so `actor`
     is passed explicitly instead, same as any other background-job-style
     caller with no HTTP request behind it (see `app.audit.log_event`'s
-    docstring). `ip_address` is left `None`: a WebSocket's originating
-    address isn't tracked anywhere else in this app's audit trail either,
-    and `websocket.client` isn't always populated depending on the ASGI
-    server/proxy setup, so it isn't a reliable enough signal to add here
-    without more work than this pass warrants."""
-    async with db_session_factory() as db:
+    docstring), and so is the address: the client's, as corrected by
+    `app.core.proxy_headers`, which covers WebSockets too."""
+    async with websocket.app.state.db_session_factory() as db:
         await log_event(
             db,
             action=action,
@@ -246,6 +242,7 @@ async def _log_terminal_event(
             target_id=machine.id,
             target_label=machine.name,
             actor=user.username,
+            ip_address=websocket.client.host if websocket.client else None,
             details=details,
         )
 
@@ -271,7 +268,7 @@ async def terminal_websocket(websocket: WebSocket, machine_id: uuid.UUID) -> Non
     authenticated = await _authenticate(websocket, machine_id)
     if authenticated is None:
         return
-    user, machine = authenticated
+    user, machine, raw_token = authenticated
     command: str | None = build_shell_command(container) if container else None
     if guest_param is not None:
         # A guest of this very node, as the latest sample lists it.
@@ -329,7 +326,7 @@ async def terminal_websocket(websocket: WebSocket, machine_id: uuid.UUID) -> Non
 
         session_opened = True
         await _log_terminal_event(
-            db_session_factory,
+            websocket,
             action=open_action,
             summary=f"Opened terminal to {where}",
             machine=machine,
@@ -352,17 +349,23 @@ async def terminal_websocket(websocket: WebSocket, machine_id: uuid.UUID) -> Non
         timeout_task: asyncio.Task[None] = asyncio.ensure_future(
             asyncio.sleep(TERMINAL_SESSION_MAX_SECONDS)
         )
+        access_task: asyncio.Task[None] = asyncio.ensure_future(
+            wait_for_shell_access_end(websocket, raw_token, machine)
+        )
+        session_tasks = (output_task, input_task, timeout_task, access_task)
         try:
             done, _pending = await asyncio.wait(
-                {output_task, input_task, timeout_task}, return_when=asyncio.FIRST_COMPLETED
+                session_tasks, return_when=asyncio.FIRST_COMPLETED
             )
             if timeout_task in done:
                 close_reason = "Session time limit reached."
+            elif access_task in done:
+                close_reason = ACCESS_ENDED
         finally:
-            for task in (output_task, input_task, timeout_task):
+            for task in session_tasks:
                 task.cancel()
             # Wait for the cancellations to land; their outcomes don't matter.
-            await asyncio.gather(output_task, input_task, timeout_task, return_exceptions=True)
+            await asyncio.gather(*session_tasks, return_exceptions=True)
     finally:
         if process is not None:
             with contextlib.suppress(Exception):
@@ -393,7 +396,7 @@ async def terminal_websocket(websocket: WebSocket, machine_id: uuid.UUID) -> Non
                     if recording is not None:
                         close_details["recording_id"] = str(recording.id)
             await _log_terminal_event(
-                db_session_factory,
+                websocket,
                 action=close_action,
                 summary=f"Closed terminal to {where} after {duration_seconds:.0f}s",
                 machine=machine,

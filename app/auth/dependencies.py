@@ -10,9 +10,10 @@ from collections.abc import Awaitable, Callable
 from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth import second_factor
 from app.auth.api_tokens import get_valid_api_token
 from app.db.models.role import Permission
-from app.db.models.user import AuthProvider, User
+from app.db.models.user import User
 from app.db.session import get_db
 
 
@@ -66,22 +67,16 @@ async def get_api_token_user(request: Request, db: AsyncSession = Depends(get_db
     # this request (the instance belongs to this request's session only).
     user.token_group_scope = token.group_scope
     # Same real-time `require_totp` gate `app.auth.middleware` applies to
-    # session requests (see its `_totp_enrollment_required`), but an API
-    # token has no interactive way to enroll TOTP — there's no browser flow
-    # to redirect it into. A flat 403 telling the caller what to do (finish
-    # enrollment via the web UI, using this same account/session) is the
-    # only sensible option; OIDC accounts are exempt for the same reason
-    # the session-side gate exempts them (no TOTP enrollment offered at all).
-    if (
-        user.role.require_totp
-        and user.auth_provider != AuthProvider.OIDC
-        and not user.totp_enabled
-    ):
+    # session requests (`app.auth.second_factor`), but an API token has no
+    # interactive way to enroll — there's no browser flow to redirect it
+    # into. A flat 403 telling the caller what to do (finish enrollment via
+    # the web UI) is the only sensible option.
+    if await second_factor.is_missing(db, user):
         raise HTTPException(
             status.HTTP_403_FORBIDDEN,
             detail=(
                 "This account's role requires two-factor authentication. Log in to the web "
-                "UI and enroll TOTP (Account -> Two-factor authentication) before using the API."
+                "UI and enroll TOTP or a passkey (Account) before using the API."
             ),
         )
     # `app.auth.middleware` never sets `request.state.user` for `/api/`

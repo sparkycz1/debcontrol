@@ -168,6 +168,8 @@ class Settings(BaseSettings):
     # were trusted from just anyone. Turn this on only once you've also
     # narrowed `TRUSTED_PROXY_IPS` above to your actual proxy's own
     # address/subnet (not the default "*") — see app.core.proxy_headers.
+    # Every proxy in the chain must be listed: the client is the first
+    # address from the end of the header that isn't one of them.
     trust_forwarded_for: bool = Field(default=False, alias="TRUST_FORWARDED_FOR")
 
     # IANA timezone name (e.g. "Europe/Prague") the UI renders timestamps

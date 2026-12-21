@@ -119,14 +119,14 @@ def validate(
     for param in params[: MAX_PARAMS + 1]:
         key = str(param.get("key") or "")
         default = str(param.get("default") or "")
-        if not _KEY_RE.match(key):
+        if not _KEY_RE.fullmatch(key):
             raise RunbookError(
                 f'Parameter "{key}": a key is lowercase letters, digits and "_", '
                 "starting with a letter."
             )
         if key in {p["key"] for p in clean_params}:
             raise RunbookError(f'Parameter "{key}" is listed twice.')
-        if not _VALUE_RE.match(default):
+        if not _VALUE_RE.fullmatch(default):
             raise RunbookError(
                 f'Parameter "{key}": the default has characters that are not allowed.'
             )
@@ -176,7 +176,7 @@ def render(runbook: Runbook, values: dict[str, str]) -> list[dict[str, str]]:
         value = values.get(key)
         if value is None or value == "":
             value = str(param.get("default") or "")
-        if not _VALUE_RE.match(value):
+        if not _VALUE_RE.fullmatch(value):
             raise RunbookError(
                 f'"{param.get("label") or key}": only letters, digits and _ . : / @ = + , - '
                 "are allowed (no spaces or quotes), at most 200 characters."

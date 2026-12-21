@@ -28,29 +28,37 @@ _PERCENT_LEVELS = (75.0, 90.0)
 _TEMP_LEVELS = (70.0, 85.0)
 
 
+# What a row needs besides the plain columns (`app.db.machine_columns`).
+FLEET_COLUMNS = (Machine.docker_containers, Machine.disk_forecast)
+
+
 async def latest_monitoring_samples(
     db: AsyncSession, machine_ids: list[uuid.UUID]
 ) -> dict[uuid.UUID, MachineMonitoringSample]:
     """The single most recent monitoring sample for each machine in
-    `machine_ids` — one `row_number() OVER (PARTITION BY machine_id ...)`
-    query filtered to rank 1, not one query per machine."""
+    `machine_ids`, in one query: for each machine, the row whose time is
+    that machine's newest — one step into the `(machine_id, sampled_at)`
+    index each, however many weeks of samples there are. (Ranking every
+    sample and keeping the first read the whole history to show the last
+    minute.)"""
     if not machine_ids:
         return {}
-    ranked = (
-        select(
-            MachineMonitoringSample,
-            func.row_number()
-            .over(
-                partition_by=MachineMonitoringSample.machine_id,
-                order_by=MachineMonitoringSample.sampled_at.desc(),
-            )
-            .label("rn"),
-        )
-        .where(MachineMonitoringSample.machine_id.in_(machine_ids))
-        .subquery()
+    other = aliased(MachineMonitoringSample)
+    newest = (
+        select(func.max(other.sampled_at))
+        .where(other.machine_id == Machine.id)
+        .correlate(Machine)
+        .scalar_subquery()
     )
-    latest = aliased(MachineMonitoringSample, ranked)
-    result = await db.execute(select(latest).where(ranked.c.rn == 1))
+    result = await db.execute(
+        select(MachineMonitoringSample)
+        .join(
+            Machine,
+            (Machine.id == MachineMonitoringSample.machine_id)
+            & (MachineMonitoringSample.sampled_at == newest),
+        )
+        .where(Machine.id.in_(machine_ids))
+    )
     return {sample.machine_id: sample for sample in result.scalars().all()}
 
 

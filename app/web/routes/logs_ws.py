@@ -26,13 +26,18 @@ from datetime import UTC, datetime
 import asyncssh
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, status
 
+from app.auth.websocket import ACCESS_ENDED
 from app.core.app_settings import get_or_create_app_settings
 from app.ssh.client import open_connection
 from app.ssh.credentials import resolve_machine_credential
 from app.ssh.exceptions import SSHConnectionError
 from app.ssh.logs import LogAccessError, build_follow_command
 from app.ssh.shell import with_root_shim
-from app.web.routes.terminal_ws import _authenticate, _log_terminal_event
+from app.web.routes.terminal_ws import (
+    _authenticate,
+    _log_terminal_event,
+    wait_for_shell_access_end,
+)
 
 router = APIRouter()
 
@@ -67,7 +72,7 @@ async def follow_logs_websocket(websocket: WebSocket, machine_id: uuid.UUID) -> 
     authenticated = await _authenticate(websocket, machine_id)
     if authenticated is None:
         return
-    user, machine = authenticated
+    user, machine, raw_token = authenticated
 
     params = websocket.query_params
     source = params.get("source", "journal")
@@ -117,7 +122,7 @@ async def follow_logs_websocket(websocket: WebSocket, machine_id: uuid.UUID) -> 
     started_at = datetime.now(UTC)
     end_reason = "Stopped."
     await _log_terminal_event(
-        db_session_factory,
+        websocket,
         action="machine.logs.follow",
         summary=f'Started following {label} on "{machine.name}"',
         machine=machine,
@@ -129,11 +134,17 @@ async def follow_logs_websocket(websocket: WebSocket, machine_id: uuid.UUID) -> 
         process = await conn.create_process(with_root_shim(command), errors="replace")
         stream_task = asyncio.ensure_future(_stream(websocket, process.stdout))
         timeout_task = asyncio.ensure_future(asyncio.sleep(FOLLOW_MAX_SECONDS))
-        tasks = {stream_task, timeout_task, asyncio.ensure_future(_wait_for_disconnect(websocket))}
+        access_task = asyncio.ensure_future(
+            wait_for_shell_access_end(websocket, raw_token, machine)
+        )
+        disconnect_task = asyncio.ensure_future(_wait_for_disconnect(websocket))
+        tasks = {stream_task, timeout_task, access_task, disconnect_task}
         try:
             done, _pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
             if timeout_task in done:
                 end_reason = "Time limit reached — follow again to continue."
+            elif access_task in done:
+                end_reason = ACCESS_ENDED
             elif stream_task in done:
                 end_reason = "The log stream ended."
         finally:
@@ -152,7 +163,7 @@ async def follow_logs_websocket(websocket: WebSocket, machine_id: uuid.UUID) -> 
             conn.close()
         duration = (datetime.now(UTC) - started_at).total_seconds()
         await _log_terminal_event(
-            db_session_factory,
+            websocket,
             action="machine.logs.follow_end",
             summary=f'Stopped following {label} on "{machine.name}" after {duration:.0f}s',
             machine=machine,

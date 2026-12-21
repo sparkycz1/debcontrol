@@ -5,7 +5,6 @@ and acknowledging a problem."""
 
 from __future__ import annotations
 
-import asyncio
 import contextlib
 import re
 import uuid
@@ -33,7 +32,7 @@ from app.db.models.machine_note import MAX_NOTE_LENGTH
 from app.db.models.machine_package import MachinePackage
 from app.db.models.role import Permission
 from app.db.models.user import User
-from app.db.session import get_db
+from app.db.session import get_db, release_request_connection
 from app.schemas.machine import MachineUpdate
 from app.services import (
     acknowledgements,
@@ -69,6 +68,7 @@ from app.ssh.logs import is_container_name_valid
 from app.ssh.packages import PackageSource
 from app.ssh.power import PowerAction
 from app.tasks import jobs as tasks
+from app.tasks.wait import task_answer
 from app.web.flash import read_flash, sign_flash
 from app.web.messages import LocalizedText
 from app.web.routes.machines_common import (
@@ -407,8 +407,8 @@ async def enable_ssh_certificate_endpoint(
     app_settings = await get_or_create_app_settings(db)
     error: str | LocalizedText | None = None
     try:
-        result = await asyncio.to_thread(
-            tasks.enable_ssh_certificate.delay(str(machine.id), setup).get,
+        result = await task_answer(
+            tasks.enable_ssh_certificate.delay(str(machine.id), setup),
             timeout=app_settings.ssh_connect_timeout * 2 + 90,
         )
         if not (isinstance(result, dict) and result.get("ok")):
@@ -468,8 +468,9 @@ async def host_certificate_endpoint(
     task = tasks.install_host_certificate if install else tasks.remove_host_certificate
     error: str | LocalizedText | None = None
     try:
-        result = await asyncio.to_thread(
-            task.delay(str(machine.id)).get, timeout=app_settings.ssh_connect_timeout * 2 + 90
+        result = await task_answer(
+            task.delay(str(machine.id)),
+            timeout=app_settings.ssh_connect_timeout * 2 + 90,
         )
         if not (isinstance(result, dict) and result.get("ok")):
             raw = result.get("error") if isinstance(result, dict) else None
@@ -559,9 +560,7 @@ async def run_onboarding_endpoint(
         # (app.tasks.jobs._ONBOARDING_EXTRA_SECONDS + 15) so a real failure
         # inside the task — a bad password, a network hiccup — is what
         # this wait reports, not this endpoint giving up first.
-        result = await asyncio.to_thread(
-            async_result.get, timeout=app_settings.ssh_connect_timeout + 120
-        )
+        result = await task_answer(async_result, timeout=app_settings.ssh_connect_timeout + 120)
         if isinstance(result, dict):
             if result.get("ok"):
                 output = str(result.get("output") or "")
@@ -609,7 +608,7 @@ async def recheck_readiness_endpoint(
 
     async_result = tasks.check_machine_readiness.delay(str(machine.id))
     with contextlib.suppress(Exception):
-        await asyncio.to_thread(async_result.get, timeout=app_settings.ssh_connect_timeout + 15)
+        await task_answer(async_result, timeout=app_settings.ssh_connect_timeout + 15)
 
     redirect_url = f"/machines/{machine.id}"
     if request.headers.get("HX-Request") == "true":
@@ -661,9 +660,7 @@ async def run_onboarding_with_credential_endpoint(
     async_result = tasks.run_machine_onboarding.delay(str(machine.id))
     error: str | None = None
     try:
-        result = await asyncio.to_thread(
-            async_result.get, timeout=app_settings.ssh_connect_timeout + 120
-        )
+        result = await task_answer(async_result, timeout=app_settings.ssh_connect_timeout + 120)
         if isinstance(result, dict) and not result.get("ok"):
             error = str(result.get("error") or "Unknown error.")
     except CeleryTimeoutError:
@@ -723,9 +720,7 @@ async def fix_readiness_directly_endpoint(
     async_result = tasks.fix_root_readiness.delay(str(machine.id))
     error: str | None = None
     try:
-        result = await asyncio.to_thread(
-            async_result.get, timeout=app_settings.ssh_connect_timeout + 60
-        )
+        result = await task_answer(async_result, timeout=app_settings.ssh_connect_timeout + 60)
         if isinstance(result, dict) and not result.get("ok"):
             error = str(result.get("error") or "Unknown error.")
     except CeleryTimeoutError:
@@ -903,6 +898,7 @@ async def discover_host_key(
     csrf_token, new_cookie = get_or_create_csrf_token(request)
 
     context: dict[str, object] = {"machine": machine, "csrf_token": csrf_token}
+    await release_request_connection()
     try:
         context["fingerprint"] = await discover_host_key_fingerprint(
             machine.ip_address, machine.port, app_settings.ssh_connect_timeout
@@ -997,9 +993,7 @@ async def test_connection_endpoint(
     result: dict[str, object] | None = None
     error: str | None = None
     try:
-        result = await asyncio.to_thread(
-            async_result.get, timeout=app_settings.ssh_connect_timeout + 5
-        )
+        result = await task_answer(async_result, timeout=app_settings.ssh_connect_timeout + 5)
     except CeleryTimeoutError:
         error = LocalizedText(request, "common.error.job_timeout")
     except Exception as exc:
@@ -1038,9 +1032,7 @@ async def refresh_facts_endpoint(
     async_result = tasks.refresh_machine_facts.delay(str(machine.id))
     error: str | None = None
     try:
-        result = await asyncio.to_thread(
-            async_result.get, timeout=app_settings.ssh_connect_timeout + 5
-        )
+        result = await task_answer(async_result, timeout=app_settings.ssh_connect_timeout + 5)
         if isinstance(result, dict) and not result.get("ok"):
             error = str(result.get("error") or "Unknown error.")
     except CeleryTimeoutError:
@@ -1091,9 +1083,7 @@ async def refresh_packages_endpoint(
     async_result = tasks.refresh_machine_packages.delay(str(machine.id))
     error: str | None = None
     try:
-        result = await asyncio.to_thread(
-            async_result.get, timeout=app_settings.ssh_connect_timeout + 15
-        )
+        result = await task_answer(async_result, timeout=app_settings.ssh_connect_timeout + 15)
         if isinstance(result, dict) and not result.get("ok"):
             error = str(result.get("error") or "Unknown error.")
     except CeleryTimeoutError:
@@ -1152,9 +1142,7 @@ async def refresh_services_endpoint(
     async_result = tasks.refresh_machine_services.delay(str(machine.id))
     error: str | None = None
     try:
-        result = await asyncio.to_thread(
-            async_result.get, timeout=app_settings.ssh_connect_timeout + 15
-        )
+        result = await task_answer(async_result, timeout=app_settings.ssh_connect_timeout + 15)
         if isinstance(result, dict) and not result.get("ok"):
             error = str(result.get("error") or "Unknown error.")
     except CeleryTimeoutError:
@@ -1315,8 +1303,8 @@ async def proxmox_guest_action(
         error = t(request, "proxmox.guest_action_invalid")
     else:
         try:
-            result = await asyncio.to_thread(
-                tasks.run_proxmox_guest_action.delay(str(machine.id), vmid, action).get,
+            result = await task_answer(
+                tasks.run_proxmox_guest_action.delay(str(machine.id), vmid, action),
                 timeout=app_settings.ssh_connect_timeout + 90,
             )
             if isinstance(result, dict) and not result.get("ok"):
@@ -1452,9 +1440,7 @@ async def check_image_updates_endpoint(
     error: str | None = None
     try:
         async_result = tasks.check_machine_image_updates.delay(str(machine.id))
-        result = await asyncio.to_thread(
-            async_result.get, timeout=app_settings.ssh_connect_timeout + 210
-        )
+        result = await task_answer(async_result, timeout=app_settings.ssh_connect_timeout + 210)
         if isinstance(result, dict) and not result.get("ok"):
             error = str(result.get("error") or "Unknown error.")
     except CeleryTimeoutError:
@@ -1512,9 +1498,7 @@ async def container_action_endpoint(
         async_result = tasks.run_container_action_task.delay(
             str(machine.id), action=action, container=container
         )
-        result = await asyncio.to_thread(
-            async_result.get, timeout=app_settings.ssh_connect_timeout + 90
-        )
+        result = await task_answer(async_result, timeout=app_settings.ssh_connect_timeout + 90)
         if isinstance(result, dict) and not result.get("ok"):
             error = str(result.get("error") or "Unknown error.")
     except docker_jobs.ProtectedError:
@@ -1901,8 +1885,8 @@ async def wake_machine_endpoint(
     error: str | None = None
     relay = ""
     try:
-        result = await asyncio.to_thread(
-            tasks.wake_machine.delay(str(machine.id)).get,
+        result = await task_answer(
+            tasks.wake_machine.delay(str(machine.id)),
             timeout=app_settings.ssh_connect_timeout + 90,
         )
         if isinstance(result, dict) and not result.get("ok"):

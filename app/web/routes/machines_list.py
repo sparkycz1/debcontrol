@@ -23,6 +23,7 @@ from app.auth.dependencies import get_current_user
 from app.core.config import get_settings
 from app.core.csrf import get_or_create_csrf_token, set_csrf_cookie, verify_csrf
 from app.core.security import encrypt_secret
+from app.db.machine_columns import without_details
 from app.db.models.audit_log import AuditOutcome
 from app.db.models.machine import AuthMethod, Machine
 from app.db.models.machine_group import MachineGroup
@@ -63,6 +64,7 @@ from app.services.saved_views import (
 )
 from app.services.update_batches import ROLLOUT_ALL, ROLLOUT_CANARY, ROLLOUT_ONE_BY_ONE
 from app.ssh.power import PowerAction
+from app.web.audit_export import csv_safe
 from app.web.flash import read_flash, sign_flash
 from app.web.machine_search import (
     STATUS_FILTERS,
@@ -71,7 +73,6 @@ from app.web.machine_search import (
     apply_tag_filter,
     machine_search_clause,
 )
-from app.web.routes.audit import _csv_safe
 from app.web.routes.machines_common import (
     _get_all_tags,
     _get_groups,
@@ -149,7 +150,9 @@ async def list_machines(
     page = max(page, 1)
     tag_mode = tag_mode if tag_mode == "and" else "or"
     status_filter, group = _clean_list_filters(status_filter, group)
-    query = (await machines_visible_to(db, current_user)).options(selectinload(Machine.group))
+    query = (await machines_visible_to(db, current_user)).options(
+        selectinload(Machine.group), *without_details()
+    )
     if q.strip():
         query = query.where(machine_search_clause(q))
     query = apply_tag_filter(query, tag, tag_mode)
@@ -567,14 +570,14 @@ def _inventory_row(machine: Machine) -> dict[str, object]:
     else:
         status_label = "online" if machine.is_reachable else "offline"
     return {
-        "name": _csv_safe(machine.name),
+        "name": csv_safe(machine.name),
         "ip_address": machine.ip_address,
-        "hostname": _csv_safe(machine.discovered_hostname or ""),
-        "group": _csv_safe(machine.group.name if machine.group else ""),
-        "tags": _csv_safe(", ".join(tag.name for tag in machine.tags)),
+        "hostname": csv_safe(machine.discovered_hostname or ""),
+        "group": csv_safe(machine.group.name if machine.group else ""),
+        "tags": csv_safe(", ".join(tag.name for tag in machine.tags)),
         "status": status_label,
-        "os_version": _csv_safe(machine.os_version or ""),
-        "kernel_version": _csv_safe(machine.kernel_version or ""),
+        "os_version": csv_safe(machine.os_version or ""),
+        "kernel_version": csv_safe(machine.kernel_version or ""),
         "cpu_architecture": machine.cpu_architecture or "",
         "cpu_cores": machine.cpu_cores if machine.cpu_cores is not None else "",
         "ram_gb": round(machine.ram_bytes / 1024**3, 1) if machine.ram_bytes else "",
@@ -688,7 +691,7 @@ async def export_machine_config_endpoint(
             # the full-fidelity round-trip for a runbook, same reasoning
             # groups are CSV-machines-only for. See _CONFIG_EXPORT_CSV_FIELDS.
             del row["runbook"]
-            writer.writerow({k: _csv_safe(v) for k, v in row.items()})
+            writer.writerow({k: csv_safe(v) for k, v in row.items()})
         return Response(
             content=buffer.getvalue(),
             media_type="text/csv",

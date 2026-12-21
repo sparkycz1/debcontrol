@@ -60,9 +60,7 @@ async def full_backup_api(
                 f"The passphrase must be at least {full_backup.MIN_PASSPHRASE_LENGTH} characters."
             ),
         )
-    path = full_backup.temporary_path()
-    with path.open("wb") as destination:
-        manifest = await full_backup.write_backup(db, destination, payload.passphrase)
+    path, manifest = await full_backup.write_temporary_backup(db, payload.passphrase)
     await log_event(
         db,
         request=request,

@@ -27,7 +27,6 @@ answers 502, a worker that never answered 504."""
 
 from __future__ import annotations
 
-import asyncio
 import uuid
 from dataclasses import asdict
 from typing import Any
@@ -47,6 +46,7 @@ from app.db.session import get_db
 from app.services import live_overview
 from app.ssh import processes
 from app.tasks import jobs as tasks
+from app.tasks.wait import task_answer
 from app.web.routes.api_v1 import _get_machine_or_404
 
 router = APIRouter(prefix="/api/v1")
@@ -59,7 +59,7 @@ async def _wait(result: Any, wait_seconds: int) -> dict[str, Any]:
     """The worker's answer; 504 when none came, 502 when the machine
     couldn't be read."""
     try:
-        value = await asyncio.to_thread(result.get, timeout=wait_seconds)
+        value = await task_answer(result, timeout=wait_seconds)
     except CeleryTimeoutError as exc:
         raise HTTPException(
             status_code=status.HTTP_504_GATEWAY_TIMEOUT, detail="The worker did not answer."

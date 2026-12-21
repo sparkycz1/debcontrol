@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.audit import log_event
 from app.auth.dependencies import get_current_user, require_permission
 from app.core.csrf import get_or_create_csrf_token, set_csrf_cookie, verify_csrf
+from app.db.machine_columns import without_details
 from app.db.models.docker import DockerRegistry, DockerVariable
 from app.db.models.machine import Machine
 from app.db.models.role import Permission
@@ -45,7 +46,11 @@ async def scope_options(db: AsyncSession, user: User) -> dict[str, Any]:
     only), the visible groups and the visible machines."""
     groups = (await db.execute(await groups_visible_to(db, user))).scalars().all()
     machines = (
-        await db.execute((await machines_visible_to(db, user)).order_by(Machine.name))
+        await db.execute(
+            (await machines_visible_to(db, user))
+            .options(*without_details())
+            .order_by(Machine.name)
+        )
     ).scalars().all()
     return {
         "allow_all": not await is_restricted(db, user),

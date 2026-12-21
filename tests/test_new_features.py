@@ -355,7 +355,7 @@ async def test_audit_export_csv_and_json(client):
 async def test_audit_export_csv_neutralizes_formula_injection(client):
     # A machine name starting with "=" would open Excel/LibreOffice/Sheets
     # up to formula execution if written to the CSV export verbatim — see
-    # app.web.routes.audit._csv_safe. Machine names are attacker-influenced
+    # app.web.audit_export.csv_safe. Machine names are attacker-influenced
     # (anyone who can create a machine controls this string), so the export
     # itself must neutralize it rather than relying on it never happening.
     await client.get("/machines/new")

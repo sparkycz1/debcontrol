@@ -12,6 +12,7 @@ to an account that could use at least its export."""
 
 from __future__ import annotations
 
+import asyncio
 import shutil
 from dataclasses import dataclass
 
@@ -156,9 +157,7 @@ async def download_full_backup(
             errors=[t(request, "backup.full.too_short", count=full_backup.MIN_PASSPHRASE_LENGTH)],
             status_code=422,
         )
-    path = full_backup.temporary_path()
-    with path.open("wb") as destination:
-        manifest = await full_backup.write_backup(db, destination, passphrase)
+    path, manifest = await full_backup.write_temporary_backup(db, passphrase)
     await log_event(
         db,
         request=request,
@@ -193,7 +192,7 @@ async def restore_full_backup(
     path = full_backup.temporary_path()
     try:
         with path.open("wb") as copy:
-            shutil.copyfileobj(backup_file.file, copy)
+            await asyncio.to_thread(shutil.copyfileobj, backup_file.file, copy)
         with path.open("rb") as source:
             manifest = await full_backup.restore_backup(db, source, passphrase)
     except full_backup.BackupError as exc:

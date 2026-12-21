@@ -61,7 +61,7 @@ from app.db.models.machine import AuthMethod, Machine
 from app.db.models.role import Permission
 from app.db.models.user import AuthProvider, User
 from app.db.models.webauthn_credential import WebAuthnCredential
-from app.db.session import get_db
+from app.db.session import get_db, release_request_connection
 from app.services import app_update, ssh_ca
 from app.services.notifications import send_smtp_message
 from app.services.settings_limits import (
@@ -81,6 +81,7 @@ from app.ssh.identity import (
 )
 from app.tasks.jobs import push_pending_ssh_key
 from app.tasks.jobs import refresh_geoip_database as refresh_geoip_database_task
+from app.tasks.wait import task_answer
 from app.web.templating import t, templates
 
 router = APIRouter(
@@ -653,7 +654,7 @@ async def download_geoip_database_now(
 
     async_result = refresh_geoip_database_task.delay(force=True)
     try:
-        await asyncio.to_thread(async_result.get, timeout=_PUSH_WAIT_SECONDS)
+        await task_answer(async_result, timeout=_PUSH_WAIT_SECONDS)
     except CeleryTimeoutError:
         return await _render_settings(
             request,
@@ -1035,7 +1036,7 @@ async def push_ssh_key(request: Request, db: AsyncSession = Depends(get_db)) -> 
 
     async def _await_one(machine: Machine, async_result: Any) -> tuple[str, str | None]:
         try:
-            outcome = await asyncio.to_thread(async_result.get, timeout=_PUSH_WAIT_SECONDS)
+            outcome = await task_answer(async_result, timeout=_PUSH_WAIT_SECONDS)
         except CeleryTimeoutError:
             return machine.name, t(request, "common.error.timed_out")
         except Exception as exc:
@@ -1477,6 +1478,7 @@ async def fetch_ai_models(
 
     try:
         client = build_client(config)
+        await release_request_connection()
         models = await client.list_models()
     except AiProviderError as exc:
         await log_event(

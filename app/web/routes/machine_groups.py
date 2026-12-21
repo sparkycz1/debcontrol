@@ -14,6 +14,7 @@ from sqlalchemy.orm import selectinload
 from app.audit import log_event
 from app.auth.dependencies import get_current_user, require_permission
 from app.core.csrf import get_or_create_csrf_token, set_csrf_cookie, verify_csrf
+from app.db.machine_columns import without_details
 from app.db.models.audit_log import AuditOutcome
 from app.db.models.machine import Machine
 from app.db.models.machine_group import MachineGroup
@@ -273,7 +274,9 @@ async def all_machines_group(
     unbounded-page-size problem at fleet sizes in the hundreds/thousands.
     """
     page = max(page, 1)
-    query = (await machines_visible_to(db, current_user)).options(selectinload(Machine.group))
+    query = (await machines_visible_to(db, current_user)).options(
+        selectinload(Machine.group), *without_details()
+    )
     if q.strip():
         query = query.where(machine_search_clause(q))
     if tag.strip():

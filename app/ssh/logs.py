@@ -72,7 +72,7 @@ def is_path_allowed(path: str, allowed_prefixes: list[str]) -> bool:
     "/var/log/../../etc/shadow" would pass a naive `startswith` check."""
     if not path.startswith("/"):
         return False
-    if ".." in path.split("/"):
+    if ".." in path.split("/") or "\0" in path:
         return False
     return any(path == prefix or path.startswith(f"{prefix}/") for prefix in allowed_prefixes)
 
@@ -133,7 +133,7 @@ MAX_BOOT_OFFSET = 20
 def normalize_unit(unit: str) -> str:
     """A plausible systemd unit name/glob, or "" (no unit filter)."""
     value = unit.strip()
-    return value if _UNIT_RE.match(value) else ""
+    return value if _UNIT_RE.fullmatch(value) else ""
 
 
 def normalize_boot(boot: str) -> str:

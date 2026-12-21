@@ -3,11 +3,7 @@ filter, CSV/JSON export)."""
 
 from __future__ import annotations
 
-import csv
-import io
-import json
 import uuid
-from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -21,8 +17,8 @@ from app.db.models.role import Permission
 from app.db.models.terminal_recording import TerminalRecording
 from app.db.session import get_db
 from app.services import terminal_recording
+from app.web.audit_export import export_response
 from app.web.audit_search import apply_audit_filters
-from app.web.routes.audit import _EXPORT_FIELDS, _csv_safe, _entry_to_export_row
 
 router = APIRouter(prefix="/api/v1/audit")
 
@@ -93,38 +89,14 @@ async def export_audit_log_api(
     target_id: str = "",
     format: str = "csv",
 ) -> Response:
-    query = apply_audit_filters(
-        select(AuditLogEntry), q=q, outcome=outcome, target_type=target_type, target_id=target_id
-    )
-    result = await db.execute(query.order_by(AuditLogEntry.created_at.asc()))
-    entries = list(result.scalars().all())
-
-    await log_event(
+    return await export_response(
+        request,
         db,
-        request=request,
-        action="audit_log.export",
-        summary=f"Exported {len(entries)} audit log entry/entries as {format}",
-        details={"count": len(entries), "format": format, "q": q, "outcome": outcome},
-    )
-
-    timestamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-    rows = [_entry_to_export_row(e) for e in entries]
-
-    if format == "json":
-        return Response(
-            content=json.dumps(rows, indent=2),
-            media_type="application/json",
-            headers={"Content-Disposition": f'attachment; filename="audit-log-{timestamp}.json"'},
-        )
-
-    buffer = io.StringIO()
-    writer = csv.DictWriter(buffer, fieldnames=_EXPORT_FIELDS)
-    writer.writeheader()
-    writer.writerows({k: _csv_safe(v) for k, v in row.items()} for row in rows)
-    return Response(
-        content=buffer.getvalue(),
-        media_type="text/csv",
-        headers={"Content-Disposition": f'attachment; filename="audit-log-{timestamp}.csv"'},
+        q=q,
+        outcome=outcome,
+        target_type=target_type,
+        target_id=target_id,
+        format=format,
     )
 
 

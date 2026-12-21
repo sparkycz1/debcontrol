@@ -21,7 +21,7 @@ def parse_mac_addresses(section: str) -> list[dict[str, str]]:
         if len(parts) != 2:
             continue
         interface, mac = parts[0], parts[1].lower()
-        if not _IFACE_RE.match(interface) or not MAC_RE.match(mac):
+        if not _IFACE_RE.fullmatch(interface) or not MAC_RE.fullmatch(mac):
             continue
         if mac in ("00:00:00:00:00:00", "ff:ff:ff:ff:ff:ff"):
             continue

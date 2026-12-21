@@ -415,14 +415,14 @@ def _net_card(key: str, value: str, guest_type: str) -> dict[str, Any]:
     mac = options.get("hwaddr") or options.get("macaddr") or ""
     if guest_type == "qemu":
         for name, option in options.items():
-            if _MAC_RE.match(option):
+            if _MAC_RE.fullmatch(option):
                 model, mac = name, option
                 break
     return {
         "key": key,
         "name": options.get("name") or "",
         "model": model,
-        "mac": mac.lower() if _MAC_RE.match(mac) else "",
+        "mac": mac.lower() if _MAC_RE.fullmatch(mac) else "",
         "bridge": options.get("bridge") or "",
         "vlan": options.get("tag") or "",
         "firewall": options.get("firewall") == "1",
@@ -449,12 +449,12 @@ def _parse_conf(text: str, guest_type: str) -> dict[str, Any]:
     nets: list[dict[str, Any]] = []
     for key in sorted(values):
         value = values[key]
-        if guest_type == "qemu" and _DISK_KEY_RE.match(key):
+        if guest_type == "qemu" and _DISK_KEY_RE.fullmatch(key):
             volume, options = _conf_options(value)
             if options.get("media") == "cdrom":
                 continue
             disks.append({"key": key, "volume": volume, "size": options.get("size") or ""})
-        elif guest_type == "lxc" and _MOUNT_KEY_RE.match(key):
+        elif guest_type == "lxc" and _MOUNT_KEY_RE.fullmatch(key):
             volume, options = _conf_options(value)
             mounts.append(
                 {
@@ -1191,7 +1191,8 @@ def build_guest_action_command(guest: dict[str, Any], action: str) -> str:
     guest_type = str(guest.get("type") or "")
     node = str(guest.get("node") or "")
     vmid = guest.get("vmid")
-    if guest_type not in ("qemu", "lxc") or not isinstance(vmid, int) or not _NODE_RE.match(node):
+    known_type = guest_type in ("qemu", "lxc") and isinstance(vmid, int)
+    if not known_type or not _NODE_RE.fullmatch(node):
         raise ValueError("Unknown guest.")
     return f"sudo -n pvesh create /nodes/{node}/{guest_type}/{vmid}/status/{action} 2>&1"
 
@@ -1202,7 +1203,8 @@ def build_guest_notes_command(guest: dict[str, Any], notes: str) -> str:
     guest_type = str(guest.get("type") or "")
     node = str(guest.get("node") or "")
     vmid = guest.get("vmid")
-    if guest_type not in ("qemu", "lxc") or not isinstance(vmid, int) or not _NODE_RE.match(node):
+    known_type = guest_type in ("qemu", "lxc") and isinstance(vmid, int)
+    if not known_type or not _NODE_RE.fullmatch(node):
         raise ValueError("Unknown guest.")
     path = f"/nodes/{node}/{guest_type}/{vmid}/config"
     if not notes.strip():

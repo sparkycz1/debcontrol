@@ -11,7 +11,6 @@ lines need `action.terminal` too (they can hold passwords); a signal needs
 
 from __future__ import annotations
 
-import asyncio
 import uuid
 from typing import Any
 
@@ -30,6 +29,7 @@ from app.db.session import get_db
 from app.services import live_overview
 from app.ssh import processes
 from app.tasks import jobs as tasks
+from app.tasks.wait import task_answer
 from app.web.messages import LocalizedText
 from app.web.routes.machines_common import _get_machine_or_404, machines_router, need_power
 from app.web.templating import templates
@@ -43,7 +43,7 @@ PROCESS_REFRESH_SECONDS = 5
 async def _wait(result: Any, wait_seconds: int, request: Request) -> dict[str, Any]:
     """A Celery result, or `{"ok": False, "error": ...}` when it never came."""
     try:
-        value = await asyncio.to_thread(result.get, timeout=wait_seconds)
+        value = await task_answer(result, timeout=wait_seconds)
     except CeleryTimeoutError:
         return {"ok": False, "error": LocalizedText(request, "common.error.job_timeout")}
     except Exception as exc:

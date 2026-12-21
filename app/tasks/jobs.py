@@ -45,11 +45,12 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.audit import log_event
+from app.audit import FIRST_KEPT, PURGE_ACTION, log_event
 from app.core.app_settings import get_or_create_app_settings
 from app.core.timezones import display_zone
 from app.db import session as db_session
 from app.db import timescale
+from app.db.machine_columns import without_details
 from app.db.models.app_settings import AppSettings
 from app.db.models.audit_log import AuditLogEntry, AuditOutcome
 from app.db.models.disk import DiskSample
@@ -752,7 +753,9 @@ async def _check_all_machine_image_updates() -> None:
         interval = timedelta(hours=app_settings.docker_image_check_interval_hours)
         due_before = datetime.now(UTC) - interval + _IMAGE_CHECK_SLACK
         result = await session.execute(
-            select(Machine).where(
+            select(Machine)
+            .options(*without_details(Machine.docker_image_check))
+            .where(
                 Machine.is_active,
                 Machine.host_key_fingerprint.is_not(None),
                 Machine.docker_status == "ok",
@@ -1471,7 +1474,9 @@ async def _ping_all_machines() -> None:
     sweep, minus whichever machines aren't due yet, and returns."""
     async with db_session.AsyncSessionLocal() as session:
         app_settings = await get_or_create_app_settings(session)
-        result = await session.execute(select(Machine).where(Machine.is_active))
+        result = await session.execute(
+            select(Machine).options(*without_details()).where(Machine.is_active)
+        )
         machines = _due_machines(
             list(result.scalars().all()),
             last_checked_at=lambda m: m.last_ping_at,
@@ -1514,6 +1519,15 @@ async def _ping_all_machines() -> None:
                     )
                 )
             await session.commit()
+            if transitions:
+                # Whole again: the health and a notification want to know
+                # more about these than the sweep read. Fills the same
+                # objects.
+                await session.execute(
+                    select(Machine)
+                    .where(Machine.id.in_([machine.id for machine, _ in transitions]))
+                    .execution_options(populate_existing=True)
+                )
             for machine, _now_reachable in transitions:
                 await machine_health.refresh_status_only(session, machine)
             for machine, _outcome in results:
@@ -1826,7 +1840,9 @@ async def _refresh_all_machine_facts() -> None:
     async with db_session.AsyncSessionLocal() as session:
         app_settings = await get_or_create_app_settings(session)
         result = await session.execute(
-            select(Machine).where(Machine.is_active, Machine.host_key_fingerprint.is_not(None))
+            select(Machine)
+            .options(*without_details())
+            .where(Machine.is_active, Machine.host_key_fingerprint.is_not(None))
         )
         machines = _due_machines(
             list(result.scalars().all()),
@@ -2467,7 +2483,9 @@ async def _monitor_all_machines() -> None:
     async with db_session.AsyncSessionLocal() as session:
         app_settings = await get_or_create_app_settings(session)
         result = await session.execute(
-            select(Machine).where(Machine.is_active, Machine.host_key_fingerprint.is_not(None))
+            select(Machine)
+            .options(*without_details())
+            .where(Machine.is_active, Machine.host_key_fingerprint.is_not(None))
         )
         machines = _due_machines(
             list(result.scalars().all()),
@@ -4590,16 +4608,21 @@ async def _purge_old_audit_log_entries() -> None:
         if not deleted_count:
             return
 
+        first_kept = await session.scalar(select(func.min(AuditLogEntry.sequence)))
         await log_event(
             session,
             actor=_AUDIT_PURGE_ACTOR,
-            action="audit_log.purge",
+            action=PURGE_ACTION,
             summary=(
                 f"Purged {deleted_count} audit log entr"
                 f"{'y' if deleted_count == 1 else 'ies'} older than "
                 f"{retention_days} day(s)"
             ),
-            details={"deleted_count": deleted_count, "retention_days": retention_days},
+            details={
+                "deleted_count": deleted_count,
+                "retention_days": retention_days,
+                FIRST_KEPT: first_kept,
+            },
         )
 
 

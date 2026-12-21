@@ -29,6 +29,7 @@ caller signs everyone out.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import enum
 import io
@@ -38,7 +39,7 @@ import struct
 import tempfile
 import uuid
 import zipfile
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import IO, Any
@@ -191,26 +192,48 @@ async def _database_revision(db: AsyncSession) -> str | None:
 # --- Backup -----------------------------------------------------------------
 
 
+_READ_BATCH = 500
+
+
+def _write_rows(entry: IO[bytes], table: sa.Table, rows: Sequence[sa.Row[Any]]) -> None:
+    for row in rows:
+        record = {column.name: _encode(column, row._mapping[column]) for column in table.columns}
+        entry.write(json.dumps(record, ensure_ascii=False).encode("utf-8") + b"\n")
+
+
+async def _begin_snapshot(db: AsyncSession) -> None:
+    """One moment in time for every table. Under PostgreSQL's default, each
+    SELECT sees what was committed by the time *it* starts: a machine added
+    halfway through a long backup could leave its history in the file
+    without the machine itself, and such a file can't be restored."""
+    if db.get_bind().dialect.name != "postgresql":
+        return
+    await db.commit()  # the level can only be set on a new transaction
+    await db.connection(execution_options={"isolation_level": "REPEATABLE READ"})
+
+
 async def write_backup(db: AsyncSession, destination: IO[bytes], passphrase: str) -> dict[str, Any]:
     """Writes an encrypted full backup to `destination`; returns its manifest
-    (without the key)."""
+    (without the key).
+
+    Everything slow that isn't the database (compressing, encrypting) runs
+    in a thread: this is also called from a web request, and the server has
+    other people to answer meanwhile."""
     if len(passphrase) < MIN_PASSPHRASE_LENGTH:
         raise BackupError(f"The passphrase must be at least {MIN_PASSPHRASE_LENGTH} characters.")
     counts: dict[str, int] = {}
+    await _begin_snapshot(db)
     with tempfile.TemporaryFile() as plain:
         with zipfile.ZipFile(plain, "w", compression=zipfile.ZIP_DEFLATED) as archive:
             for table in _tables():
                 count = 0
                 with archive.open(f"tables/{table.name}.jsonl", "w", force_zip64=True) as entry:
-                    result = await db.stream(sa.select(table))
-                    async for row in result:
-                        record = {
-                            column.name: _encode(column, row._mapping[column])
-                            for column in table.columns
-                        }
-                        entry.write(json.dumps(record, ensure_ascii=False).encode("utf-8"))
-                        entry.write(b"\n")
-                        count += 1
+                    result = await db.stream(
+                        sa.select(table).execution_options(yield_per=_READ_BATCH)
+                    )
+                    async for rows in result.partitions():
+                        await asyncio.to_thread(_write_rows, entry, table, rows)
+                        count += len(rows)
                 counts[table.name] = count
             manifest = {
                 "format": FORMAT_VERSION,
@@ -224,8 +247,9 @@ async def write_backup(db: AsyncSession, destination: IO[bytes], passphrase: str
                 "manifest.json",
                 json.dumps({**manifest, "encryption_key": current_encryption_key()}, indent=2),
             )
+        await db.commit()  # ends the snapshot
         plain.seek(0)
-        _encrypt_file(plain, destination, passphrase)
+        await asyncio.to_thread(_encrypt_file, plain, destination, passphrase)
     return manifest
 
 
@@ -243,7 +267,7 @@ async def restore_backup(db: AsyncSession, source: IO[bytes], passphrase: str) -
     """Replaces the whole database with the backup in `source` and commits.
     Raises `BackupError` (nothing changed) if the file can't be used."""
     with tempfile.TemporaryFile() as plain:
-        _decrypt_file(source, plain, passphrase)
+        await asyncio.to_thread(_decrypt_file, source, plain, passphrase)
         plain.seek(0)
         try:
             archive = zipfile.ZipFile(plain)
@@ -374,3 +398,15 @@ def temporary_path() -> Path:
     handle, name = tempfile.mkstemp(suffix=f".{FILE_EXTENSION}")
     os.close(handle)
     return Path(name)
+
+
+async def write_temporary_backup(db: AsyncSession, passphrase: str) -> tuple[Path, dict[str, Any]]:
+    """A backup in a temporary file, which the caller deletes once it is
+    sent; nothing is left behind when making it fails."""
+    path = temporary_path()
+    try:
+        with path.open("wb") as destination:
+            return path, await write_backup(db, destination, passphrase)
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise

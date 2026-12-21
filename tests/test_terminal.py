@@ -46,6 +46,7 @@ class _FakeWebSocket:
         self.closed: tuple[int, str | None] | None = None
         self.accepted = False
         self.sent_text: list[str] = []
+        self.client = SimpleNamespace(host="192.0.2.7", port=4711)
 
     async def accept(self) -> None:
         self.accepted = True
@@ -190,7 +191,8 @@ async def test_authenticate_succeeds_with_permission_and_pinned_machine(db_sessi
     result = await _authenticate(ws, machine_id)  # type: ignore[arg-type]
 
     assert result is not None
-    user, machine = result
+    user, machine, session_token = result
+    assert session_token == token
     assert machine.id == machine_id
     assert user.has_permission(Permission.ACTION_TERMINAL)
     assert ws.closed is None

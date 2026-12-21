@@ -67,7 +67,7 @@ def parse_paths(text: str) -> list[str]:
         path = raw.strip()
         if not path:
             continue
-        if not _PATH_RE.match(path) or ".." in path.split("/") or path.endswith("/"):
+        if not _PATH_RE.fullmatch(path) or ".." in path.split("/") or path.endswith("/"):
             raise WatchedFilesError(
                 f'"{path[:80]}" is not usable: give the full path of a file, made of letters, '
                 "digits and _ . / @ + - only."
@@ -107,7 +107,7 @@ def build_command(paths: list[str]) -> str:
     per path, followed for a readable one by its content in base64."""
     parts = []
     for index, path in enumerate(paths):
-        if not _PATH_RE.match(path):
+        if not _PATH_RE.fullmatch(path):
             raise ValueError("Unusable path.")
         quoted = shlex.quote(path)
         parts.append(
@@ -136,7 +136,7 @@ def parse_output(raw: str, count: int) -> dict[int, tuple[str, str | None]]:
             found[index] = (state, None)
             continue
         encoded = lines[position + 1].strip() if position + 1 < len(lines) else ""
-        if _MARKER_RE.match(encoded):
+        if _MARKER_RE.fullmatch(encoded):
             encoded = ""
         try:
             content = base64.b64decode(encoded, validate=True).decode("utf-8")

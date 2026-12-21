@@ -20,6 +20,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.machine_columns import without_details
 from app.db.models.machine import Machine
 from app.db.models.machine_health_snooze import MachineHealthSnooze
 from app.db.models.machine_monitoring_sample import MachineMonitoringSample
@@ -47,7 +48,9 @@ async def unusual_machines(
     machines = list(
         (
             await db.execute(
-                _scoped(select(Machine), group_ids).where(
+                _scoped(select(Machine), group_ids)
+                .options(*without_details(Machine.health))
+                .where(
                     Machine.health_status.in_(("info", "warning", "critical"))
                 )
             )
@@ -239,6 +242,7 @@ async def app_links(
     machines = (
         await db.execute(
             _scoped(select(Machine), group_ids)
+            .options(*without_details(Machine.docker_containers))
             .where(Machine.docker_status == "ok")
             .order_by(Machine.name)
         )

@@ -18,6 +18,7 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import get_current_user, require_permission
+from app.db.machine_columns import without_details
 from app.db.models.machine import Machine
 from app.db.models.role import Permission
 from app.db.models.user import User
@@ -34,9 +35,22 @@ MAX_MEMORY_GB = 65536
 MAX_DISK_GB = 1048576
 
 
+# What the map, network and capacity views read of a machine's stored details.
+_MAP_COLUMNS = (
+    Machine.docker_containers,
+    Machine.network_interfaces,
+    Machine.pve_cluster,
+    Machine.pve_guest_details,
+    Machine.pve_guests,
+    Machine.pve_resources,
+)
+
+
 async def visible_machines(db: AsyncSession, user: User) -> list[Machine]:
     query = await machines_visible_to(db, user)
-    result = await db.execute(query.where(Machine.is_active.is_(True)))
+    result = await db.execute(
+        query.where(Machine.is_active.is_(True)).options(*without_details(*_MAP_COLUMNS))
+    )
     return list(result.scalars().all())
 
 

@@ -73,7 +73,7 @@ class Advisory:
 
 
 def is_safe_package_name(name: str) -> bool:
-    return bool(_PACKAGE_NAME_RE.match(name))
+    return bool(_PACKAGE_NAME_RE.fullmatch(name))
 
 
 def build_source_map_command(names: list[str]) -> str:
