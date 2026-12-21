@@ -162,3 +162,50 @@ async def test_the_job_keeps_a_slow_machine_reachable(
         assert machine.health["error_kind"] == "timeout"
         findings = machine_health.stored_findings(machine)
         assert findings[0].severity == "warning"
+
+
+async def test_monitoring_sample_retries_once_after_a_deadlock(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """PostgreSQL broke a deadlock by ending this sample's transaction (seen
+    on TimescaleDB at midnight UTC): it is taken once more, not reported."""
+    from sqlalchemy.exc import DBAPIError
+
+    import app.tasks.jobs as jobs_module
+
+    calls = 0
+
+    async def flaky(machine_id: str) -> dict[str, object]:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise DBAPIError("INSERT ...", {}, Exception("deadlock detected"))
+        return {"status": "ok"}
+
+    async def no_sleep(seconds: float) -> None:
+        return None
+
+    monkeypatch.setattr(jobs_module, "_take_monitoring_sample", flaky)
+    monkeypatch.setattr("asyncio.sleep", no_sleep)
+    assert await jobs_module._sample_machine_monitoring("m1") == {"status": "ok"}
+    assert calls == 2
+
+
+async def test_monitoring_sample_other_database_errors_are_not_retried(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from sqlalchemy.exc import DBAPIError
+
+    import app.tasks.jobs as jobs_module
+
+    calls = 0
+
+    async def broken(machine_id: str) -> dict[str, object]:
+        nonlocal calls
+        calls += 1
+        raise DBAPIError("INSERT ...", {}, Exception("disk full"))
+
+    monkeypatch.setattr(jobs_module, "_take_monitoring_sample", broken)
+    with pytest.raises(DBAPIError):
+        await jobs_module._sample_machine_monitoring("m1")
+    assert calls == 1

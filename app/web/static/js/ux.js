@@ -10,6 +10,10 @@
 //   page is shown again from the back/forward cache, or after a while if
 //   the answer was a download that never replaced the page).
 //
+// - A panel's background refresh (a poll or a live push) whose answer is
+//   the same as the last one is not swapped in: no flash, no re-render
+//   under the pointer, no lost scroll or open <details>.
+//
 // No inline script or style (CSP); the bar is an element in base.html.
 (() => {
   "use strict";
@@ -67,6 +71,34 @@
     locked.delete(event.detail.xhr);
     entry.buttons.forEach((button) => { button.disabled = false; });
     stop();
+  });
+
+  // --- Background refreshes that changed nothing ---
+  // What was last swapped into each panel (by id, else by element) and
+  // from where. Any swap — a person's action too — replaces it, so only a
+  // background refresh repeating the very same answer from the same URL is
+  // skipped. The first refresh after a page load always swaps.
+  const lastById = new Map();
+  const lastByElement = new WeakMap();
+
+  document.addEventListener("htmx:beforeSwap", (event) => {
+    const detail = event.detail;
+    const config = detail && detail.requestConfig;
+    const target = detail && detail.target;
+    if (!config || !target || !detail.xhr) return;
+    const seen = { path: `${config.verb} ${config.path}`, answer: detail.serverResponse };
+    const previous = target.id ? lastById.get(target.id) : lastByElement.get(target);
+    const trigger = config.triggeringEvent;
+    const background = !trigger || !USER_EVENTS.has(trigger.type);
+    if (
+      background && detail.shouldSwap && detail.xhr.status === 200 && previous &&
+      previous.path === seen.path && previous.answer === seen.answer
+    ) {
+      detail.shouldSwap = false;
+      return;
+    }
+    if (target.id) lastById.set(target.id, seen);
+    else lastByElement.set(target, seen);
   });
 
   // --- Classic form posts (a full page load follows) ---

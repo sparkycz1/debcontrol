@@ -884,3 +884,47 @@ async def test_a_rollback_after_a_tag_bump_goes_back_to_the_old_tag(
     [(_remote, script)] = machine_shell.started
     assert '"Image":"nginx:1.27.3"' in script
     assert f"tag {OLD_ID} nginx:1.27.3" in script or f"tag '{OLD_ID}' 'nginx:1.27.3'" in script
+
+
+async def test_the_vulnerability_lists_name_the_containers(
+    client: AsyncClient, db_session_factory: Any
+) -> None:
+    one, two = await _two_machines_with_scans(db_session_factory)
+    async with db_session_factory() as db:
+        for machine_id, containers in (
+            (one.id, [{"name": "web", "image": "nginx:1.27"}]),
+            (
+                two.id,
+                [{"name": "cache", "image": "redis:7"}, {"name": "old", "image": "nginx:1.26"}],
+            ),
+        ):
+            machine = await db.get(Machine, machine_id)
+            assert machine is not None
+            machine.docker_containers = containers
+        await db.commit()
+        rows, _ = await docker_acceptances.fleet_overview(db, select(Machine.id))
+        found = await docker_acceptances.occurrences(db, "CVE-1", select(Machine.id))
+        by_image, _ = await docker_acceptances.fleet_overview(db, select(Machine.id), query="redis")
+
+    assert [(p.machine_name, p.image_ref, p.containers) for p in rows[0].places] == [
+        ("one", "nginx:1.27", ["web"]),
+        ("two", "nginx:1.26", ["old"]),
+        ("two", "redis:7", ["cache"]),
+    ]
+    assert sorted((o.image_ref, o.containers) for o in found) == [
+        ("nginx:1.26", ["old"]),
+        ("nginx:1.27", ["web"]),
+        ("redis:7", ["cache"]),
+    ]
+    assert [r.vuln_id for r in by_image] == ["CVE-1"]
+
+    listing = await client.get("/security/containers")
+    assert "cache" in listing.text and "redis:7" in listing.text
+    detail = await client.get("/security/containers/CVE-1")
+    assert "/docker/containers/cache" in detail.text
+
+    headers = await _api_token(client)
+    api = (await client.get("/api/v1/docker/vulnerabilities", headers=headers)).json()
+    assert api["vulnerabilities"][0]["places"][0]["containers"] == ["web"]
+    one_api = (await client.get("/api/v1/docker/vulnerabilities/CVE-1", headers=headers)).json()
+    assert sorted(o["containers"][0] for o in one_api["occurrences"]) == ["cache", "old", "web"]

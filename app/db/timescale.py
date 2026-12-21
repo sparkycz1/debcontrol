@@ -302,6 +302,21 @@ async def refresh_aggregates(session: AsyncSession) -> None:
     await session.commit()
 
 
+# 0 = no limit. TimescaleDB refuses a DELETE that would decompress more
+# than 100 000 rows of compressed chunks in one transaction by default.
+_UNLIMITED_DECOMPRESSION = text(
+    "SET LOCAL timescaledb.max_tuples_decompressed_per_dml_transaction = 0"
+)
+
+
+async def allow_decompression(session: AsyncSession) -> None:
+    """Let the current transaction delete rows from compressed chunks
+    without TimescaleDB's per-transaction decompression limit. The caller
+    keeps each transaction to about a chunk (`CHUNK_INTERVAL`) of rows."""
+    if session.get_bind().dialect.name == "postgresql" and await enabled(session):
+        await session.execute(_UNLIMITED_DECOMPRESSION)
+
+
 async def drop_old_chunks(session: AsyncSession, relation: str, older_than: datetime) -> int:
     """Drop `relation`'s chunks (a hypertable or a continuous aggregate)
     that hold only rows older than `older_than`. Returns how many went."""

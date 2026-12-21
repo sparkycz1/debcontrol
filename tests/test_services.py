@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from app.ssh.services import SHOW_DELIMITER, parse_services_output
+from app.ssh.services import FAILED_DELIMITER, SHOW_DELIMITER, parse_services_output
 
 _NO_USAGE = {
     "cpu_usage_nsec": None,
@@ -129,3 +129,27 @@ def test_parse_services_output_treats_uint64_max_as_unset():
     (entry,) = parse_services_output(raw)
 
     assert entry["memory_bytes"] is None
+
+
+def test_parse_services_output_leaves_out_units_whose_file_is_gone():
+    # fancontrol was uninstalled: after a daemon-reload it is "not-found",
+    # oldpkg was removed without one (still "loaded", but not in the list
+    # of failed units that still exist).
+    raw = (
+        "nginx.service loaded failed failed nginx\n"
+        "● fancontrol.service not-found failed failed fancontrol.service\n"
+        "auditd.service not-found inactive dead auditd.service\n"
+        "oldpkg.service loaded failed failed Old package\n"
+        "cron.service loaded active running cron\n"
+        f"{SHOW_DELIMITER}\n{FAILED_DELIMITER}\nnginx.service\n"
+    )
+
+    units = [s["unit"] for s in parse_services_output(raw)]
+
+    assert units == ["nginx.service", "cron.service"]
+
+
+def test_parse_services_output_without_failed_section_keeps_failed_units():
+    raw = f"oldpkg.service loaded failed failed Old package\n{SHOW_DELIMITER}\n"
+
+    assert [s["unit"] for s in parse_services_output(raw)] == ["oldpkg.service"]
