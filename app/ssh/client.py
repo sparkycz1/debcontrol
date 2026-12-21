@@ -39,6 +39,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 import asyncssh
+from asyncssh.public_key import get_default_public_key_algs
 
 from app.ssh.exceptions import HostKeyMismatchError, SSHConnectionError, UnknownHostKeyError
 
@@ -58,14 +59,25 @@ _NO_TRUSTED_KNOWN_HOSTS: tuple[list[object], list[object], list[object]] = ([], 
 # specifically to *learn* whatever host key type a machine actually has,
 # so it must not filter any out.
 #
-# `server_host_key_algs` is intentionally left at AsyncSSH's default rather
-# than narrowed here too — this app already pins host keys by their exact
+# `server_host_key_algs` is intentionally left at AsyncSSH's default public
+# key algorithms (`_HOST_KEY_ALGS` below) rather than narrowed to FIPS ones
+# too — this app already pins host keys by their exact
 # fingerprint, not their algorithm, and a machine already pinned on an
 # Ed25519 key (EdDSA isn't yet on the approved list) would otherwise
 # immediately fail to connect. Narrowing the channel's own key exchange/
 # encryption/MAC is the real FIPS-relevant boundary; which signature
 # algorithm authenticated a host key already pinned out-of-band is a
 # smaller concern than that.
+# Plain public key algorithms only, never their `-cert-v01@openssh.com`
+# forms. A machine with a host certificate (`app.ssh.certificates`, or one
+# an administrator set up) would otherwise present the certificate, and
+# AsyncSSH checks a certificate against trusted CA keys instead of asking
+# `_PinnedSSHClient` — the pinned fingerprint would never be compared and
+# the connection would fail. Offering only plain algorithms makes `sshd`
+# present the bare key, which is what the fingerprint pins. AsyncSSH's own
+# defaults otherwise (Ed25519 included; see the note on FIPS below).
+_HOST_KEY_ALGS = tuple(alg.decode("ascii") for alg in get_default_public_key_algs())
+
 _FIPS_KEX_ALGS = (
     "ecdh-sha2-nistp256",
     "ecdh-sha2-nistp384",
@@ -122,7 +134,9 @@ async def discover_host_key_fingerprint(hostname: str, port: int, timeout_second
     """
     try:
         async with asyncio.timeout(timeout_seconds):
-            key = await asyncssh.get_server_host_key(hostname, port=port)
+            key = await asyncssh.get_server_host_key(
+                hostname, port=port, server_host_key_algs=_HOST_KEY_ALGS
+            )
     except (asyncssh.Error, OSError, TimeoutError) as exc:
         raise SSHConnectionError(
             f"Could not determine the SSH host key fingerprint for {hostname}:{port}."
@@ -153,6 +167,7 @@ def _build_connect_kwargs(
         "known_hosts": _NO_TRUSTED_KNOWN_HOSTS,
         "client_factory": client_factory,
         "client_keys": [],
+        "server_host_key_algs": _HOST_KEY_ALGS,
         "kex_algs": _FIPS_KEX_ALGS,
         "encryption_algs": _FIPS_ENCRYPTION_ALGS,
         "mac_algs": _FIPS_MAC_ALGS,

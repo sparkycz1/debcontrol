@@ -258,6 +258,42 @@ visudo -cf /etc/sudoers.d/{{ machine.username }}</code></pre>
     </section>
   {% endif %}
 
+  {% if request.state.user.has_permission('machine.manage') %}
+    <section class="panel" id="host-certificate">
+      <h2>{{ t(request, "machine.host_certificate.heading") }}</h2>
+      {% if host_certificate_error %}
+        <div class="alert alert-error" role="alert"><p>{{ host_certificate_error }}</p></div>
+      {% elif host_certificate_done %}
+        <div class="alert alert-ok" role="status"><p>{{ t(request, "machine.host_certificate.done_" ~ host_certificate_done) }}</p></div>
+      {% endif %}
+      <p class="hint">{{ t(request, "machine.host_certificate.hint", days=host_certificate_valid_days) }}</p>
+      {% if machine.host_certificate_path %}
+        <p><span class="badge badge-ok">{{ t(request, "machine.host_certificate.on") }}</span>
+          {{ t(request, "machine.host_certificate.until") }} {{ machine.host_certificate_expires_at | local_time }}
+          · <code>{{ machine.host_certificate_path }}</code></p>
+        <form method="post" action="/machines/{{ machine.id }}/host-certificate/install" class="inline-form">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit" class="button button-secondary">{{ t(request, "machine.host_certificate.renew") }}</button>
+        </form>
+        <form method="post" action="/machines/{{ machine.id }}/host-certificate/remove" class="inline-form"
+              data-confirm="{{ t(request, 'machine.host_certificate.remove_confirm') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit" class="button button-secondary">{{ t(request, "machine.host_certificate.remove") }}</button>
+        </form>
+      {% elif not ssh_ca_exists %}
+        <p class="hint">{{ t(request, "machine.ssh_certificate.no_ca") }} <a href="/settings?tab=general#ssh-ca">{{ t(request, "nav.settings") }}</a></p>
+      {% elif not machine.host_key_fingerprint %}
+        <p class="hint">{{ t(request, "machine.edit.confirm_key_overview_first") }}</p>
+      {% else %}
+        <form method="post" action="/machines/{{ machine.id }}/host-certificate/install" class="inline-form"
+              data-confirm="{{ t(request, 'machine.host_certificate.install_confirm') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button type="submit" class="button">{{ t(request, "machine.host_certificate.install") }}</button>
+        </form>
+      {% endif %}
+    </section>
+  {% endif %}
+
   {% if request.state.user.has_permission('action.power') %}
     <section class="panel panel-danger">
       <h2>{{ t(request, "groups.all.power") }}</h2>

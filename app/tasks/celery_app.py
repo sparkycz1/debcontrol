@@ -457,6 +457,11 @@ celery_app.conf.beat_schedule = {
         "task": "app.tasks.jobs.purge_old_machine_update_runs",
         "schedule": crontab(hour=3, minute=10),
     },
+    # Host certificates (app.ssh.certificates) running out within 30 days.
+    "renew-host-certificates": {
+        "task": "app.tasks.jobs.renew_host_certificates",
+        "schedule": crontab(hour=4, minute=40),
+    },
     "purge-old-terminal-recordings": {
         "task": "app.tasks.jobs.purge_old_terminal_recordings",
         "schedule": crontab(hour=3, minute=12),

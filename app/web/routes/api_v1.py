@@ -233,6 +233,10 @@ def _machine_to_dict(machine: Machine) -> dict[str, object]:
         "health_status": machine.health_status,
         "host_key_fingerprint": machine.host_key_fingerprint,
         "ssh_certificate": machine.ssh_certificate,
+        # A host certificate from debcontrol's CA installed on the machine
+        # (null = none); renewed automatically before it runs out.
+        "host_certificate_path": machine.host_certificate_path,
+        "host_certificate_expires_at": _isoformat(machine.host_certificate_expires_at),
         "os_version": machine.os_version,
         "pve_version": machine.pve_version,
         "kernel_version": machine.kernel_version,
@@ -1603,6 +1607,93 @@ async def disable_ssh_certificate_api(
         target_label=machine.name,
     )
     return {"ok": True, "ssh_certificate": False}
+
+
+async def _host_certificate_task(
+    machine: Machine, install: bool, wait_seconds: int
+) -> dict[str, object]:
+    task = tasks.install_host_certificate if install else tasks.remove_host_certificate
+    try:
+        result = await asyncio.to_thread(task.delay(str(machine.id)).get, timeout=wait_seconds)
+    except CeleryTimeoutError:
+        return {"ok": False, "error": "Timed out."}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+    if not isinstance(result, dict):
+        return {"ok": False, "error": "Unknown error."}
+    return result
+
+
+@router.post("/machines/{machine_id}/host-certificate", dependencies=[_manage_machines])
+async def install_host_certificate_api(
+    request: Request,
+    machine_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_api_token_user),
+) -> dict[str, object]:
+    """Sign the machine's pinned host key with debcontrol's CA and install
+    it as `HostCertificate`, or renew it — "Install host certificate" on
+    its Settings tab (`app.tasks.jobs._install_host_certificate`). 502 with
+    the reason when it fails. debcontrol itself keeps checking the pinned
+    fingerprint; the certificate is for other SSH clients."""
+    machine = await _get_machine_or_404(machine_id, db, user)
+    app_settings = await get_or_create_app_settings(db)
+    wait = app_settings.ssh_connect_timeout * 2 + 90
+    result = await _host_certificate_task(machine, True, wait)
+    error = None if result.get("ok") else str(result.get("error") or "Unknown error.")
+    await log_event(
+        db,
+        request=request,
+        action="machine.host_certificate.install",
+        summary=f'Installed a host certificate on "{machine.name}"'
+        if error is None
+        else f'Could not install a host certificate on "{machine.name}"',
+        outcome=AuditOutcome.SUCCESS if error is None else AuditOutcome.FAILURE,
+        target_type="machine",
+        target_id=machine.id,
+        target_label=machine.name,
+        details={"error": error} if error else {"principals": result.get("principals")},
+    )
+    if error is not None:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=error)
+    return {
+        "ok": True,
+        "path": result.get("path"),
+        "principals": result.get("principals"),
+        "expires_at": result.get("expires_at"),
+    }
+
+
+@router.delete("/machines/{machine_id}/host-certificate", dependencies=[_manage_machines])
+async def remove_host_certificate_api(
+    request: Request,
+    machine_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_api_token_user),
+) -> dict[str, object]:
+    """Take the host certificate off the machine (the sshd setting and the
+    file). 502 with the reason when that fails; it is then kept."""
+    machine = await _get_machine_or_404(machine_id, db, user)
+    app_settings = await get_or_create_app_settings(db)
+    wait = app_settings.ssh_connect_timeout * 2 + 90
+    result = await _host_certificate_task(machine, False, wait)
+    error = None if result.get("ok") else str(result.get("error") or "Unknown error.")
+    await log_event(
+        db,
+        request=request,
+        action="machine.host_certificate.remove",
+        summary=f'Removed the host certificate from "{machine.name}"'
+        if error is None
+        else f'Could not remove the host certificate from "{machine.name}"',
+        outcome=AuditOutcome.SUCCESS if error is None else AuditOutcome.FAILURE,
+        target_type="machine",
+        target_id=machine.id,
+        target_label=machine.name,
+        details={"error": error} if error else {},
+    )
+    if error is not None:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=error)
+    return {"ok": True}
 
 
 @router.post("/machines/{machine_id}/fix-readiness-directly", dependencies=[_manage_machines])
