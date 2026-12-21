@@ -26,12 +26,14 @@
     el.scrollTop = atBottom ? el.scrollHeight : scrollTop;
   }
 
-  document.addEventListener("htmx:beforeSwap", (event) => {
-    const target = event.target;
-    if (target && (target.id === "update-run-status" || target.hasAttribute("data-run-status"))) {
-      remember();
-    }
+  // htmx 4 fires before:swap on the element that asked; the elements
+  // about to be replaced are the swap tasks' targets.
+  document.addEventListener("htmx:before:swap", (event) => {
+    const tasks = (event.detail && event.detail.tasks) || [];
+    const replacing = tasks.some(({ target }) =>
+      target && (target.id === "update-run-status" || target.hasAttribute("data-run-status")));
+    if (replacing) remember();
   });
-  document.addEventListener("htmx:afterSettle", restore);
+  document.addEventListener("htmx:after:settle", restore);
   restore();
 })();

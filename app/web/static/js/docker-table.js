@@ -202,7 +202,7 @@
   } else {
     restoreAll(document);
   }
-  document.body.addEventListener("htmx:afterSwap", (event) => {
+  document.body.addEventListener("htmx:after:settle", (event) => {
     const target = event.target;
     if (target && typeof target.querySelectorAll === "function") restoreAll(target);
   });

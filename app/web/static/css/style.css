@@ -2698,8 +2698,8 @@ a.state-tile { text-decoration: none; }
    silent and easy to miss entirely, which was the literal complaint this
    was written for ("I click something and then wait, with nothing telling
    me it's working"). Global, not per-element: htmx adds `.htmx-request` to
-   the triggering element and `.htmx-settling` to freshly swapped content
-   automatically, with no `hx-indicator` needed anywhere. */
+   the triggering element, and ux.js adds `.is-refreshed` to a panel that
+   refreshed itself, with no `hx-indicator` needed anywhere. */
 
 @keyframes spin { to { transform: rotate(360deg); } }
 
@@ -2730,23 +2730,29 @@ a.state-tile { text-decoration: none; }
    arbitrary inline content. */
 a.htmx-request, .link-button.htmx-request { opacity: 0.6; cursor: progress; }
 
+/* An explicit `hx-indicator` (a "Running…" note): hidden until its request
+   runs. htmx's own stylesheet for this is off (htmx-config
+   `includeIndicatorCSS`), so it lives here. */
+.htmx-indicator { visibility: hidden; opacity: 0; }
+.htmx-request .htmx-indicator,
+.htmx-request.htmx-indicator { visibility: visible; opacity: 1; transition: opacity 200ms ease-in; }
+
 @media (prefers-reduced-motion: reduce) {
   .button.htmx-request::after { animation: none; }
 }
 
 /* Freshly swapped-in content flashes from a faint accent tint back to
-   transparent. `.htmx-settling` is only present for one animation frame by
-   default — every polling/live-push panel's own `hx-swap` adds a
-   `settle:600ms` modifier (see e.g. partials/machine_status.html) so this
-   animation has time to actually play instead of being cut off instantly. */
+   transparent. Every polling/live-push panel's own `hx-swap` carries a
+   `settle:600ms` modifier (see e.g. partials/machine_status.html), which
+   is what ux.js looks for before adding `.is-refreshed`. */
 @keyframes flash-update {
   from { background-color: color-mix(in srgb, var(--color-accent) 16%, transparent); }
   to { background-color: transparent; }
 }
-.htmx-settling { animation: flash-update 900ms ease-out; }
+.is-refreshed { animation: flash-update 900ms ease-out; }
 
 @media (prefers-reduced-motion: reduce) {
-  .htmx-settling { animation: none; }
+  .is-refreshed { animation: none; }
 }
 
 /* Schedule form: live "next runs" preview under the cron field. */

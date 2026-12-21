@@ -153,6 +153,12 @@ history around v0.19.0/v0.19.1).
   the code. New CSS reads colors through `--color-*` custom properties in
   `style.css` (never a hardcoded color), since the light theme
   (`:root[data-theme="light"]`) only overrides those variables.
+  **Trusted Types are enforced** (every page but `/api`): never hand an
+  HTML string to `innerHTML`, `insertAdjacentHTML` and the like — build
+  nodes (`textContent`, `createElement`) or parse with `DOMParser`, the one
+  sink `static/js/trusted-types.js` lets through. htmx 4 runs with
+  expression evaluation off (`static/js/htmx-hardening.js`): no `hx-on`,
+  no `js:` values, no `[...]` trigger filters.
 - **Audit logging is a deliberate, curated trail, not a debug log.**
   `app.audit.log_event(...)` is called once, after the triggering
   `db.commit()`, for every human- or schedule-initiated mutation and for
@@ -215,7 +221,7 @@ Before considering a change finished, not just "the code works":
    without the same scrutiny `wiki/Architecture`'s security model
    section already applies elsewhere.
 6. **Current, not legacy, tech.** Match what's already here (Python 3.15,
-   SQLAlchemy 2.1 async, Pydantic v2, FastAPI, htmx 2.x, `httpx2` for
+   SQLAlchemy 2.1 async, Pydantic v2, FastAPI, htmx 4.x, `httpx2` for
    outbound HTTP — plain `httpx` only in `app/ai/providers.py`, for the two
    SDKs still built on it) — don't introduce
    an older pattern (sync SQLAlchemy, Pydantic v1 style, a jQuery-era JS

@@ -326,19 +326,28 @@
   // timer or a live-update push): carry what the visitor typed
   // into a filter box or picked in the services select across the swap,
   // then set up the charts the swap brought in.
+  // Works with htmx 2 (beforeSwap/afterSwap, fired on the swap target) and
+  // htmx 4 (before:swap on the element that asked, naming the targets in
+  // its swap tasks; after:settle on each new target).
   let kept = [];
-  document.body.addEventListener("htmx:beforeSwap", (event) => {
-    const target = event.target;
+  function remember(target) {
     if (!target || typeof target.querySelectorAll !== "function") return;
-    kept = [];
     target.querySelectorAll("[data-table-filter]").forEach((el) => {
       kept.push([`[data-table-filter="${el.dataset.tableFilter}"]`, el.value]);
     });
     target.querySelectorAll("[data-row-state-filter]").forEach((el) => {
       kept.push([`[data-row-state-filter="${el.dataset.rowStateFilter}"]`, el.value]);
     });
+  }
+  document.body.addEventListener("htmx:beforeSwap", (event) => {
+    kept = [];
+    remember(event.target);
   });
-  document.body.addEventListener("htmx:afterSwap", (event) => {
+  document.body.addEventListener("htmx:before:swap", (event) => {
+    kept = [];
+    ((event.detail && event.detail.tasks) || []).forEach((task) => remember(task.target));
+  });
+  function swapped(event) {
     const target = event.target;
     if (!target || typeof target.querySelectorAll !== "function") return;
     target.querySelectorAll(".chart[data-chart]").forEach(setUpChart);
@@ -346,7 +355,8 @@
       const el = target.querySelector(selector);
       if (el) el.value = value;
     });
-    kept = [];
     target.querySelectorAll("table[id]").forEach((table) => filterTable(table.id));
-  });
+  }
+  document.body.addEventListener("htmx:afterSwap", swapped);
+  document.body.addEventListener("htmx:after:settle", swapped);
 })();

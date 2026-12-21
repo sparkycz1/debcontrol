@@ -163,19 +163,20 @@ async def test_problems_page_labels_csp_rows(client: AsyncClient, db_session_fac
     assert "script-src-elem blocked inline on /" in response.text
 
 
-async def test_trusted_types_are_reported_not_enforced(client: AsyncClient) -> None:
+async def test_trusted_types_are_enforced(client: AsyncClient) -> None:
     page = await client.get("/dashboard")
-    report_only = page.headers["content-security-policy-report-only"]
-    assert "require-trusted-types-for 'script'" in report_only
-    assert "trusted-types default" in report_only and "report-to csp" in report_only
-    assert "trusted-types" not in page.headers["content-security-policy"]
-    # The default policy loads first, before htmx.
+    policy = page.headers["content-security-policy"]
+    assert "require-trusted-types-for 'script'" in policy
+    assert "trusted-types default;" in policy and "report-to csp" in policy
+    assert "content-security-policy-report-only" not in page.headers
+    # The default policy loads first, before htmx and its hardening.
     assert page.text.index("js/trusted-types.js") < page.text.index("js/htmx.min.js")
-    # Not on Swagger UI's page, nor on anything that isn't a page.
+    assert page.text.index("js/htmx.min.js") < page.text.index("js/htmx-hardening.js")
+    # Not on Swagger UI's page (a third party's innerHTML), which keeps the
+    # rest of the policy.
     api_docs = await client.get("/api")
-    assert "content-security-policy-report-only" not in api_docs.headers
-    asset = await client.get("/healthz")
-    assert "content-security-policy-report-only" not in asset.headers
+    assert "trusted-types" not in api_docs.headers["content-security-policy"]
+    assert "script-src 'self'" in api_docs.headers["content-security-policy"]
 
 
 async def test_a_trusted_types_report_names_the_sink_not_the_html(

@@ -104,13 +104,18 @@
     });
   }, true);
 
-  // hx-confirm: htmx asks us instead of calling window.confirm.
+  // hx-confirm: htmx asks us instead of calling window.confirm. htmx 2
+  // puts the question and the element on the event itself, htmx 4 in its
+  // request context (and wants a "no" answered too, with dropRequest).
   document.addEventListener("htmx:confirm", (event) => {
-    const question = event.detail && event.detail.question;
+    const detail = event.detail || {};
+    const ctx = detail.ctx || null;
+    const question = detail.question || (ctx && ctx.confirm);
     if (!question) return;
     event.preventDefault();
-    ask(question, event.detail.elt).then((yes) => {
-      if (yes) event.detail.issueRequest(true);
+    ask(question, detail.elt || (ctx && ctx.sourceElement)).then((yes) => {
+      if (yes) detail.issueRequest(true);
+      else if (typeof detail.dropRequest === "function") detail.dropRequest();
     });
   });
 })();

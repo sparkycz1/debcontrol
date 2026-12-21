@@ -537,7 +537,19 @@ def main() -> None:
     app.state.redis = FakeRedis()
     app.state.db_session_factory = factory
     print("SESSION_TOKEN=" + token, flush=True)
-    uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning", lifespan="off")
+    # The same switch as in production (.env.example): UVICORN_HTTP=zttp
+    # and UVICORN_HTTP2=true run this server on uvicorn's experimental
+    # HTTP/1.1 + HTTP/2 protocol instead.
+    http2 = os.environ.get("UVICORN_HTTP2", "").lower() in ("1", "true", "yes")
+    uvicorn.run(
+        app,
+        host="127.0.0.1",
+        port=port,
+        log_level="warning",
+        lifespan="off",
+        http=os.environ.get("UVICORN_HTTP", "auto"),
+        http2=http2,
+    )
 
 
 if __name__ == "__main__":

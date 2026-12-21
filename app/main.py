@@ -134,18 +134,16 @@ CONTENT_SECURITY_POLICY = (
     "report-to csp"
 )
 REPORTING_ENDPOINTS = 'csp="/csp-report"'
-# Trusted Types, reported but not enforced yet: every HTML sink other than
-# DOMParser (how htmx 2 reads fragments; see static/js/trusted-types.js)
-# shows up on Health -> Problems as `csp:require-trusted-types-for`.
-# Enforcing waits for htmx 4. Not on the API docs page: Swagger UI's own
-# rendering would only fill the list with a third party's sinks.
-TRUSTED_TYPES_REPORT_ONLY = (
-    "require-trusted-types-for 'script'; "
-    "trusted-types default; "
-    "report-uri /csp-report; "
-    "report-to csp"
-)
-_NO_TRUSTED_TYPES_REPORTS = frozenset({"/api"})
+# Trusted Types, enforced: a string reaches an HTML/script sink only
+# through the `default` policy in static/js/trusted-types.js, which lets
+# through nothing but the inert document parse htmx 4 (and two of this
+# app's own scripts) read same-origin fragments with. Anything else is
+# blocked and reported (Health -> Problems, `csp:require-trusted-types-for`).
+# Added to the policy of every page but the API docs: Swagger UI is a
+# third party's React app that renders descriptions through innerHTML.
+TRUSTED_TYPES = "require-trusted-types-for 'script'; trusted-types default; "
+CONTENT_SECURITY_POLICY_PAGE = TRUSTED_TYPES + CONTENT_SECURITY_POLICY
+_NO_TRUSTED_TYPES = frozenset({"/api"})
 
 
 
@@ -304,12 +302,12 @@ def create_app() -> FastAPI:
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "no-referrer"
-        response.headers["Content-Security-Policy"] = CONTENT_SECURITY_POLICY
+        response.headers["Content-Security-Policy"] = (
+            CONTENT_SECURITY_POLICY
+            if request.url.path in _NO_TRUSTED_TYPES
+            else CONTENT_SECURITY_POLICY_PAGE
+        )
         response.headers["Reporting-Endpoints"] = REPORTING_ENDPOINTS
-        if request.url.path not in _NO_TRUSTED_TYPES_REPORTS and response.headers.get(
-            "content-type", ""
-        ).startswith("text/html"):
-            response.headers["Content-Security-Policy-Report-Only"] = TRUSTED_TYPES_REPORT_ONLY
         response.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()"
         # Severs `window.opener` for any cross-origin page this app opens
         # or is opened by (e.g. an OIDC provider's popup/redirect chain).

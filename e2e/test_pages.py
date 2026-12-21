@@ -17,6 +17,7 @@ default `pytest` run — it needs Playwright and a browser:
 
 from __future__ import annotations
 
+import contextlib
 import socket
 import subprocess
 import sys
@@ -170,11 +171,26 @@ def _open(page: Any, path: str) -> None:
     response = page.goto(path, wait_until="load")
     status = response.status if response is not None else None
     assert status == 200, f"{path}: HTTP {status}"
+    # Panels that load themselves (`hx-trigger="load"`) swap after the
+    # load event: give them their answer, so an error in a swap (a
+    # Trusted Types refusal, a script error) counts too. A page that
+    # polls every few seconds still goes quiet for the half second
+    # "networkidle" waits for.
+    with contextlib.suppress(playwright_api.TimeoutError):
+        page.wait_for_load_state("networkidle", timeout=5000)
     assert page.problems == [], f"{path}: {page.problems}"
+
+
+# Swagger UI's top bar draws its logo as an SVG with a <style> element in
+# it, which `style-src 'self'` refuses (the logo just loses its colours).
+# Only on the API docs page, and only from Swagger UI's own bundle.
+_SWAGGER_LOGO_NOISE = "swagger-ui-bundle.js"
 
 
 @pytest.mark.parametrize("path", PAGES)
 def test_page_loads_without_browser_errors(page: Any, path: str) -> None:
+    if path == "/api":
+        page.expected_noise.append(_SWAGGER_LOGO_NOISE)
     _open(page, path)
 
 
@@ -399,6 +415,27 @@ def test_command_palette_finds_and_opens(page: Any) -> None:
     assert page.problems == []
 
 
+def test_htmx_4_runs_hardened_under_trusted_types(page: Any) -> None:
+    """htmx 4 is the one loaded, with only the hardening extension, and an
+    expression in an attribute is never evaluated."""
+    _open(page, "/machines")
+    assert page.evaluate("window.htmx.version") == "4.0.2"
+    assert page.evaluate("window.trustedTypes.defaultPolicy !== null")
+    page.expected_noise.append("expression evaluation is disabled")
+    page.evaluate(
+        """() => {
+            const b = document.createElement("button");
+            b.id = "probe-on";
+            b.setAttribute("hx-on:click", "document.body.dataset.pwned = '1'");
+            document.querySelector("main").append(b);
+            htmx.process(b);
+            b.click();
+        }"""
+    )
+    page.wait_for_timeout(200)
+    assert page.evaluate("document.body.dataset.pwned") is None
+
+
 def test_a_background_refresh_keeps_open_rows_and_focus(page: Any) -> None:
     """keep-state.js through ux.js: what the person opened and focused
     survives a panel re-rendering from the server."""
@@ -448,3 +485,102 @@ def test_a_background_refresh_keeps_open_rows_and_focus(page: Any) -> None:
     assert page.evaluate("document.querySelector('#probe details').open")
     assert page.evaluate("document.activeElement.id") == "probe-q"
     assert page.problems == []
+
+
+def _inject(page: Any, html: str) -> None:
+    """Puts htmx markup into the open page and lets htmx wire it up."""
+    page.evaluate(
+        """(html) => {
+            const box = document.createElement("div");
+            box.id = "probe-box";
+            // DOMParser: the one HTML sink Trusted Types lets through here.
+            box.append(...new DOMParser().parseFromString(html, "text/html").body.childNodes);
+            document.querySelector("main").append(box);
+            htmx.process(box);
+        }""",
+        html,
+    )
+
+
+def test_hx_confirm_asks_in_the_app_dialog(page: Any) -> None:
+    """confirm.js answers htmx 4's `htmx:confirm`: no request on Cancel,
+    one on Confirm."""
+    posts: list[str] = []
+
+    def answer(route: Any) -> None:
+        posts.append(route.request.method)
+        route.fulfill(status=200, content_type="text/html", body="<p id='probe-done'>done</p>")
+
+    page.route("**/probe-confirm", answer)
+    _open(page, "/machines")
+    _inject(
+        page,
+        '<button id="probe-ask" hx-post="/probe-confirm" hx-confirm="Really?" '
+        'hx-target="#probe-out">Go</button><div id="probe-out"></div>',
+    )
+    page.click("#probe-ask")
+    page.locator("dialog.confirm-dialog[open]").wait_for()
+    assert page.locator("#confirm-dialog-message").text_content() == "Really?"
+    page.click('dialog.confirm-dialog button[value="cancel"]')
+    page.wait_for_timeout(300)
+    assert posts == []
+    page.click("#probe-ask")
+    page.click('dialog.confirm-dialog button[value="ok"]')
+    page.locator("#probe-done").wait_for()
+    assert posts == ["POST"]
+    assert page.problems == []
+
+
+def test_an_error_answer_is_not_swapped_and_oob_still_is(page: Any) -> None:
+    """htmx-config keeps htmx 2's rules: a 4xx/5xx answer leaves the panel
+    alone; an out-of-band part of a normal answer lands where its id says."""
+    page.route(
+        "**/probe-error",
+        lambda route: route.fulfill(status=422, content_type="text/html", body="<p>bad</p>"),
+    )
+    page.route(
+        "**/probe-oob",
+        lambda route: route.fulfill(
+            status=200,
+            content_type="text/html",
+            body='<p>main</p><div id="probe-side" hx-swap-oob="true">side</div>',
+        ),
+    )
+    page.expected_noise.append("422")
+    _open(page, "/machines")
+    _inject(
+        page,
+        '<button id="probe-e" hx-get="/probe-error" hx-target="#probe-panel">E</button>'
+        '<button id="probe-o" hx-get="/probe-oob" hx-target="#probe-panel">O</button>'
+        '<div id="probe-panel">kept</div><div id="probe-side">old</div>',
+    )
+    page.click("#probe-e")
+    page.wait_for_timeout(400)
+    assert page.locator("#probe-panel").text_content() == "kept"
+    page.click("#probe-o")
+    page.wait_for_timeout(400)
+    assert page.locator("#probe-panel").text_content() == "main"
+    assert page.locator("#probe-side").text_content() == "side"
+
+
+def test_a_script_in_a_swapped_fragment_never_runs(page: Any) -> None:
+    """Trusted Types refuses the <script> htmx 4 would re-create."""
+    page.route(
+        "**/probe-script",
+        lambda route: route.fulfill(
+            status=200,
+            content_type="text/html",
+            body="<p id='probe-s'>x</p><script>document.body.dataset.pwned='1'</script>"
+            "<script src='/static/js/fleet.js'></script>",
+        ),
+    )
+    page.expected_noise.extend(["TrustedScript", "Trusted Type", "htmx"])
+    _open(page, "/machines")
+    _inject(page, '<button id="probe-go" hx-get="/probe-script" hx-target="#probe-t">S</button>'
+                  '<div id="probe-t"></div>')
+    page.click("#probe-go")
+    page.wait_for_timeout(500)
+    assert page.evaluate("document.body.dataset.pwned") is None
+    assert page.locator("#probe-t script").count() == 0 or page.evaluate(
+        "[...document.querySelectorAll('#probe-t script')].every(s => !s.src && !s.text)"
+    )

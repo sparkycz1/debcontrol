@@ -52,24 +52,32 @@
     return [];
   }
 
-  // --- htmx ---
+  // --- htmx (4) ---
+  // htmx 4 hands every request event one context object (`detail.ctx`):
+  // the element that asked, the DOM event that set it off, the request
+  // and, once it is back, the response. It is also the key here.
+  function byPerson(ctx) {
+    const trigger = ctx && ctx.sourceEvent;
+    return !!trigger && USER_EVENTS.has(trigger.type);
+  }
+
   const locked = new WeakMap();
 
-  document.addEventListener("htmx:beforeRequest", (event) => {
-    const config = event.detail && event.detail.requestConfig;
-    const trigger = config && config.triggeringEvent;
-    if (!trigger || !USER_EVENTS.has(trigger.type)) return;
-    const elt = event.detail.elt;
+  document.addEventListener("htmx:before:request", (event) => {
+    const ctx = event.detail && event.detail.ctx;
+    if (!byPerson(ctx)) return;
     start();
-    const buttons = lockable(elt).filter((button) => !button.disabled);
+    const buttons = lockable(ctx.sourceElement).filter((button) => !button.disabled);
     buttons.forEach((button) => { button.disabled = true; });
-    locked.set(event.detail.xhr, { buttons });
+    locked.set(ctx, { buttons });
   });
 
-  document.addEventListener("htmx:afterRequest", (event) => {
-    const entry = event.detail && locked.get(event.detail.xhr);
+  // finally: also after a network error or an abort.
+  document.addEventListener("htmx:finally:request", (event) => {
+    const ctx = event.detail && event.detail.ctx;
+    const entry = ctx && locked.get(ctx);
     if (!entry) return;
-    locked.delete(event.detail.xhr);
+    locked.delete(ctx);
     entry.buttons.forEach((button) => { button.disabled = false; });
     stop();
   });
@@ -83,36 +91,49 @@
   const lastByElement = new WeakMap();
   const kept = new WeakMap();
 
-  document.addEventListener("htmx:beforeSwap", (event) => {
-    const detail = event.detail;
-    const config = detail && detail.requestConfig;
-    const target = detail && detail.target;
-    if (!config || !target || !detail.xhr) return;
-    const seen = { path: `${config.verb} ${config.path}`, answer: detail.serverResponse };
+  document.addEventListener("htmx:before:swap", (event) => {
+    const ctx = event.detail && event.detail.ctx;
+    const target = ctx && ctx.target;
+    if (!ctx || !target || !ctx.request || !ctx.response) return;
+    const seen = { path: `${ctx.request.method} ${ctx.request.action}`, answer: ctx.text };
     const previous = target.id ? lastById.get(target.id) : lastByElement.get(target);
-    const trigger = config.triggeringEvent;
-    const background = !trigger || !USER_EVENTS.has(trigger.type);
+    const background = !byPerson(ctx);
+    const swapping = ctx.swap !== "none";
     if (
-      background && detail.shouldSwap && detail.xhr.status === 200 && previous &&
+      background && swapping && ctx.response.status === 200 && previous &&
       previous.path === seen.path && previous.answer === seen.answer
     ) {
-      detail.shouldSwap = false;
+      event.preventDefault();
       return;
     }
     if (target.id) lastById.set(target.id, seen);
     else lastByElement.set(target, seen);
-    if (background && detail.shouldSwap && window.DebcontrolKeepState) {
-      kept.set(detail.xhr, window.DebcontrolKeepState.capture(target.parentElement || target));
+    if (background && swapping && window.DebcontrolKeepState) {
+      kept.set(ctx, window.DebcontrolKeepState.capture(target.parentElement || target));
     }
   });
 
   // Open rows, scroll and focus survive a background refresh (keep-state.js).
-  document.addEventListener("htmx:afterSwap", (event) => {
-    const xhr = event.detail && event.detail.xhr;
-    const snapshot = xhr && kept.get(xhr);
+  document.addEventListener("htmx:after:swap", (event) => {
+    const ctx = event.detail && event.detail.ctx;
+    const snapshot = ctx && kept.get(ctx);
     if (!snapshot) return;
-    kept.delete(xhr);
+    kept.delete(ctx);
     window.DebcontrolKeepState.restore(snapshot);
+  });
+
+  // A panel that refreshes itself asks for a brief highlight with a
+  // `settle:` modifier on its hx-swap (htmx 2 kept `.htmx-settling` on it
+  // that long; htmx 4 no longer does): `.is-refreshed` plays the flash in
+  // style.css once, then goes.
+  document.addEventListener("htmx:after:settle", (event) => {
+    const task = event.detail && event.detail.task;
+    const target = event.target;
+    if (!task || !task.swapSpec || !task.swapSpec.settle || !(target instanceof Element)) return;
+    target.classList.remove("is-refreshed");
+    void target.offsetWidth; // restart the animation on a second refresh
+    target.classList.add("is-refreshed");
+    target.addEventListener("animationend", () => target.classList.remove("is-refreshed"), { once: true });
   });
 
   // --- Classic form posts (a full page load follows) ---

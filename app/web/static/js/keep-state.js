@@ -10,7 +10,9 @@
 // htmx background refreshes, live-fleet.js for its own blocks. A piece of
 // state is found again by its element's id, else a `data-keep` name, else
 // (for <details>) its summary's text, else its position among its kind.
-// Until htmx 4's morphing, which keeps all of this by itself.
+// htmx 4 could morph a panel instead (hx-swap="outerMorph"); the panels
+// here still replace their content and keep-state puts this back, which
+// works the same for live-fleet.js's own swaps.
 (() => {
   "use strict";
 
