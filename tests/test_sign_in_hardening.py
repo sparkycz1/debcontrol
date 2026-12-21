@@ -96,7 +96,7 @@ async def test_a_used_code_does_not_turn_two_factor_off(client, db_session_facto
 async def test_a_correct_password_does_not_clear_wrong_codes(db_session_factory):
     """Whoever knows the password must not get a fresh set of guesses at the
     code by typing it again."""
-    _user, _secret = await _user_with_totp(db_session_factory, "guessed")
+    await _user_with_totp(db_session_factory, "guessed")
     async with db_session_factory() as db:
         app_settings = await get_or_create_app_settings(db)
         limit = app_settings.login_max_failed_attempts
@@ -270,9 +270,9 @@ async def test_a_refused_edit_still_shows_the_whole_page(client, db_session_fact
     assert page.text.count("<option") == refused.text.count("<option")
 
 
-async def test_requests_close_together_write_last_seen_once(db_session_factory):
-    user = await create_local_user(db_session_factory, username="busy", password=PASSWORD)
+async def test_requests_close_together_write_last_seen_once(client, db_session_factory):
     async with db_session_factory() as db:
+        user = (await db.execute(select(User))).scalars().one()
         session, token = await create_session(db, user, ip_address=None, user_agent=None)
         session.last_seen_at = datetime.now(UTC) - timedelta(seconds=20)
         session.expires_at = datetime.now(UTC) + timedelta(minutes=5)
@@ -286,9 +286,12 @@ async def test_requests_close_together_write_last_seen_once(db_session_factory):
         assert slid is not None and slid.last_seen_at > before
         assert slid.expires_at > datetime.now(UTC) + timedelta(hours=1)
 
-        _token_row, raw = await create_api_token(db, user, name="t", expires_at=None)
-        user_row = await db.get(User, user.id)
-        user_row.api_access_enabled = True
+
+async def test_calls_close_together_write_a_tokens_last_use_once(client, db_session_factory):
+    async with db_session_factory() as db:
+        user = (await db.execute(select(User))).scalars().one()
+        user.api_access_enabled = True
+        _token, raw = await create_api_token(db, user, name="t", expires_at=None)
         await db.commit()
         first = await get_valid_api_token(db, raw)
         assert first is not None and first.last_used_at is not None

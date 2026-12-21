@@ -423,19 +423,22 @@ async def probe_http(
     (kept for existing callers)."""
     body_rules = assertions or BodyAssertions(expected=expected_body)
     started = time.perf_counter()
-    try:
+
+    async def fetch() -> tuple[int, str]:
         async with (
-            # The client's own timeout starts again with every redirect and
-            # every piece of the body; a server that sends one byte at a
-            # time would never reach it.
-            asyncio.timeout(timeout_seconds * 3),
             httpx2.AsyncClient(
                 timeout=timeout_seconds, verify=verify, follow_redirects=True
             ) as client,
             client.stream("GET", url, headers={"User-Agent": "debcontrol-check"}) as response,
         ):
-            code = response.status_code
             body = await _read_body_prefix(response) if body_rules.needs_body else ""
+            return response.status_code, body
+
+    try:
+        # The client's own timeout starts again with every redirect and every
+        # piece of the body; a server that sends one byte at a time would
+        # never reach it.
+        code, body = await asyncio.wait_for(fetch(), timeout_seconds * 3)
     except (httpx2.TimeoutException, TimeoutError):
         result = ProbeResult(ok=False, error="Timed out.")
     except (httpx2.HTTPError, httpx2.InvalidURL, ValueError) as exc:
