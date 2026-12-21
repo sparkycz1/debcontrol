@@ -32,7 +32,14 @@ _SINKS = re.compile(
 # A sink with a reason. live-fleet.js parses the fleet grid it fetched
 # from this same origin (a server-rendered, autoescaped page, exactly what
 # htmx itself would swap in) and moves nodes, never strings, into the page.
-_ALLOWED_SINKS = {("live-fleet.js", "DOMParser")}
+# command-palette.js parses the /search page the same way and copies
+# only text out of it (textContent). trusted-types.js names DOMParser as
+# the one sink its report-only default policy lets through.
+_ALLOWED_SINKS = {
+    ("live-fleet.js", "DOMParser"),
+    ("command-palette.js", "DOMParser"),
+    ("trusted-types.js", "DOMParser"),
+}
 # Fragments that do contain a <script>, each only ever part of a full page
 # (a macro or an {% include %}), never an htmx swap target's response.
 _FULL_PAGE_ONLY = {

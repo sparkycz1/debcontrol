@@ -94,6 +94,7 @@ def parse_reports(payload: Any) -> list[dict[str, str]]:
                 "blocked": report.get("blocked-uri"),
                 "source": report.get("source-file"),
                 "disposition": report.get("disposition"),
+                "sample": report.get("script-sample"),
             }
         )
     elif isinstance(payload, list):
@@ -110,9 +111,22 @@ def parse_reports(payload: Any) -> list[dict[str, str]]:
                     "blocked": body.get("blockedURL"),
                     "source": body.get("sourceFile"),
                     "disposition": body.get("disposition"),
+                    "sample": body.get("sample"),
                 }
             )
-    return [{key: _short(value) for key, value in entry.items()} for entry in raw]
+    entries = [{key: _short(value) for key, value in entry.items()} for entry in raw]
+    for entry in entries:
+        entry["sample"] = _sink(entry["directive"], entry.pop("sample"))
+    return entries
+
+
+def _sink(directive: str, sample: str) -> str:
+    """For a Trusted Types report, the sink it names ("Element innerHTML"),
+    never the HTML or script sample after it — that could be page data."""
+    if not directive.lower().startswith(("require-trusted-types-for", "trusted-types")):
+        return ""
+    name = sample.split("|", 1)[0].strip()[:60]
+    return name if name and all(c.isalnum() or c in " ._-" for c in name) else ""
 
 
 def _directive(value: str) -> str:
@@ -124,7 +138,7 @@ def _directive(value: str) -> str:
 
 def describe(report: dict[str, str], page: str) -> str:
     """One line for the Problems page."""
-    blocked = _blocked(report["blocked"]) or "?"
+    blocked = report.get("sample") or _blocked(report["blocked"]) or "?"
     text = f"{report['directive'] or '?'} blocked {blocked} on {page}"
     if report["disposition"] == "report":
         text += " (report only)"

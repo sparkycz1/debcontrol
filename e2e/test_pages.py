@@ -386,3 +386,65 @@ def test_device_cards_and_firewall_panel(page: Any) -> None:
     _open(page, "/security/firewall")
     assert page.locator("#firewall-table tbody tr").count() >= 1
     assert page.problems == []
+
+
+def test_command_palette_finds_and_opens(page: Any) -> None:
+    _open(page, "/machines")
+    page.keyboard.press("Control+k")
+    page.locator("#command-palette[open]").wait_for()
+    page.keyboard.type("tune")
+    page.locator('#command-palette [role="option"][aria-selected="true"]').wait_for()
+    page.keyboard.press("Enter")
+    page.wait_for_url("**/health/tune-up")
+    assert page.problems == []
+
+
+def test_a_background_refresh_keeps_open_rows_and_focus(page: Any) -> None:
+    """keep-state.js through ux.js: what the person opened and focused
+    survives a panel re-rendering from the server."""
+    counter = {"n": 0}
+
+    def answer(route: Any) -> None:
+        counter["n"] += 1
+        route.fulfill(
+            status=200,
+            content_type="text/html",
+            body=(
+                '<div id="probe" hx-get="/probe-panel" hx-trigger="every 300ms" '
+                f'hx-swap="outerHTML"><details><summary>Log</summary>v{counter["n"]}</details>'
+                '<input id="probe-q" value="hello"></div>'
+            ),
+        )
+
+    page.route("**/probe-panel", answer)
+    _open(page, "/machines")
+    page.evaluate(
+        """() => {
+            const d = document.createElement("div");
+            d.id = "probe";
+            d.setAttribute("hx-get", "/probe-panel");
+            d.setAttribute("hx-trigger", "load");
+            d.setAttribute("hx-swap", "outerHTML");
+            document.querySelector("main").append(d);
+            htmx.process(d);
+        }"""
+    )
+    page.locator("#probe details").wait_for()
+    page.evaluate(
+        """() => {
+            document.querySelector("#probe details").open = true;
+            document.getElementById("probe-q").focus();
+        }"""
+    )
+    seen = counter["n"]
+    # Under the CSP, wait_for_function's string form can't be evaluated.
+    for _ in range(50):
+        if counter["n"] >= seen + 2:
+            break
+        page.wait_for_timeout(100)
+    page.wait_for_timeout(200)
+    assert counter["n"] >= seen + 2
+    assert page.evaluate("document.querySelector('#probe details').textContent") != f"Logv{seen}"
+    assert page.evaluate("document.querySelector('#probe details').open")
+    assert page.evaluate("document.activeElement.id") == "probe-q"
+    assert page.problems == []

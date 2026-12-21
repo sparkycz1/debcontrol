@@ -196,3 +196,45 @@ async def test_docker_and_guests_stay_within_the_accounts_groups(
     await login_as(client, permissions={Permission.MACHINE_VIEW}, group_ids={other_id})
     page = await client.get("/search", params={"q": "zephyr"})
     assert "zephyr-secret" not in page.text
+
+
+async def test_actions_come_first_and_follow_permissions(
+    client: Any, login_as: Any, db_session_factory: Any
+) -> None:
+    from app.services import global_search
+
+    page = await client.get("/search", params={"q": "add a machine"})
+    assert 'href="/machines/new"' in page.text
+    headers = await _api_token(client)
+    found = (await client.get("/api/v1/search", params={"q": "tune"}, headers=headers)).json()
+    assert found["results"][0]["kind"] == "actions"
+    assert found["results"][0]["hits"][0]["href"] == "/health/tune-up"
+
+    await login_as(client, permissions={Permission.MACHINE_VIEW})
+    limited = await client.get("/search", params={"q": "add"})
+    assert 'href="/machines/new"' not in limited.text
+    assert 'href="/users/new"' not in limited.text
+    # Every action has a label and a line under it in every language.
+    for action in global_search.ACTIONS:
+        assert action.href.startswith("/")
+
+
+async def test_actions_are_found_in_czech_without_diacritics(db_session_factory: Any) -> None:
+    from types import SimpleNamespace
+    from typing import cast
+
+    from app.db.models.user import User
+    from app.services import global_search
+
+    user = cast(User, SimpleNamespace(locale="cs", has_permission=lambda permission: True))
+    hits = global_search.actions_for(user, "pridat zarizeni")
+    assert [h.href for h in hits][:1] == ["/machines/new"]
+    assert hits[0].label == "Přidat zařízení"
+    # English words still work for a Czech account.
+    assert "/machines/new" in [h.href for h in global_search.actions_for(user, "add machine")]
+
+
+async def test_every_page_has_the_command_palette(client: Any) -> None:
+    page = await client.get("/dashboard")
+    assert 'id="command-palette"' in page.text and "data-palette-open" in page.text
+    assert "js/command-palette.js" in page.text

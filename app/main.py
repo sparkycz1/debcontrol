@@ -134,6 +134,18 @@ CONTENT_SECURITY_POLICY = (
     "report-to csp"
 )
 REPORTING_ENDPOINTS = 'csp="/csp-report"'
+# Trusted Types, reported but not enforced yet: every HTML sink other than
+# DOMParser (how htmx 2 reads fragments; see static/js/trusted-types.js)
+# shows up on Health -> Problems as `csp:require-trusted-types-for`.
+# Enforcing waits for htmx 4. Not on the API docs page: Swagger UI's own
+# rendering would only fill the list with a third party's sinks.
+TRUSTED_TYPES_REPORT_ONLY = (
+    "require-trusted-types-for 'script'; "
+    "trusted-types default; "
+    "report-uri /csp-report; "
+    "report-to csp"
+)
+_NO_TRUSTED_TYPES_REPORTS = frozenset({"/api"})
 
 
 
@@ -294,6 +306,10 @@ def create_app() -> FastAPI:
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["Content-Security-Policy"] = CONTENT_SECURITY_POLICY
         response.headers["Reporting-Endpoints"] = REPORTING_ENDPOINTS
+        if request.url.path not in _NO_TRUSTED_TYPES_REPORTS and response.headers.get(
+            "content-type", ""
+        ).startswith("text/html"):
+            response.headers["Content-Security-Policy-Report-Only"] = TRUSTED_TYPES_REPORT_ONLY
         response.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()"
         # Severs `window.opener` for any cross-origin page this app opens
         # or is opened by (e.g. an OIDC provider's popup/redirect chain).
