@@ -140,9 +140,12 @@ _GUEST_BACKUPS_COMMAND = (
 
 # Each guest of this node: its configuration file as Proxmox keeps it
 # (`/etc/pve/{qemu-server,lxc}/<vmid>.conf`, up to its first snapshot
-# section) and its IP addresses — `lxc-info` for a container, the QEMU
-# guest agent for a VM whose agent socket exists (so a VM without the
-# agent costs nothing). One `sudo` for all of them, at most MAX_GUEST_DETAILS
+# section) and its IP addresses — `lxc-info` for a container (or, when
+# that answers nothing for a running one, Proxmox's own
+# `/lxc/<vmid>/interfaces`), the QEMU guest agent for a VM whose agent
+# socket exists (so a VM without the agent costs nothing). A container
+# that reports no address at all falls back to the static `ip=` of its
+# network cards. One `sudo` for all of them, at most MAX_GUEST_DETAILS
 # guests, 16 KiB of configuration and 5 seconds of agent per guest.
 MAX_GUEST_DETAILS = 300
 _GUEST_DETAILS_SCRIPT = (
@@ -156,7 +159,11 @@ _GUEST_DETAILS_SCRIPT = (
     'echo "@@GUEST $t $v"; '
     "sed '/^\\[/q' \"$f\" 2>/dev/null | head -c 16384; echo; "
     "echo @@IPS; "
-    'if [ "$t" = lxc ]; then lxc-info -n "$v" -iH 2>/dev/null; '
+    'if [ "$t" = lxc ]; then i=$(lxc-info -n "$v" -iH 2>/dev/null); '
+    'if [ -n "$i" ]; then echo "$i"; '
+    'elif [ -d "/sys/fs/cgroup/lxc/$v" ]; then '
+    'timeout 5 pvesh get "/nodes/localhost/lxc/$v/interfaces" '
+    "--output-format json 2>/dev/null; fi; "
     'elif [ -S "/var/run/qemu-server/$v.qga" ]; then '
     'timeout 5 qm guest cmd "$v" network-get-interfaces 2>/dev/null; fi; '
     "echo; "
@@ -420,6 +427,7 @@ def _net_card(key: str, value: str, guest_type: str) -> dict[str, Any]:
         "vlan": options.get("tag") or "",
         "firewall": options.get("firewall") == "1",
         "ip": options.get("ip") or "",
+        "ip6": options.get("ip6") or "",
         "link_down": options.get("link_down") == "1",
     }
 
@@ -494,7 +502,9 @@ def _usable_ip(value: str) -> str | None:
 
 
 def _agent_ips(text: str) -> list[str]:
-    """IPs from `qm guest cmd <vmid> network-get-interfaces` (JSON)."""
+    """IPs from `qm guest cmd <vmid> network-get-interfaces` or `pvesh get
+    /nodes/<node>/lxc/<vmid>/interfaces` (JSON): `ip-addresses` entries,
+    and a container's `inet`/`inet6` (`192.168.1.5/24`)."""
     try:
         data = json.loads(text)
     except (ValueError, RecursionError):
@@ -505,11 +515,29 @@ def _agent_ips(text: str) -> list[str]:
     for interface in data if isinstance(data, list) else []:
         if not isinstance(interface, dict) or interface.get("name") == "lo":
             continue
-        for entry in interface.get("ip-addresses") or []:
-            if isinstance(entry, dict):
-                address = _usable_ip(str(entry.get("ip-address") or ""))
-                if address and address not in found:
-                    found.append(address)
+        values = [
+            str(entry.get("ip-address") or "")
+            for entry in interface.get("ip-addresses") or []
+            if isinstance(entry, dict)
+        ]
+        values.extend(str(interface.get(key) or "") for key in ("inet", "inet6"))
+        for value in values:
+            address = _usable_ip(value.split("/", 1)[0])
+            if address and address not in found:
+                found.append(address)
+    return found
+
+
+def _static_ips(nets: list[dict[str, Any]]) -> list[str]:
+    """A container's configured addresses (`ip=192.168.1.5/24`, `ip6=`),
+    for when it reports none itself (stopped, or `lxc-info` silent);
+    `dhcp`, `manual` and `auto` name no address."""
+    found: list[str] = []
+    for net in nets:
+        for value in (net.get("ip"), net.get("ip6")):
+            address = _usable_ip(str(value or "").split("/", 1)[0])
+            if address and address not in found:
+                found.append(address)
     return found
 
 
@@ -537,7 +565,7 @@ def parse_guest_details(section: str) -> dict[str, dict[str, Any]] | None:
     "onboot", "ostype", "agent", "unprivileged", "disks": [{"key",
     "volume", "size"}], "mounts": [{"key", "volume", "path", "size",
     "backup", "read_only"}], "nets": [{"key", "name", "model", "mac",
-    "bridge", "vlan", "firewall", "ip", "link_down"}], "ips": [...]}`
+    "bridge", "vlan", "firewall", "ip", "ip6", "link_down"}], "ips": [...]}`
     (IPv4 first). None = not read (no Proxmox VE, or no root)."""
     if "@@GUEST " not in section:
         return None if not section.strip() else {}
@@ -549,7 +577,10 @@ def parse_guest_details(section: str) -> dict[str, dict[str, Any]] | None:
             continue
         conf, _sep, ips = body.partition("@@IPS")
         guest = _parse_conf(conf, parts[0])
-        guest["ips"] = sorted(_ips(ips), key=_ip_sort_key)
+        found = _ips(ips)
+        if not found and parts[0] == "lxc":
+            found = _static_ips(guest["nets"])
+        guest["ips"] = sorted(found, key=_ip_sort_key)
         details[str(int(parts[1]))] = guest
     return details
 
