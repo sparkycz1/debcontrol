@@ -15,13 +15,14 @@ from sqlalchemy.exc import OperationalError
 from webauthn.helpers.structs import UserVerificationRequirement
 
 from app.auth import websocket as ws_auth
-from app.auth.api_tokens import create_api_token, get_valid_api_token
+from app.auth.api_tokens import create_api_token
 from app.auth.login import _register_failed_attempt, check_password, verify_totp_step
 from app.auth.sessions import create_session, get_valid_session, revoke_all_sessions_for_user
 from app.auth.totp import normalize_recovery_code
 from app.core.app_settings import get_or_create_app_settings
 from app.core.csrf import same_secret
 from app.core.security import encrypt_secret
+from app.db.models.api_token import ApiToken
 from app.db.models.audit_log import AuditLogEntry
 from app.db.models.role import Permission, Role
 from app.db.models.totp_recovery_code import TotpRecoveryCode
@@ -292,12 +293,14 @@ async def test_calls_close_together_write_a_tokens_last_use_once(client, db_sess
         user = (await db.execute(select(User))).scalars().one()
         user.api_access_enabled = True
         _token, raw = await create_api_token(db, user, name="t", expires_at=None)
-        await db.commit()
-        first = await get_valid_api_token(db, raw)
-        assert first is not None and first.last_used_at is not None
-        used_at = first.last_used_at
-        again = await get_valid_api_token(db, raw)
-        assert again is not None and again.last_used_at == used_at
+    headers = {"Authorization": f"Bearer {raw}"}
+    seen = []
+    for _ in range(2):
+        assert (await client.get("/api/v1/machines", headers=headers)).status_code == 200
+        async with db_session_factory() as db:
+            seen.append(await db.scalar(select(ApiToken.last_used_at)))
+    assert seen[0] is not None
+    assert seen[0] == seen[1]
 
 
 # --- WebSockets -------------------------------------------------------------
