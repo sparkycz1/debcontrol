@@ -154,6 +154,9 @@ async def _render_settings(
         "ssh_ca_setup_command": (
             certificates.setup_script(identity.ca_public_key) if identity.ca_public_key else ""
         ),
+        "ssh_ca_known_hosts": (
+            certificates.known_hosts_line(identity.ca_public_key) if identity.ca_public_key else ""
+        ),
         "settings": get_settings(),
         "app_settings": app_settings,
         "timescaledb": await timescale.describe(db),

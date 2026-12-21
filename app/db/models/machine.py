@@ -126,6 +126,14 @@ class Machine(Base):
     ssh_certificate: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=false(), nullable=False
     )
+    # A host certificate from the same CA, installed on the machine as
+    # `HostCertificate` (app.ssh.certificates, 0.161.0+): where it lives
+    # there and when it runs out (renewed before that). For other SSH
+    # clients only; debcontrol keeps checking `host_key_fingerprint`.
+    host_certificate_path: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    host_certificate_expires_at: Mapped[datetime | None] = mapped_column(
+        nullable=True, index=True
+    )
 
     group_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("machine_groups.id", ondelete="SET NULL"), nullable=True, index=True

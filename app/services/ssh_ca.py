@@ -5,7 +5,7 @@ switching a machine over)."""
 
 from __future__ import annotations
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.machine import Machine
@@ -23,10 +23,19 @@ class CertificateAuthorityInUseError(Exception):
 
 
 async def machines_using(db: AsyncSession) -> int:
+    """Machines that sign in with a certificate from the CA or have a host
+    certificate it signed (which it renews)."""
     return int(
         (
             await db.execute(
-                select(func.count()).select_from(Machine).where(Machine.ssh_certificate.is_(True))
+                select(func.count())
+                .select_from(Machine)
+                .where(
+                    or_(
+                        Machine.ssh_certificate.is_(True),
+                        Machine.host_certificate_path.is_not(None),
+                    )
+                )
             )
         ).scalar_one()
     )

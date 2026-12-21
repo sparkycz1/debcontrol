@@ -104,7 +104,7 @@ from app.services.settings_limits import (
     TOKEN_LIMIT_FIELDS,
     threshold_pair_errors,
 )
-from app.ssh import connectivity
+from app.ssh import certificates, connectivity
 from app.ssh.identity import get_or_create_identity
 
 router = APIRouter(prefix="/api/v1/settings")
@@ -132,6 +132,13 @@ async def get_settings_api(db: AsyncSession = Depends(get_db)) -> dict[str, obje
         "ssh_ca_public_key": identity.ca_public_key,
         "ssh_ca_fingerprint": identity.ca_fingerprint,
         "ssh_ca_machines": await ssh_ca.machines_using(db) if identity.ca_public_key else 0,
+        # For other SSH clients' known_hosts: trusts every host certificate
+        # the CA signs (app.ssh.certificates.known_hosts_line).
+        "ssh_ca_known_hosts_line": (
+            certificates.known_hosts_line(identity.ca_public_key)
+            if identity.ca_public_key
+            else None
+        ),
         **{field: getattr(app_settings, field) for field in _WRITABLE_FIELDS},
         # Read-only here: whether terminal sessions are recorded is decided
         # by a person on Settings -> Security, not by a script.

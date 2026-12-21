@@ -53,6 +53,9 @@
       <p>{{ t(request, "settings.general.fingerprint") }}: <code>{{ identity.ca_fingerprint }}</code>
         · {{ t(request, "settings.ssh_ca.machines", count=ssh_ca_machines) }}</p>
       <pre><code>{{ identity.ca_public_key }}</code></pre>
+      <h3>{{ t(request, "settings.ssh_ca.known_hosts") }}</h3>
+      <p class="hint">{{ t(request, "settings.ssh_ca.known_hosts_hint") }}</p>
+      <pre><code>{{ ssh_ca_known_hosts }}</code></pre>
       <details>
         <summary>{{ t(request, "settings.ssh_ca.manual") }}</summary>
         <p class="hint">{{ t(request, "settings.ssh_ca.manual_hint") }}</p>

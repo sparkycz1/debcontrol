@@ -371,6 +371,7 @@ async def _render_edit(
             "ssh_ca_setup_command": (
                 certificates.setup_script(ca.ca_public_key) if ca and ca.ca_public_key else ""
             ),
+            "host_certificate_valid_days": certificates.HOST_VALID_DAYS,
             **extra,
         },
     )
@@ -443,6 +444,71 @@ async def enable_ssh_certificate_endpoint(
         current_user,
         ssh_certificate_error=error,
         ssh_certificate_done=error is None,
+    )
+
+
+@router.post(
+    "/{machine_id}/host-certificate/{action}", dependencies=[need_manage, Depends(verify_csrf)]
+)
+async def host_certificate_endpoint(
+    request: Request,
+    machine_id: uuid.UUID,
+    action: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Response:
+    """Install (or renew) or remove the machine's host certificate
+    (`app.tasks.jobs._install_host_certificate` /
+    `_remove_host_certificate`), waiting for the result."""
+    if action not in ("install", "remove"):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    install = action == "install"
+    machine = await _get_machine_or_404(machine_id, db, current_user)
+    app_settings = await get_or_create_app_settings(db)
+    task = tasks.install_host_certificate if install else tasks.remove_host_certificate
+    error: str | LocalizedText | None = None
+    try:
+        result = await asyncio.to_thread(
+            task.delay(str(machine.id)).get, timeout=app_settings.ssh_connect_timeout * 2 + 90
+        )
+        if not (isinstance(result, dict) and result.get("ok")):
+            raw = result.get("error") if isinstance(result, dict) else None
+            error = str(raw or "Unknown error.")
+    except CeleryTimeoutError:
+        error = LocalizedText(request, "common.error.timed_out")
+    except Exception as exc:
+        error = str(exc)
+    if install:
+        summary = (
+            f'Installed a host certificate on "{machine.name}"'
+            if error is None
+            else f'Could not install a host certificate on "{machine.name}"'
+        )
+    else:
+        summary = (
+            f'Removed the host certificate from "{machine.name}"'
+            if error is None
+            else f'Could not remove the host certificate from "{machine.name}"'
+        )
+    await log_event(
+        db,
+        request=request,
+        action=f"machine.host_certificate.{action}",
+        summary=summary,
+        outcome=AuditOutcome.SUCCESS if error is None else AuditOutcome.FAILURE,
+        target_type="machine",
+        target_id=machine.id,
+        target_label=machine.name,
+        details={"error": str(error)} if error else {},
+    )
+    await db.refresh(machine)
+    return await _render_edit(
+        request,
+        machine,
+        db,
+        current_user,
+        host_certificate_error=error,
+        host_certificate_done=action if error is None else None,
     )
 
 

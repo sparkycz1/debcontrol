@@ -1072,6 +1072,168 @@ def enable_ssh_certificate(machine_id: str, setup: bool = True) -> dict[str, Any
     return asyncio.run(_enable_ssh_certificate(machine_id, setup))
 
 
+async def _run_host_certificate_script(
+    machine: Machine, secret: str | None, script: str, app_settings: Any
+) -> str | None:
+    """Run a host certificate script through `sudo`; None when it printed
+    `@@OK`, else why not."""
+    try:
+        result = await run_command(
+            machine,
+            secret,
+            with_root_shim(certificates.sudo_script(script)),
+            app_settings.ssh_connect_timeout,
+            app_settings.ssh_connect_timeout + _SSH_COMMAND_EXTRA_SECONDS,
+        )
+    except SSHConnectionError as exc:
+        return str(exc)
+    output = result.output or ""
+    if "@@INVALID" in output:
+        return "sshd rejected the new configuration (sshd -t); nothing was changed."
+    if result.exit_status != 0 or "@@OK" not in output:
+        return f"Exited {result.exit_status}: {output[-500:] or '(no output)'}"
+    return None
+
+
+async def _install_host_certificate(machine_id: str) -> dict[str, Any]:
+    """Sign the machine's pinned host key with debcontrol's CA and install
+    the certificate as `HostCertificate` (`app.ssh.certificates`), or renew
+    it. Finds the key file whose fingerprint is the pinned one, so the
+    certificate is only ever for the key an operator confirmed. Returns
+    `{"ok": ...}` with `error` saying why not."""
+    async with db_session.AsyncSessionLocal() as session:
+        machine = await session.get(Machine, uuid.UUID(machine_id))
+        if machine is None:
+            return {"ok": False, "error": "Machine not found."}
+        if not machine.host_key_fingerprint:
+            return {"ok": False, "error": "No pinned host key fingerprint yet."}
+        identity = await certificates.identity_with_ca(session)
+        if identity is None or not identity.ca_public_key:
+            return {"ok": False, "error": "Create the certificate authority first."}
+        certificates.remember(identity)
+        secret = await resolve_machine_credential(machine, session)
+        app_settings = await get_or_create_app_settings(session)
+        try:
+            listing = await run_command(
+                machine,
+                secret,
+                certificates.HOST_KEYS_COMMAND,
+                app_settings.ssh_connect_timeout,
+                app_settings.ssh_connect_timeout + _SSH_COMMAND_EXTRA_SECONDS,
+            )
+        except SSHConnectionError as exc:
+            return {"ok": False, "error": str(exc)}
+        found = certificates.pick_host_key(listing.output or "", machine.host_key_fingerprint)
+        if found is None:
+            return {
+                "ok": False,
+                "error": "None of the machine's /etc/ssh/ssh_host_*_key.pub files has "
+                "the pinned fingerprint.",
+            }
+        key_path, host_key = found
+        principals = certificates.host_principals(
+            machine.discovered_hostname, machine.ip_address, machine.name
+        )
+        if not principals:
+            return {"ok": False, "error": "No host name or address to put in the certificate."}
+        now = datetime.now(UTC)
+        certificate = certificates.issue_host(
+            host_key,
+            principals,
+            f"debcontrol host {machine.name} ({machine.id})",
+            now=now.timestamp(),
+        )
+        cert_path = certificates.host_certificate_path(key_path)
+        line = certificate.export_certificate().decode("ascii").strip()
+        failure = await _run_host_certificate_script(
+            machine, secret, certificates.host_certificate_script(cert_path, line), app_settings
+        )
+        if failure is not None:
+            return {"ok": False, "error": failure}
+        expires_at = now + timedelta(days=certificates.HOST_VALID_DAYS)
+        machine.host_certificate_path = cert_path
+        machine.host_certificate_expires_at = expires_at
+        await session.commit()
+        return {
+            "ok": True,
+            "machine": machine.name,
+            "path": cert_path,
+            "principals": principals,
+            "expires_at": expires_at.isoformat(),
+        }
+
+
+@celery_app.task(
+    name="app.tasks.jobs.install_host_certificate",
+    time_limit=_SSH_TASK_TIME_LIMIT_SECONDS,
+)
+def install_host_certificate(machine_id: str) -> dict[str, Any]:
+    return asyncio.run(_install_host_certificate(machine_id))
+
+
+async def _remove_host_certificate(machine_id: str) -> dict[str, Any]:
+    """Take the host certificate off the machine again (the `sshd` setting
+    and the file) and forget it."""
+    async with db_session.AsyncSessionLocal() as session:
+        machine = await session.get(Machine, uuid.UUID(machine_id))
+        if machine is None:
+            return {"ok": False, "error": "Machine not found."}
+        if not machine.host_certificate_path:
+            return {"ok": True, "machine": machine.name}
+        secret = await resolve_machine_credential(machine, session)
+        app_settings = await get_or_create_app_settings(session)
+        failure = await _run_host_certificate_script(
+            machine,
+            secret,
+            certificates.remove_host_certificate_script(machine.host_certificate_path),
+            app_settings,
+        )
+        if failure is not None:
+            return {"ok": False, "error": failure}
+        machine.host_certificate_path = None
+        machine.host_certificate_expires_at = None
+        await session.commit()
+        return {"ok": True, "machine": machine.name}
+
+
+@celery_app.task(
+    name="app.tasks.jobs.remove_host_certificate",
+    time_limit=_SSH_TASK_TIME_LIMIT_SECONDS,
+)
+def remove_host_certificate(machine_id: str) -> dict[str, Any]:
+    return asyncio.run(_remove_host_certificate(machine_id))
+
+
+async def _renew_host_certificates() -> int:
+    """Daily: enqueue a renewal (`install_host_certificate`) for every
+    active machine whose host certificate runs out within
+    `certificates.HOST_RENEW_DAYS`. One task per machine, never awaited
+    here. Returns how many were queued."""
+    cutoff = datetime.now(UTC) + timedelta(days=certificates.HOST_RENEW_DAYS)
+    async with db_session.AsyncSessionLocal() as session:
+        ids = (
+            (
+                await session.execute(
+                    select(Machine.id).where(
+                        Machine.host_certificate_expires_at.is_not(None),
+                        Machine.host_certificate_expires_at < cutoff,
+                        Machine.is_active.is_(True),
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+    for machine_id in ids:
+        install_host_certificate.delay(str(machine_id))
+    return len(ids)
+
+
+@celery_app.task(name="app.tasks.jobs.renew_host_certificates")
+def renew_host_certificates() -> int:
+    return asyncio.run(_renew_host_certificates())
+
+
 # The onboarding script does a handful of local operations (useradd, a few
 # file writes) plus one `apt-get update && apt-get install` — give it more
 # headroom than the plain-local-commands push above.
