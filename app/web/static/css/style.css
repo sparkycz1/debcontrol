@@ -3595,3 +3595,72 @@ a.calendar-entry:hover { background: var(--color-surface-raised); }
 }
 .sidebar { view-transition-name: sidebar; }
 .topbar { view-transition-name: topbar; }
+
+/* --- Command palette (static/js/command-palette.js) --- */
+.palette-button {
+  display: inline-flex;
+  gap: 0.2rem;
+  align-items: center;
+  padding: 0.25rem 0.45rem;
+  color: var(--color-muted);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+.palette-button:hover,
+.palette-button:focus-visible { color: var(--color-text); border-color: var(--color-accent); }
+.palette-button kbd { font-family: inherit; }
+@media (max-width: 52rem) {
+  .palette-button { display: none; }
+}
+.command-palette {
+  width: min(36rem, calc(100vw - 2rem));
+  max-height: min(32rem, calc(100vh - 6rem));
+  margin-top: 10vh;
+  padding: 0;
+  color: var(--color-text);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+}
+.command-palette[open] { display: flex; flex-direction: column; }
+.command-palette::backdrop { background: rgba(0, 0, 0, 0.5); }
+.command-palette input {
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  color: var(--color-text);
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--color-border);
+  font: inherit;
+  font-size: 1rem;
+}
+.command-palette input:focus-visible { outline: none; border-bottom-color: var(--color-accent); }
+.command-palette-status { margin: 0; padding: var(--space-3) var(--space-4); }
+.command-palette-list { list-style: none; margin: 0; padding: var(--space-1) 0; overflow-y: auto; }
+.command-palette-group {
+  padding: var(--space-2) var(--space-4) var(--space-1);
+  color: var(--color-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.command-palette-list [role="option"] a {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  align-items: baseline;
+  padding: var(--space-2) var(--space-4);
+  color: var(--color-text);
+  text-decoration: none;
+}
+.command-palette-list [role="option"][aria-selected="true"] a { background: var(--color-surface-raised); }
+.command-palette-list [role="option"][aria-selected="true"] .command-palette-label { color: var(--color-accent); }
+@media (prefers-reduced-motion: no-preference) {
+  .command-palette[open] { animation: dialog-in 140ms ease-out; }
+}

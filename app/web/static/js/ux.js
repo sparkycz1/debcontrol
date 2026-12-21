@@ -12,7 +12,8 @@
 //
 // - A panel's background refresh (a poll or a live push) whose answer is
 //   the same as the last one is not swapped in: no flash, no re-render
-//   under the pointer, no lost scroll or open <details>.
+//   under the pointer. One that is keeps what the person opened, scrolled
+//   and focused (keep-state.js).
 //
 // No inline script or style (CSP); the bar is an element in base.html.
 (() => {
@@ -80,6 +81,7 @@
   // skipped. The first refresh after a page load always swaps.
   const lastById = new Map();
   const lastByElement = new WeakMap();
+  const kept = new WeakMap();
 
   document.addEventListener("htmx:beforeSwap", (event) => {
     const detail = event.detail;
@@ -99,6 +101,18 @@
     }
     if (target.id) lastById.set(target.id, seen);
     else lastByElement.set(target, seen);
+    if (background && detail.shouldSwap && window.DebcontrolKeepState) {
+      kept.set(detail.xhr, window.DebcontrolKeepState.capture(target.parentElement || target));
+    }
+  });
+
+  // Open rows, scroll and focus survive a background refresh (keep-state.js).
+  document.addEventListener("htmx:afterSwap", (event) => {
+    const xhr = event.detail && event.detail.xhr;
+    const snapshot = xhr && kept.get(xhr);
+    if (!snapshot) return;
+    kept.delete(xhr);
+    window.DebcontrolKeepState.restore(snapshot);
   });
 
   // --- Classic form posts (a full page load follows) ---

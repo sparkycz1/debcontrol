@@ -161,3 +161,44 @@ async def test_problems_page_labels_csp_rows(client: AsyncClient, db_session_fac
     assert response.status_code == 200
     assert "Browser security policy (CSP)" in response.text
     assert "script-src-elem blocked inline on /" in response.text
+
+
+async def test_trusted_types_are_reported_not_enforced(client: AsyncClient) -> None:
+    page = await client.get("/dashboard")
+    report_only = page.headers["content-security-policy-report-only"]
+    assert "require-trusted-types-for 'script'" in report_only
+    assert "trusted-types default" in report_only and "report-to csp" in report_only
+    assert "trusted-types" not in page.headers["content-security-policy"]
+    # The default policy loads first, before htmx.
+    assert page.text.index("js/trusted-types.js") < page.text.index("js/htmx.min.js")
+    # Not on Swagger UI's page, nor on anything that isn't a page.
+    api_docs = await client.get("/api")
+    assert "content-security-policy-report-only" not in api_docs.headers
+    asset = await client.get("/healthz")
+    assert "content-security-policy-report-only" not in asset.headers
+
+
+async def test_a_trusted_types_report_names_the_sink_not_the_html(
+    anonymous_client: AsyncClient, db_session_factory: Any
+) -> None:
+    body = [
+        {
+            "type": "csp-violation",
+            "url": "http://testserver/machines",
+            "body": {
+                "documentURL": "http://testserver/machines",
+                "effectiveDirective": "require-trusted-types-for",
+                "blockedURL": "trusted-types-sink",
+                "disposition": "report",
+                "sample": "Element innerHTML|<b>secret machine data</b>",
+            },
+        }
+    ]
+    response = await anonymous_client.post("/csp-report", json=body)
+    assert response.status_code == 204
+    [problem] = await _problems(db_session_factory)
+    assert problem.source == "csp:require-trusted-types-for"
+    assert problem.message == (
+        "require-trusted-types-for blocked Element innerHTML on /machines (report only)"
+    )
+    assert "secret" not in problem.message

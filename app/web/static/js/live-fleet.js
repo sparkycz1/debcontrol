@@ -143,7 +143,10 @@
     const allTicked = [...current.querySelectorAll("input[data-select-all]:checked")].map((box) =>
       box.getAttribute("data-select-all"),
     );
+    const keep = window.DebcontrolKeepState;
+    const snapshot = keep ? keep.capture(current) : null;
     current.replaceChildren(...[...fresh.childNodes].map((node) => document.importNode(node, true)));
+    if (keep) keep.restore(snapshot);
     for (const box of current.querySelectorAll("input[type=checkbox][value]")) {
       box.checked = ticked.has(box.value);
     }

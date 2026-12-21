@@ -16,6 +16,8 @@
   <title>{% block title %}debcontrol{% endblock %}</title>
   <link rel="icon" href="{{ favicon_href() or '/static/img/favicon.svg' }}">
   <link rel="stylesheet" href="{{ static_url('css/style.css') }}">
+  {# Before anything else: the Trusted Types default policy (report-only). #}
+  <script src="{{ static_url('js/trusted-types.js') }}"></script>
   {% block extra_head %}{% endblock %}
 </head>
 <body class="app-shell">
@@ -112,6 +114,9 @@
              placeholder="{{ t(request, 'search.placeholder') }}" aria-label="{{ t(request, 'search.title') }}"
              title="{{ t(request, 'search.shortcut_hint') }}">
     </form>
+    <button type="button" class="palette-button" data-palette-open
+            title="{{ t(request, 'palette.open') }}" aria-label="{{ t(request, 'palette.open') }}"
+            aria-haspopup="dialog" aria-controls="command-palette"><kbd>Ctrl</kbd> <kbd>K</kbd></button>
     <div class="site-header-user">
       {% set current_theme = ui_theme(request) %}
       {% set next_theme = ui_theme_next[current_theme] %}
@@ -160,12 +165,26 @@
   </footer>
   </div>
 
+  {# Ctrl+K: the command palette (static/js/command-palette.js). #}
+  <dialog class="command-palette" id="command-palette" aria-labelledby="command-palette-title"
+          data-nothing="{{ t(request, 'palette.nothing') }}" data-loading="{{ t(request, 'palette.loading') }}">
+    <h2 id="command-palette-title" class="visually-hidden">{{ t(request, "palette.title") }}</h2>
+    <input type="search" data-palette-input maxlength="100" autocomplete="off" spellcheck="false"
+           role="combobox" aria-expanded="true" aria-controls="command-palette-list" aria-autocomplete="list"
+           placeholder="{{ t(request, 'palette.placeholder') }}" aria-label="{{ t(request, 'palette.title') }}">
+    <p class="hint command-palette-status" data-palette-status role="status">{{ t(request, "palette.hint") }}</p>
+    <ul class="command-palette-list" id="command-palette-list" role="listbox" data-palette-list
+        aria-label="{{ t(request, 'palette.title') }}"></ul>
+  </dialog>
+
   {# The texts of the "Are you sure?" dialog (static/js/confirm.js). #}
   <template id="confirm-dialog" data-confirm="{{ t(request, 'confirm_dialog.confirm') }}"
             data-cancel="{{ t(request, 'common.cancel') }}"></template>
 
   <script src="{{ static_url('js/htmx.min.js') }}" defer></script>
   <script src="{{ static_url('js/confirm.js') }}" defer></script>
+  <script src="{{ static_url('js/keep-state.js') }}" defer></script>
+  <script src="{{ static_url('js/command-palette.js') }}" defer></script>
   <script src="{{ static_url('js/ux.js') }}" defer></script>
   <script src="{{ static_url('js/global-search.js') }}" defer></script>
   <script src="{{ static_url('js/bulk-select.js') }}" defer></script>

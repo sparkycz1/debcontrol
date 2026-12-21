@@ -5,7 +5,12 @@ Looks for the query in the names (and a few other identifying fields) of
 machines (and their addresses), machine groups, disks (model, serial
 number), Docker containers (name, image) and stacks, Proxmox guests (name,
 VMID, IP addresses), endpoint checks, scheduled tasks, runbooks,
-notification rules and users, and returns links to them, grouped by kind. Each kind is
+notification rules and users, and returns links to them, grouped by kind.
+First come **actions** (`ACTIONS`): "add a machine", "run a tune-up",
+"new scheduled task"... — each a link to the page where that is done
+(never the deed itself: a GET never changes anything), offered only to
+an account with the permission the action needs. They are what the
+command palette (Ctrl+K, `static/js/command-palette.js`) lists first. Each kind is
 searched only for an account that could open its list page anyway — the
 same permission — and machines and groups are scope-filtered exactly like
 their own lists (`app.services.access_scope`), so the search never shows
@@ -21,6 +26,7 @@ matching entries out of just those.
 
 from __future__ import annotations
 
+import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -29,6 +35,7 @@ from urllib.parse import quote
 from sqlalchemy import String, cast, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.db.models.disk import Disk
 from app.db.models.docker import DockerStack
 from app.db.models.endpoint_check import EndpointCheck
@@ -39,6 +46,7 @@ from app.db.models.role import Permission
 from app.db.models.runbook import Runbook
 from app.db.models.scheduled_task import ScheduledTask
 from app.db.models.user import User
+from app.i18n import get_locale, translate
 from app.services.access_scope import groups_visible_to, machines_visible_to
 from app.services.disk_history import visible_disks_query
 from app.web.machine_search import machine_search_clause
@@ -64,6 +72,74 @@ class SearchGroup:
     # list when it has one.
     has_more: bool = False
     more_href: str | None = None
+
+
+@dataclass(frozen=True)
+class Action:
+    # `search.action.<key>` is its label, `search.action.<key>_detail` the
+    # line under it; `words` are more English words it is found by.
+    key: str
+    href: str
+    # Any one of these is enough; empty = every signed-in account.
+    permissions: tuple[Permission, ...]
+    words: str = ""
+
+
+ACTIONS: tuple[Action, ...] = (
+    Action("add_machine", "/machines/new", (Permission.MACHINE_MANAGE,), "new create server host"),
+    Action("import_machines", "/machines/import", (Permission.MACHINE_MANAGE,), "csv bulk"),
+    Action("add_group", "/machine-groups/new", (Permission.GROUP_MANAGE,), "new create"),
+    Action("update_fleet", "/machine-groups", (Permission.ACTION_UPDATES,), "upgrade apt all"),
+    Action("security_updates", "/security/updates", (Permission.MACHINE_VIEW,), "cve patch"),
+    Action("tune_up", "/health/tune-up", (Permission.ACTION_UPDATES,), "komplet maintenance clean"),
+    Action("problems", "/health/problems", (Permission.MACHINE_VIEW,), "errors failures"),
+    Action("security_audit", "/security/audit", (Permission.MACHINE_VIEW,), "lynis hardening"),
+    Action("add_check", "/checks/new", (Permission.MACHINE_MANAGE,), "endpoint http uptime"),
+    Action("add_schedule", "/scheduling/new", (Permission.SCHEDULING_MANAGE,), "cron task plan"),
+    Action(
+        "add_maintenance",
+        "/scheduling/maintenance/new",
+        (Permission.NOTIFICATION_MANAGE,),
+        "window silence mute",
+    ),
+    Action("add_rule", "/notifications/rules/new", (Permission.NOTIFICATION_MANAGE,), "alert"),
+    Action("add_runbook", "/runbooks/new", (Permission.ACTION_TERMINAL,), "script playbook"),
+    Action("terminals", "/terminals", (Permission.ACTION_TERMINAL,), "ssh shell console"),
+    Action("docker_images", "/docker/images", (Permission.MACHINE_VIEW,), "container image"),
+    Action("add_registry", "/docker/registries/new", (Permission.ACTION_TERMINAL,), "docker login"),
+    Action("backup_machines", "/backup/machines", (Permission.MACHINE_VIEW,), "restic config"),
+    Action("ai_chat", "/ai", (Permission.AI_ACCESS,), "assistant chat llm"),
+    Action("add_user", "/users/new", (Permission.USER_MANAGE,), "account person"),
+    Action("audit_log", "/audit", (Permission.AUDIT_VIEW,), "history log who"),
+    Action("settings", "/settings", (Permission.SETTINGS_VIEW,), "configuration options"),
+    Action("account", "/account", (), "profile password language theme totp"),
+    Action("api_docs", "/api", (), "rest swagger token"),
+)
+
+
+def actions_for(user: User, query: str) -> list[SearchHit]:
+    """The actions `user` may take whose label, description (in the
+    account's language or English) or extra words contain `query`."""
+    locale = get_locale(user.locale, default=get_settings().default_locale)
+    english = get_locale("en")
+    hits: list[SearchHit] = []
+    for action in ACTIONS:
+        if action.permissions and not any(user.has_permission(p) for p in action.permissions):
+            continue
+        label = translate(locale, f"search.action.{action.key}")
+        detail = translate(locale, f"search.action.{action.key}_detail")
+        haystack = " ".join(
+            (label, detail, translate(english, f"search.action.{action.key}"), action.words)
+        )
+        if all(word in _plain(haystack) for word in _plain(query).split()):
+            hits.append(SearchHit(label, detail, action.href))
+    return hits
+
+
+def _plain(text: str) -> str:
+    """Lower case without diacritics: "přidat" is found as "pridat"."""
+    decomposed = unicodedata.normalize("NFKD", text.lower())
+    return "".join(c for c in decomposed if not unicodedata.combining(c))
 
 
 def normalize(query: str) -> str:
@@ -99,6 +175,8 @@ async def search(db: AsyncSession, user: User, query: str) -> list[SearchGroup]:
         shown, has_more = _cut(hits)
         if shown:
             groups.append(SearchGroup(kind, shown, has_more, more_href if has_more else None))
+
+    add("actions", actions_for(user, query))
 
     if user.has_permission(Permission.MACHINE_VIEW):
         machines = (
