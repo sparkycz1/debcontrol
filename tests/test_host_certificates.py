@@ -91,6 +91,8 @@ def test_pick_host_key_finds_the_pinned_one() -> None:
     assert found[0] == "/etc/ssh/ssh_host_ed25519_key.pub"
     assert found[1].public_data == ed.public_data
     assert certificates.pick_host_key(output, "SHA256:other") is None
+    sneaky = "@@HOSTKEY /tmp/x';reboot;'.pub\n" + ed.export_public_key().decode()
+    assert certificates.pick_host_key(sneaky, ed.get_fingerprint("sha256")) is None
     assert (
         certificates.host_certificate_path(found[0]) == "/etc/ssh/ssh_host_ed25519_key-cert.pub"
     )

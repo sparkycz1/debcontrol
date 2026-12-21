@@ -36,6 +36,7 @@ trusts another CA file is left alone (`@@OTHER_CA`).
 
 from __future__ import annotations
 
+import re
 import shlex
 import time
 from dataclasses import dataclass
@@ -56,6 +57,7 @@ DROPIN_PATH = "/etc/ssh/sshd_config.d/50-debcontrol-user-ca.conf"
 VALID_BEFORE_SECONDS = 5 * 60
 VALID_AFTER_SKEW_SECONDS = 5 * 60
 
+_HOST_KEY_PATH = re.compile(r"/etc/ssh/ssh_host_[a-z0-9]{1,20}_key\.pub")
 HOST_CERT_DROPIN_PATH = "/etc/ssh/sshd_config.d/50-debcontrol-host-cert.conf"
 HOST_VALID_DAYS = 90
 HOST_RENEW_DAYS = 30
@@ -199,6 +201,10 @@ def pick_host_key(output: str, fingerprint: str) -> tuple[str, asyncssh.SSHKey] 
     for line in output.splitlines():
         if line.startswith("@@HOSTKEY "):
             path = line.split(" ", 1)[1].strip()
+            # Only sshd's own key files: the path goes into the machine's
+            # sshd configuration and debcontrol's database.
+            if not _HOST_KEY_PATH.fullmatch(path):
+                path = None
             continue
         if path is None or not line.strip():
             continue
