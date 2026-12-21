@@ -119,6 +119,16 @@ history around v0.19.0/v0.19.1).
   child. Task code always opens sessions as `db_session.AsyncSessionLocal()`
   through the module (`from app.db import session as db_session`), never
   via a direct binding.
+- **Waiting inside a request.** A route that needs a task's answer uses
+  `await task_answer(result, timeout=...)` (`app/tasks/wait.py`), never
+  `asyncio.to_thread(result.get, ...)`: it waits in its own thread pool and
+  returns the request's DB connection first. Before another long wait (SSH
+  handshake, provider API) call `release_request_connection()`
+  (`app/db/session.py`).
+- **Lists of machines load without the JSON inventories.** Add
+  `.options(*without_details(...))` (`app/db/machine_columns.py`) to a
+  `select(Machine)` for a page or sweep over many machines, naming the
+  large columns it does read; any other one raises when touched.
 - **One action, three callers, one code path.** A machine/group action
   (system update, power, a custom command) lives once in
   `app/services/machine_actions.py` and is called identically by a human's
@@ -135,8 +145,10 @@ history around v0.19.0/v0.19.1).
 - **WebSockets do their own auth.** `app.auth.middleware` never runs for
   `scope["type"] == "websocket"` requests (Starlette only invokes
   `http`-scoped middleware for those) — `terminal_ws.py`, `logs_ws.py`
-  and `live_ws.py` each re-implement the session-cookie + permission check by hand at the
-  top of the handler, before `accept()`ing the connection.
+  and `live_ws.py` each check at the top of the handler, before
+  `accept()`ing the connection: `app.auth.websocket.signed_in_user`
+  (session, required second factor), then the permission; a long-lived one
+  also runs `wait_for_access_end` so a revoked session closes it.
 - **Live updates are a doorbell, not a data feed.** `app/services/
   live_updates.py` publishes `{"kind": "..."}` over Redis pub/sub after a
   background job's commit; `app/web/routes/live_ws.py` relays it to the

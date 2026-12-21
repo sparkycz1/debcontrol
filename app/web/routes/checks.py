@@ -5,7 +5,6 @@ debcontrol server (see `app.services.endpoint_checks`). Viewing needs
 
 from __future__ import annotations
 
-import asyncio
 import uuid
 
 from celery.exceptions import TimeoutError as CeleryTimeoutError
@@ -19,6 +18,7 @@ from app.audit import log_event
 from app.auth.dependencies import get_current_user, require_permission
 from app.core.app_settings import get_or_create_app_settings
 from app.core.csrf import verify_csrf
+from app.db.machine_columns import without_details
 from app.db.models.audit_log import AuditOutcome
 from app.db.models.endpoint_check import EndpointCheck
 from app.db.models.machine import Machine
@@ -36,6 +36,7 @@ from app.services.endpoint_sla import (
     sla_report_csv,
 )
 from app.tasks import jobs as tasks
+from app.tasks.wait import task_answer
 from app.web.templating import t, templates
 from app.web.time_window import window_from_query
 
@@ -108,7 +109,11 @@ async def _get_check_or_404(check_id: uuid.UUID, db: AsyncSession) -> EndpointCh
 
 async def _source_machines(db: AsyncSession, user: User) -> list[Machine]:
     """The machines `user` may run a check from: the ones they can see."""
-    result = await db.execute((await machines_visible_to(db, user)).order_by(Machine.name))
+    result = await db.execute(
+        (await machines_visible_to(db, user))
+        .options(*without_details())
+        .order_by(Machine.name)
+    )
     return list(result.scalars().all())
 
 
@@ -196,7 +201,8 @@ async def list_checks(request: Request, db: AsyncSession = Depends(get_db)) -> R
 async def _sla_report(db: AsyncSession, month: str, user: User) -> SlaReport:
     """The SLA report with the machines this user can see."""
     app_settings = await get_or_create_app_settings(db)
-    machines = list((await db.execute(await machines_visible_to(db, user))).scalars().all())
+    query = (await machines_visible_to(db, user)).options(*without_details())
+    machines = list((await db.execute(query)).scalars().all())
     return await load_sla_report(
         db,
         month,
@@ -345,7 +351,7 @@ async def run_check_now(
     error: str | None = None
     try:
         async_result = tasks.run_endpoint_check.delay(str(check.id))
-        await asyncio.to_thread(async_result.get, timeout=check.timeout_seconds * 2 + 20)
+        await task_answer(async_result, timeout=check.timeout_seconds * 2 + 20)
     except CeleryTimeoutError:
         error = "The check did not finish in time."
     except Exception as exc:

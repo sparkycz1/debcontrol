@@ -3,7 +3,6 @@ log-file browser, and the Terminal page."""
 
 from __future__ import annotations
 
-import asyncio
 import re
 import uuid
 from dataclasses import dataclass
@@ -38,6 +37,7 @@ from app.services.saved_views import (
 )
 from app.ssh import logs as ssh_logs
 from app.tasks import jobs as tasks
+from app.tasks.wait import task_answer
 from app.web.log_lines import journal_log_lines, parse_log_lines
 from app.web.messages import LocalizedText
 from app.web.routes.machines_common import (
@@ -207,9 +207,7 @@ async def _fetch_logs(
                 until=query.until,
                 **journal_options,
             )
-        result = await asyncio.to_thread(
-            async_result.get, timeout=app_settings.ssh_connect_timeout + 15
-        )
+        result = await task_answer(async_result, timeout=app_settings.ssh_connect_timeout + 15)
         if isinstance(result, dict):
             if result.get("ok"):
                 found.output = str(result.get("output") or "")
@@ -534,9 +532,7 @@ async def machine_logs_browse(
             async_result = tasks.browse_machine_log_directory.delay(
                 str(machine.id), path=current_path
             )
-            result = await asyncio.to_thread(
-                async_result.get, timeout=app_settings.ssh_connect_timeout + 15
-            )
+            result = await task_answer(async_result, timeout=app_settings.ssh_connect_timeout + 15)
             if isinstance(result, dict):
                 if result.get("ok"):
                     raw_entries = result.get("entries") or []

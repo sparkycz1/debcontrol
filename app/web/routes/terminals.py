@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import get_current_user, require_permission
 from app.core.app_settings import get_or_create_app_settings
+from app.db.machine_columns import without_details
 from app.db.models.machine import Machine
 from app.db.models.role import Permission
 from app.db.models.user import User
@@ -43,7 +44,8 @@ async def terminal_machines(db: AsyncSession, user: User) -> list[Machine]:
     confirmed."""
     query = await machines_visible_to(db, user)
     result = await db.execute(
-        query.where(
+        query.options(*without_details())
+        .where(
             Machine.is_active.is_(True), Machine.host_key_fingerprint.is_not(None)
         ).order_by(Machine.name)
     )

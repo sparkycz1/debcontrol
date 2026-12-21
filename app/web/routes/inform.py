@@ -20,14 +20,13 @@ and the mandatory host-key discovery/confirmation flow.
 
 from __future__ import annotations
 
-import secrets
-
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.audit import log_event
 from app.auth.api_tokens import get_valid_api_token
 from app.core.config import get_settings
+from app.core.csrf import same_secret
 from app.db.models.audit_log import AuditOutcome
 from app.db.models.pending_machine import PendingMachine
 from app.db.models.role import Permission
@@ -40,7 +39,7 @@ router = APIRouter(prefix="/api")
 async def _verify_inform_token(request: Request, db: AsyncSession = Depends(get_db)) -> None:
     provided = request.headers.get("Authorization", "")
     expected = f"Bearer {get_settings().inform_token.get_secret_value()}"
-    if secrets.compare_digest(provided, expected):
+    if same_secret(provided, expected):
         return
 
     if provided.startswith("Bearer "):

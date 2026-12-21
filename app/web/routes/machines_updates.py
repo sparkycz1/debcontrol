@@ -4,7 +4,6 @@ status."""
 
 from __future__ import annotations
 
-import asyncio
 import uuid
 
 # NOT the builtin `TimeoutError` — `celery.exceptions.TimeoutError` does not
@@ -33,6 +32,7 @@ from app.ssh import proxmox_snapshots
 from app.ssh.security_advisories import is_safe_package_name
 from app.ssh.updates import PendingPackage
 from app.tasks import jobs as tasks
+from app.tasks.wait import task_answer
 from app.web.flash import read_flash, sign_flash
 from app.web.messages import LocalizedText
 from app.web.routes.machines_common import (
@@ -68,9 +68,7 @@ async def check_updates_endpoint(
     async_result = tasks.check_machine_updates.delay(str(machine.id))
     error: str | None = None
     try:
-        result = await asyncio.to_thread(
-            async_result.get, timeout=app_settings.update_timeout_seconds + 5
-        )
+        result = await task_answer(async_result, timeout=app_settings.update_timeout_seconds + 5)
         if isinstance(result, dict) and not result.get("ok"):
             error = str(result.get("error") or "Unknown error.")
     except CeleryTimeoutError:
@@ -140,9 +138,7 @@ async def preview_machine_update(
     to_install_or_upgrade: list[PendingPackage] = []
     to_remove: list[PendingPackage] = []
     try:
-        result = await asyncio.to_thread(
-            async_result.get, timeout=app_settings.update_timeout_seconds + 5
-        )
+        result = await task_answer(async_result, timeout=app_settings.update_timeout_seconds + 5)
         if isinstance(result, dict):
             if not result.get("ok"):
                 error = str(result.get("error") or "Unknown error.")
@@ -315,8 +311,8 @@ async def set_package_hold_endpoint(
         error = t(request, "updates.hold.invalid_package")
     else:
         try:
-            result = await asyncio.to_thread(
-                tasks.set_machine_package_hold.delay(str(machine.id), package, holding).get,
+            result = await task_answer(
+                tasks.set_machine_package_hold.delay(str(machine.id), package, holding),
                 timeout=app_settings.ssh_connect_timeout + 90,
             )
             if isinstance(result, dict) and not result.get("ok"):
@@ -375,8 +371,8 @@ async def package_changelog_page(
         error = str(LocalizedText(request, "machine.confirm_key_first_overview"))
     else:
         try:
-            result = await asyncio.to_thread(
-                tasks.view_package_changelog.delay(str(machine.id), package).get,
+            result = await task_answer(
+                tasks.view_package_changelog.delay(str(machine.id), package),
                 timeout=app_settings.ssh_connect_timeout + 60,
             )
             if isinstance(result, dict) and result.get("ok"):
@@ -579,8 +575,8 @@ async def rollback_to_snapshot_endpoint(
         )
     error_text: str | None = None
     try:
-        result = await asyncio.to_thread(
-            tasks.rollback_to_snapshot.delay(str(run.id)).get,
+        result = await task_answer(
+            tasks.rollback_to_snapshot.delay(str(run.id)),
             timeout=proxmox_snapshots.TASK_WAIT_SECONDS + 120,
         )
         if isinstance(result, dict) and not result.get("ok"):

@@ -273,7 +273,7 @@ def parse_fail2ban_section(section: str) -> dict[str, Any] | None:
             name = line[len("@@JAIL ") :].strip()
             current = None
             in_bans = False
-            if _JAIL_NAME_RE.match(name) and len(jails) < MAX_JAILS:
+            if _JAIL_NAME_RE.fullmatch(name) and len(jails) < MAX_JAILS:
                 current = {
                     "name": name,
                     "currently_failed": None,
@@ -295,7 +295,7 @@ def parse_fail2ban_section(section: str) -> dict[str, Any] | None:
                 current[match.group(1).lower().replace(" ", "_")] = int(match.group(2))
             continue
         ban = _BAN_RE.match(line.strip())
-        if ban is None or not _IP_RE.match(ban.group(1)):
+        if ban is None or not _IP_RE.fullmatch(ban.group(1)):
             continue
         if len(current["bans"]) < MAX_BANS_PER_JAIL:
             current["bans"].append(

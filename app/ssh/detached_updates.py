@@ -59,7 +59,7 @@ JobState = Literal["running", "finished", "lost", "missing"]
 
 
 def _job_file(job_id: str) -> str:
-    if not _JOB_ID_RE.match(job_id):
+    if not _JOB_ID_RE.fullmatch(job_id):
         raise ValueError(f"Not a job id: {job_id!r}")
     return f'f={_JOB_DIR}/{job_id}; '
 

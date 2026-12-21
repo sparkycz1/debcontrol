@@ -68,9 +68,9 @@ MAX_FOLLOWED_BYTES = 64 * 1024 * 1024
 
 
 def _job_file(area: str, job_id: str) -> str:
-    if not _AREA_RE.match(area):
+    if not _AREA_RE.fullmatch(area):
         raise ValueError(f"Not a job area: {area!r}")
-    if not _JOB_ID_RE.match(job_id):
+    if not _JOB_ID_RE.fullmatch(job_id):
         raise ValueError(f"Not a job id: {job_id!r}")
     return f'f="${{HOME:-/tmp}}/.local/state/debcontrol/{area}/{job_id}"; '
 

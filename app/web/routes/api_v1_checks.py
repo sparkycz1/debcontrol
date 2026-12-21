@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.audit import log_event
 from app.auth.dependencies import get_api_token_user, require_api_permission
 from app.core.app_settings import get_or_create_app_settings
+from app.db.machine_columns import without_details
 from app.db.models.endpoint_check import EndpointCheck
 from app.db.models.role import Permission
 from app.db.models.user import User
@@ -115,7 +116,8 @@ async def sla_report_api(
     the same figures from its SSH reachability samples (`kind: "ssh"`,
     `check_id` = the machine's id)."""
     app_settings = await get_or_create_app_settings(db)
-    machines = list((await db.execute(await machines_visible_to(db, user))).scalars().all())
+    query = (await machines_visible_to(db, user)).options(*without_details())
+    machines = list((await db.execute(query)).scalars().all())
     report = await load_sla_report(
         db,
         month,

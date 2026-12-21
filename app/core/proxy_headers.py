@@ -62,15 +62,30 @@ _WS_SCHEME_FOR = {"http": "ws", "https": "wss"}
 
 def _first_forwarded_value(scope: Scope, header_name: bytes) -> str | None:
     """The leftmost entry of a comma-separated `X-Forwarded-*` header —
-    for both `-Proto` and `-For`, that's the value the *original* client
-    supplied (each hop *appends* its own after it), so this is correct
-    whether there's one proxy in front of this app or a short chain of
-    them."""
-    for key, value in scope.get("headers", ()):
-        if key == header_name:
-            decoded: str = bytes(value).decode("latin-1")
-            return decoded.split(",")[0].strip()
-    return None
+    for `-Proto`, that's the scheme the *original* client used, whether
+    there's one proxy in front of this app or a short chain of them. Not for
+    `-For`: see `ProxyHeadersMiddleware._client_address`."""
+    values = _forwarded_values(scope, header_name)
+    return values[0] if values else None
+
+
+def _forwarded_values(scope: Scope, header_name: bytes) -> list[str]:
+    """Every entry, in order; the header may be sent more than once."""
+    return [
+        entry.strip()
+        for key, value in scope.get("headers", ())
+        if key == header_name
+        for entry in bytes(value).decode("latin-1").split(",")
+    ]
+
+
+def _parse_ip(value: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
+    # Without an IPv6 zone ("fe80::1%eth0"): free text of any length, and
+    # meaningless on another machine.
+    try:
+        return ipaddress.ip_address(value.partition("%")[0])
+    except ValueError:
+        return None
 
 
 class ProxyHeadersMiddleware:
@@ -96,13 +111,35 @@ class ProxyHeadersMiddleware:
         if self.trust_all:
             return True
         client = scope.get("client")
-        if not client:
-            return False
-        try:
-            peer = ipaddress.ip_address(client[0])
-        except ValueError:
-            return False
-        return any(peer in network for network in self.trusted_networks)
+        peer = _parse_ip(client[0]) if client else None
+        return peer is not None and self._is_trusted_proxy(peer)
+
+    def _is_trusted_proxy(self, address: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+        return any(address in network for network in self.trusted_networks)
+
+    def _client_address(self, scope: Scope) -> str | None:
+        """The real client among the `X-Forwarded-For` entries.
+
+        Each proxy appends the address it was called from, so only the
+        entries at the *end* were written by proxies we trust; whatever a
+        client sent itself stands before them. Reading from the end, the
+        first address that isn't one of our proxies is the client. With
+        `TRUSTED_PROXY_IPS=*` there is nothing to tell a proxy from a
+        client by, and the first entry has to be believed.
+        """
+        entries = _forwarded_values(scope, b"x-forwarded-for")
+        if self.trust_all:
+            first = _parse_ip(entries[0]) if entries else None
+            return str(first) if first else None
+        found: str | None = None
+        for entry in reversed(entries):
+            address = _parse_ip(entry)
+            if address is None:
+                break
+            found = str(address)
+            if not self._is_trusted_proxy(address):
+                break
+        return found
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] not in ("http", "websocket") or not self._is_trusted(scope):
@@ -118,15 +155,10 @@ class ProxyHeadersMiddleware:
             scope["scheme"] = _WS_SCHEME_FOR[forwarded_proto]
 
         if self.trust_forwarded_for:
-            forwarded_for = _first_forwarded_value(scope, b"x-forwarded-for")
+            forwarded_for = self._client_address(scope)
             if forwarded_for:
-                try:
-                    ipaddress.ip_address(forwarded_for)
-                except ValueError:
-                    pass
-                else:
-                    original_client = scope.get("client")
-                    port = original_client[1] if original_client else 0
-                    scope["client"] = (forwarded_for, port)
+                original_client = scope.get("client")
+                port = original_client[1] if original_client else 0
+                scope["client"] = (forwarded_for, port)
 
         await self.app(scope, receive, send)

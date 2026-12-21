@@ -80,7 +80,7 @@ def is_hostname(value: str) -> bool:
     if not name or len(name) > 253:
         return False
     for part in name.split("."):
-        if not _HOST_LABEL_RE.match(part) or part.startswith("-") or part.endswith("-"):
+        if not _HOST_LABEL_RE.fullmatch(part) or part.startswith("-") or part.endswith("-"):
             return False
     return True
 
@@ -176,7 +176,7 @@ def _traefik_links(labels: dict[str, str]) -> list[WebLink]:
         )
         scheme = "http" if plain else "https"
         path_match = _RULE_PATH_RE.search(rule)
-        path = path_match.group(1) if path_match and _PATH_RE.match(path_match.group(1)) else ""
+        path = path_match.group(1) if path_match and _PATH_RE.fullmatch(path_match.group(1)) else ""
         hosts = [
             host.lower()
             for group in _RULE_HOST_RE.findall(rule)

@@ -163,3 +163,45 @@ async def test_a_bogus_forwarded_for_value_leaves_client_untouched() -> None:
     scope["headers"] = [(b"x-forwarded-for", b"not-an-ip")]
     await middleware(scope, _noop_receive, _RecordingSend())
     assert seen["client"] == ("10.0.0.5", 54321)
+
+
+# --- X-Forwarded-For: which entry is the client ----------------------------
+
+
+async def _client_seen(*forwarded_for: bytes, trusted: str | None = "10.0.0.0/24") -> str:
+    middleware, seen = _make_middleware(
+        trust_all=trusted is None,
+        trusted_networks=[ipaddress.ip_network(trusted)] if trusted else [],
+        trust_forwarded_for=True,
+    )
+    scope = _scope()
+    scope["headers"] += [(b"x-forwarded-for", value) for value in forwarded_for]
+    await middleware(scope, _noop_receive, _RecordingSend())
+    return str(seen["client"][0])
+
+
+async def test_an_address_the_client_wrote_itself_is_not_believed():
+    # The proxy appended the real address after the made-up one.
+    assert await _client_seen(b"1.2.3.4, 203.0.113.9") == "203.0.113.9"
+    assert await _client_seen(b"1.2.3.4", b"203.0.113.9") == "203.0.113.9"
+
+
+async def test_trusted_proxies_in_between_are_skipped():
+    assert await _client_seen(b"203.0.113.9, 10.0.0.7") == "203.0.113.9"
+
+
+async def test_a_client_inside_the_proxys_own_network():
+    assert await _client_seen(b"10.0.0.99") == "10.0.0.99"
+
+
+async def test_junk_in_the_header_changes_nothing():
+    assert await _client_seen(b"unknown") == "10.0.0.5"
+    assert await _client_seen(b"203.0.113.9, unknown") == "10.0.0.5"
+
+
+async def test_with_every_proxy_trusted_the_first_entry_counts():
+    assert await _client_seen(b"203.0.113.9, 10.0.0.7", trusted=None) == "203.0.113.9"
+
+
+async def test_an_ipv6_zone_is_dropped():
+    assert await _client_seen(b"fe80::1%" + b"x" * 300, trusted=None) == "fe80::1"

@@ -5,19 +5,13 @@ outside the app and, for a SIEM, live syslog forwarding (see
 
 from __future__ import annotations
 
-import csv
-import io
-import json
 import uuid
-from datetime import UTC, datetime
-from typing import Any
 
 from fastapi import APIRouter, Depends, Form, Request, Response, status
 from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.audit import log_event
 from app.auth.dependencies import get_current_user, require_permission
 from app.core.csrf import get_or_create_csrf_token, set_csrf_cookie, verify_csrf
 from app.db.models.audit_log import AuditLogEntry, AuditOutcome
@@ -31,6 +25,7 @@ from app.services.saved_audit_views import (
     delete_saved_view,
     list_saved_views,
 )
+from app.web.audit_export import export_response
 from app.web.audit_search import apply_audit_filters
 from app.web.templating import templates
 
@@ -39,60 +34,6 @@ router = APIRouter(
 )
 
 _PAGE_SIZE = 50
-
-_EXPORT_FIELDS = (
-    "sequence",
-    "created_at",
-    "actor",
-    "ip_address",
-    "geo_country",
-    "geo_city",
-    "action",
-    "outcome",
-    "summary",
-    "target_type",
-    "target_id",
-    "target_label",
-    "details",
-    "prev_hash",
-    "entry_hash",
-)
-
-
-# Spreadsheet apps (Excel, LibreOffice, Google Sheets) treat a cell starting
-# with one of these characters as a formula, not text — a machine/group/role
-# name or a username (all attacker-influenceable, end up in `summary`/
-# `target_label`/`details`) crafted like `=cmd|'/c calc'!A0` would otherwise
-# execute when an admin opens the exported CSV. Prefixing with a single quote
-# forces spreadsheet apps to treat it as plain text while leaving the actual
-# audit data (and the JSON export, never opened by a spreadsheet app) intact.
-_FORMULA_TRIGGER_CHARS = ("=", "+", "-", "@", "\t", "\r")
-
-
-def _csv_safe(value: Any) -> Any:
-    if isinstance(value, str) and value.startswith(_FORMULA_TRIGGER_CHARS):
-        return f"'{value}"
-    return value
-
-
-def _entry_to_export_row(entry: AuditLogEntry) -> dict[str, Any]:
-    return {
-        "sequence": entry.sequence,
-        "created_at": entry.created_at.isoformat(),
-        "actor": entry.actor,
-        "ip_address": entry.ip_address,
-        "geo_country": entry.geo_country,
-        "geo_city": entry.geo_city,
-        "action": entry.action,
-        "outcome": entry.outcome.value,
-        "summary": entry.summary,
-        "target_type": entry.target_type,
-        "target_id": entry.target_id,
-        "target_label": entry.target_label,
-        "details": json.dumps(entry.details) if entry.details is not None else None,
-        "prev_hash": entry.prev_hash,
-        "entry_hash": entry.entry_hash,
-    }
 
 
 @router.get("")
@@ -204,40 +145,14 @@ async def export_audit_log(
     as CSV or JSON, for archival/compliance outside the app. A plain
     `<a href>` download link (see `audit/list.html`), not a POST: the only
     side effect is an audit entry for the export itself, not anything worth
-    CSRF-protecting. Not paginated — fetches every matching row in one go,
-    which is fine for an infrequent, admin-triggered action on a self-hosted
-    tool's own table, but could be slow on a very large, unfiltered log.
-    """
-    query = apply_audit_filters(
-        select(AuditLogEntry), q=q, outcome=outcome, target_type=target_type, target_id=target_id
-    )
-    result = await db.execute(query.order_by(AuditLogEntry.created_at.asc()))
-    entries = list(result.scalars().all())
-
-    await log_event(
+    CSRF-protecting. Not paginated: every matching row, sent as it is read
+    (`app.web.audit_export`)."""
+    return await export_response(
+        request,
         db,
-        request=request,
-        action="audit_log.export",
-        summary=f"Exported {len(entries)} audit log entry/entries as {format}",
-        details={"count": len(entries), "format": format, "q": q, "outcome": outcome},
-    )
-
-    timestamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-    rows = [_entry_to_export_row(e) for e in entries]
-
-    if format == "json":
-        return Response(
-            content=json.dumps(rows, indent=2),
-            media_type="application/json",
-            headers={"Content-Disposition": f'attachment; filename="audit-log-{timestamp}.json"'},
-        )
-
-    buffer = io.StringIO()
-    writer = csv.DictWriter(buffer, fieldnames=_EXPORT_FIELDS)
-    writer.writeheader()
-    writer.writerows({k: _csv_safe(v) for k, v in row.items()} for row in rows)
-    return Response(
-        content=buffer.getvalue(),
-        media_type="text/csv",
-        headers={"Content-Disposition": f'attachment; filename="audit-log-{timestamp}.csv"'},
+        q=q,
+        outcome=outcome,
+        target_type=target_type,
+        target_id=target_id,
+        format=format,
     )

@@ -465,7 +465,7 @@ _FLOAT_RE = re.compile(r"^-?\d+(\.\d+)?$")
 
 
 def _parse_float(value: str) -> float | None:
-    return float(value) if _FLOAT_RE.match(value.strip()) else None
+    return float(value) if _FLOAT_RE.fullmatch(value.strip()) else None
 
 
 def _ram(sections: dict[str, str]) -> tuple[int | None, int | None, int | None, int | None]:
@@ -741,7 +741,7 @@ def _parse_sensors_json(
                 elif (
                     is_gpu_chip
                     and gpu_power_watts is None
-                    and _GPU_POWER_KEY_RE.match(key)
+                    and _GPU_POWER_KEY_RE.fullmatch(key)
                 ):
                     gpu_power_watts = float(value)
     return temps, fans, gpu_power_watts
@@ -1103,7 +1103,7 @@ def parse_label_string(raw: Any) -> dict[str, str]:
     last: str | None = None
     for piece in raw.split(","):
         key, sep, value = piece.partition("=")
-        if sep and _LABEL_KEY_RE.match(key):
+        if sep and _LABEL_KEY_RE.fullmatch(key):
             labels[key] = value
             last = key
         elif last is not None:

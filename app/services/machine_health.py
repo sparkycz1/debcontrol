@@ -38,6 +38,7 @@ from typing import Any, Literal
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.machine_columns import without_details
 from app.db.models.app_settings import AppSettings
 from app.db.models.machine import Machine
 from app.db.models.machine_health_snooze import MachineHealthSnooze
@@ -1295,8 +1296,10 @@ async def worst_machines(
 ) -> list[tuple[Machine, HealthView]]:
     """The machines with a warning or a critical problem, worst first
     (`limit` 0 = all of them)."""
-    query = select(Machine).where(
-        Machine.is_active, Machine.health_status.in_(("warning", "critical"))
+    query = (
+        select(Machine)
+        .options(*without_details(Machine.health))
+        .where(Machine.is_active, Machine.health_status.in_(("warning", "critical")))
     )
     if group_ids is not None:
         query = query.where(Machine.group_id.in_(group_ids))
@@ -1329,8 +1332,10 @@ async def all_snoozes(
 ) -> list[tuple[Machine, MachineHealthSnooze, Finding | None]]:
     """Every snooze in force across the (visible) fleet, newest first, with
     the problem it is for."""
-    query = select(MachineHealthSnooze, Machine).join(
-        Machine, Machine.id == MachineHealthSnooze.machine_id
+    query = (
+        select(MachineHealthSnooze, Machine)
+        .join(Machine, Machine.id == MachineHealthSnooze.machine_id)
+        .options(*without_details(Machine.health))
     )
     if group_ids is not None:
         query = query.where(Machine.group_id.in_(group_ids))

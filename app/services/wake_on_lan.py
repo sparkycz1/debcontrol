@@ -93,7 +93,7 @@ def macs_of(machine: Any) -> tuple[str, ...]:
     return tuple(
         str(item.get("mac"))
         for item in (machine.mac_addresses or [])
-        if isinstance(item, dict) and MAC_RE.match(str(item.get("mac") or ""))
+        if isinstance(item, dict) and MAC_RE.fullmatch(str(item.get("mac") or ""))
     )
 
 
@@ -141,7 +141,7 @@ def build_command(plan: WakePlan) -> str:
     """What the relay runs. Every argument is a checked MAC or IPv4
     address and is quoted all the same."""
     for mac in plan.macs:
-        if not MAC_RE.match(mac):
+        if not MAC_RE.fullmatch(mac):
             raise ValueError("Not a MAC address.")
     for broadcast in plan.broadcasts:
         ipaddress.IPv4Address(broadcast)

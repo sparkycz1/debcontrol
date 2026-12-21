@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import time
+
 import pyotp
 from httpx2 import AsyncClient
 
@@ -159,9 +161,10 @@ async def test_totp_enrollment_and_login_flow(anonymous_client, db_session_facto
     secret = enroll_form.text.split('name="secret" value="')[1].split('"')[0]
     csrf_token = anonymous_client.cookies.get("csrftoken")
 
+    enrollment_code = pyotp.TOTP(secret).now()
     confirm = await anonymous_client.post(
         "/account/totp/enroll",
-        data={"secret": secret, "code": pyotp.TOTP(secret).now(), "csrf_token": csrf_token},
+        data={"secret": secret, "code": enrollment_code, "csrf_token": csrf_token},
     )
     assert confirm.status_code == 200
     assert "Save these recovery codes" in confirm.text
@@ -184,8 +187,14 @@ async def test_totp_enrollment_and_login_flow(anonymous_client, db_session_facto
     assert "session" not in anonymous_client.cookies
 
     csrf_token = anonymous_client.cookies.get("csrftoken")
+    # The code that confirmed the enrollment has been used up.
+    reused = await anonymous_client.post(
+        "/login/totp", data={"code": enrollment_code, "csrf_token": csrf_token}
+    )
+    assert reused.status_code == 401
     step2 = await anonymous_client.post(
-        "/login/totp", data={"code": pyotp.TOTP(secret).now(), "csrf_token": csrf_token}
+        "/login/totp",
+        data={"code": pyotp.TOTP(secret).at(time.time() + 30), "csrf_token": csrf_token},
     )
     assert step2.status_code == 303
     assert "session" in anonymous_client.cookies

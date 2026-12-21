@@ -10,11 +10,16 @@ exactly that case and defers to FastAPI's own handler for everything else.
 
 from __future__ import annotations
 
-from fastapi import Request, Response
+import logging
+
+from fastapi import Request, Response, status
 from fastapi.exception_handlers import http_exception_handler
+from sqlalchemy.exc import DataError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.web.templating import templates
+
+logger = logging.getLogger(__name__)
 
 # Statuses that get a page of their own; anything else keeps the default.
 _HTML_STATUSES = frozenset({403, 404})
@@ -33,6 +38,20 @@ def _wants_html_page(request: Request) -> bool:
     if getattr(request.state, "user", None) is None:
         return False
     return "text/html" in request.headers.get("accept", "")
+
+
+async def bad_value_handler(request: Request, exc: DataError) -> Response:
+    """A value PostgreSQL can't take: a number too big for its column, a NUL
+    character in a search, a name longer than fits. Every form field and
+    query parameter ends up in a query sooner or later, and what the
+    database refuses is a bad request (400), not a server error. Logged, in
+    case it was this app that made the value up."""
+    logger.warning("%s %s: value refused by the database", request.method, request.url.path,
+                   exc_info=exc)
+    return await http_exception_handler(
+        request,
+        StarletteHTTPException(status.HTTP_400_BAD_REQUEST, detail="Invalid value in the request."),
+    )
 
 
 async def html_http_exception_handler(

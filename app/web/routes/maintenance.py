@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.audit import log_event
 from app.auth.dependencies import get_current_user, require_permission
 from app.core.csrf import get_or_create_csrf_token, set_csrf_cookie, verify_csrf
+from app.db.machine_columns import without_details
 from app.db.models.machine import Machine
 from app.db.models.machine_group import MachineGroup
 from app.db.models.maintenance_window import MaintenanceWindow
@@ -90,7 +91,11 @@ async def _form_page(
                 (await db.execute(select(MachineGroup).order_by(MachineGroup.name))).scalars()
             ),
             "all_machines": list(
-                (await db.execute(select(Machine).order_by(Machine.name))).scalars()
+                (
+                    await db.execute(
+                        select(Machine).options(*without_details()).order_by(Machine.name)
+                    )
+                ).scalars()
             ),
             "csrf_token": csrf_token,
         },

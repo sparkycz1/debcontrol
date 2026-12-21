@@ -45,6 +45,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.audit import log_event
 from app.auth.dependencies import get_api_token_user, require_api_permission
 from app.core.app_settings import get_or_create_app_settings
+from app.db.machine_columns import without_details
 from app.db.models.config_backup import ConfigBackupRun
 from app.db.models.machine import Machine
 from app.db.models.role import Permission
@@ -182,7 +183,7 @@ async def run_config_backup_maintenance_api(
 
 async def _visible(db: AsyncSession, user: User) -> list[Machine]:
     query = await machines_visible_to(db, user)
-    result = await db.execute(query.order_by(Machine.name))
+    result = await db.execute(query.options(*without_details()).order_by(Machine.name))
     return list(result.scalars().all())
 
 

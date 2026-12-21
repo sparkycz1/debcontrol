@@ -124,17 +124,25 @@ def credential_id_from_authentication_json(credential: str) -> bytes:
 
 
 def generate_authentication(
-    request: Request, *, credentials: list[WebAuthnCredential]
+    request: Request, *, credentials: list[WebAuthnCredential], only_factor: bool
 ) -> tuple[PublicKeyCredentialRequestOptions, bytes]:
     """Options for `navigator.credentials.get()` against `credentials` (the
-    pending login's own registered passkeys — never anyone else's)."""
+    pending login's own registered passkeys — never anyone else's).
+
+    `only_factor`: no password came first, so the authenticator itself must
+    ask for a PIN or a fingerprint. Otherwise anyone holding a security key
+    found on a desk would be in with one touch."""
     rp_id, _origin = rp_id_and_origin(request)
     options = webauthn.generate_authentication_options(
         rp_id=rp_id,
         allow_credentials=[
             PublicKeyCredentialDescriptor(id=cred.credential_id) for cred in credentials
         ],
-        user_verification=UserVerificationRequirement.PREFERRED,
+        user_verification=(
+            UserVerificationRequirement.REQUIRED
+            if only_factor
+            else UserVerificationRequirement.PREFERRED
+        ),
     )
     return options, options.challenge
 
@@ -145,6 +153,7 @@ def verify_authentication(
     expected_challenge: bytes,
     request: Request,
     stored: WebAuthnCredential,
+    only_factor: bool,
 ) -> VerifiedAuthentication:
     """Raises `WebAuthnError` on any verification failure, **including** a
     signature counter that didn't advance — the spec's own signal that
@@ -160,6 +169,7 @@ def verify_authentication(
             expected_origin=origin,
             credential_public_key=stored.public_key,
             credential_current_sign_count=stored.sign_count,
+            require_user_verification=only_factor,
         )
     except InvalidAuthenticationResponse as exc:
         raise WebAuthnError(f"Passkey sign-in failed: {exc}") from exc

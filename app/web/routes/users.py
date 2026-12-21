@@ -29,7 +29,7 @@ from sqlalchemy.orm import selectinload
 from app.audit import log_event
 from app.auth.dependencies import get_current_user, require_permission
 from app.auth.login import count_active_users_with_permission
-from app.auth.security import hash_password
+from app.auth.security import hash_password_async
 from app.auth.sessions import revoke_all_sessions_for_user
 from app.core.csrf import verify_csrf
 from app.db.models.audit_log import AuditOutcome
@@ -37,7 +37,7 @@ from app.db.models.machine_group import MachineGroup
 from app.db.models.role import Permission, Role
 from app.db.models.user import AuthProvider, User, role_has_permission
 from app.db.session import get_db
-from app.schemas.user import UserCreate, UserUpdate
+from app.schemas.user import MIN_PASSWORD_LENGTH, UserCreate, UserUpdate
 from app.services.access_scope import (
     allowed_group_ids,
     group_names_for,
@@ -306,7 +306,7 @@ async def create_user(
         display_name=payload.display_name,
         email=payload.email,
         auth_provider=payload.auth_provider,
-        password_hash=hash_password(payload.password) if payload.password else None,
+        password_hash=await hash_password_async(payload.password) if payload.password else None,
         # An admin-set initial password must be changed on first login —
         # nobody but the account owner should keep using a password someone
         # else picked and now knows.
@@ -348,11 +348,19 @@ async def create_user(
     return RedirectResponse(url="/users", status_code=status.HTTP_303_SEE_OTHER)
 
 
-@router.get("/{user_id}/edit")
-async def edit_user_form(
-    request: Request, user_id: uuid.UUID, db: AsyncSession = Depends(get_db)
+async def _render_edit(
+    request: Request,
+    db: AsyncSession,
+    user: User,
+    *,
+    selected_group_ids: list[str] | None = None,
+    errors: list[str] | None = None,
+    status_code: int = status.HTTP_200_OK,
 ) -> Response:
-    user = await _get_user_or_404(user_id, db)
+    """The account's edit page; `selected_group_ids` are the ones just
+    submitted, or None for those it has."""
+    if selected_group_ids is None:
+        selected_group_ids = [str(gid) for gid in (await allowed_group_ids(db, user) or [])]
     return templates.TemplateResponse(
         request,
         "users/edit.html",
@@ -361,14 +369,22 @@ async def edit_user_form(
             "roles": await _get_roles(db),
             "auth_providers": list(AuthProvider),
             "all_groups": await _get_all_groups(db),
-            "selected_group_ids": [str(gid) for gid in (await allowed_group_ids(db, user) or [])],
+            "selected_group_ids": selected_group_ids,
             "all_permissions": list(Permission),
             "temporary_grants": await list_temporary_grants(db, user.id),
             "max_grant_hours": MAX_GRANT_HOURS,
-            "errors": [],
+            "errors": errors or [],
             "csrf_token": request.state.csrf_token,
         },
+        status_code=status_code,
     )
+
+
+@router.get("/{user_id}/edit")
+async def edit_user_form(
+    request: Request, user_id: uuid.UUID, db: AsyncSession = Depends(get_db)
+) -> Response:
+    return await _render_edit(request, db, await _get_user_or_404(user_id, db))
 
 
 @router.post("/{user_id}/edit", dependencies=[Depends(verify_csrf)])
@@ -391,18 +407,12 @@ async def update_user(
     current_group_ids = await allowed_group_ids(db, user) or set()
 
     async def _rerender(errors: list[str], status_code: int) -> Response:
-        return templates.TemplateResponse(
+        return await _render_edit(
             request,
-            "users/edit.html",
-            {
-                "target_user": user,
-                "roles": await _get_roles(db),
-                "auth_providers": list(AuthProvider),
-                "all_groups": await _get_all_groups(db),
-                "selected_group_ids": group_access,
-                "errors": errors,
-                "csrf_token": request.state.csrf_token,
-            },
+            db,
+            user,
+            selected_group_ids=group_access,
+            errors=errors,
             status_code=status_code,
         )
 
@@ -495,7 +505,7 @@ async def update_user(
     user.is_active = payload.is_active
     user.api_access_enabled = payload.api_access_enabled
     if becoming_local and payload.password:
-        user.password_hash = hash_password(payload.password)
+        user.password_hash = await hash_password_async(payload.password)
         user.must_change_password = True
         # else: switching TO local with no password only reaches here if it
         # was already local (blank = keep existing hash unchanged).
@@ -510,6 +520,8 @@ async def update_user(
         await db.commit()
     except IntegrityError:
         await db.rollback()
+        # The rollback expired it; the page needs it loaded again.
+        user = await _get_user_or_404(user_id, db)
         return await _rerender(
             [
                 f'A user named "{payload.username}" already exists, '
@@ -518,9 +530,10 @@ async def update_user(
             status.HTTP_409_CONFLICT,
         )
 
-    if not payload.is_active:
+    if not payload.is_active or payload.password or losing_local:
         # Cut access immediately rather than waiting for existing sessions
-        # to expire on their own.
+        # to expire on their own: the account is off, or its old password
+        # no longer counts.
         await revoke_all_sessions_for_user(db, user.id)
 
     await log_event(
@@ -635,25 +648,16 @@ async def reset_password(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Only local accounts have a debcontrol password to reset.",
         )
-    if len(new_password) < 12:
-        return templates.TemplateResponse(
+    if len(new_password) < MIN_PASSWORD_LENGTH:
+        return await _render_edit(
             request,
-            "users/edit.html",
-            {
-                "target_user": user,
-                "roles": await _get_roles(db),
-                "auth_providers": list(AuthProvider),
-                "all_groups": await _get_all_groups(db),
-                "selected_group_ids": [
-                    str(gid) for gid in (await allowed_group_ids(db, user) or [])
-                ],
-                "errors": [t(request, "users.error.password_too_short", min=12)],
-                "csrf_token": request.state.csrf_token,
-            },
+            db,
+            user,
+            errors=[t(request, "users.error.password_too_short", min=MIN_PASSWORD_LENGTH)],
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         )
 
-    user.password_hash = hash_password(new_password)
+    user.password_hash = await hash_password_async(new_password)
     user.must_change_password = True
     await db.commit()
     await revoke_all_sessions_for_user(db, user.id)

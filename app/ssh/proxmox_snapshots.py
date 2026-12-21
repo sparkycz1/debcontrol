@@ -63,7 +63,7 @@ def _guest_path(node: str, guest_type: str, vmid: int) -> str:
         or isinstance(vmid, bool)
         or not isinstance(vmid, int)
         or vmid <= 0
-        or not _NODE_RE.match(node)
+        or not _NODE_RE.fullmatch(node)
     ):
         raise ValueError("Unknown guest.")
     return f"/nodes/{node}/{guest_type}/{vmid}"
@@ -92,7 +92,7 @@ def _wait_for_task(node: str) -> str:
 
 
 def build_create_command(node: str, guest_type: str, vmid: int, name: str) -> str:
-    if _NAME_RE.match(name) is None:
+    if _NAME_RE.fullmatch(name) is None:
         raise ValueError("Not a debcontrol snapshot name.")
     path = _guest_path(node, guest_type, vmid)
     return (
@@ -106,7 +106,7 @@ def build_create_command(node: str, guest_type: str, vmid: int, name: str) -> st
 
 def build_rollback_command(node: str, guest_type: str, vmid: int, name: str) -> str:
     """Roll the guest back to the snapshot, then start it again."""
-    if _NAME_RE.match(name) is None:
+    if _NAME_RE.fullmatch(name) is None:
         raise ValueError("Not a debcontrol snapshot name.")
     path = _guest_path(node, guest_type, vmid)
     return (
@@ -154,7 +154,7 @@ def parse_list_output(raw: str) -> dict[tuple[str, int], list[str] | None]:
         found[current] = sorted(
             str(row.get("name"))
             for row in rows
-            if isinstance(row, dict) and _NAME_RE.match(str(row.get("name") or ""))
+            if isinstance(row, dict) and _NAME_RE.fullmatch(str(row.get("name") or ""))
         )
 
     for line in raw.splitlines():

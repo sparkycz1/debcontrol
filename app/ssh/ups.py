@@ -65,7 +65,7 @@ def _ups(name: str, variables: dict[str, str]) -> dict[str, Any]:
     }
     for variable, key in _NUMBERS.items():
         value = variables.get(variable, "").strip()
-        entry[key] = float(value) if _NUMBER_RE.match(value) else None
+        entry[key] = float(value) if _NUMBER_RE.fullmatch(value) else None
     for variable, key in _TEXTS.items():
         value = " ".join(variables.get(variable, "").split())[:96]
         if value and not entry.get(key):
@@ -85,7 +85,7 @@ def parse_section(section: str) -> list[dict[str, Any]] | None:
             if name is not None and variables and len(upses) < MAX_UPSES:
                 upses.append(_ups(name, variables))
             candidate = line[len("@@UPS") :].strip()
-            name = candidate if _NAME_RE.match(candidate) else None
+            name = candidate if _NAME_RE.fullmatch(candidate) else None
             variables = {}
             continue
         key, sep, value = line.partition(":")

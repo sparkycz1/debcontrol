@@ -90,7 +90,7 @@ def parse_image(image: str) -> ImageRef | None:
     registry = _ALIASES.get(registry, registry)
     if registry == "docker.io" and "/" not in repository:
         repository = f"library/{repository}"
-    if not _REPO_RE.match(repository) or not tag or len(tag) > _MAX_TAG_LENGTH:
+    if not _REPO_RE.fullmatch(repository) or not tag or len(tag) > _MAX_TAG_LENGTH:
         return None
     return ImageRef(registry=registry, repository=repository, tag=tag)
 

@@ -12,6 +12,7 @@ from fastapi import FastAPI, Request, Response
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy.exc import DataError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
 
@@ -23,7 +24,7 @@ from app.core.proxy_headers import ProxyHeadersMiddleware
 from app.core.version import APP_VERSION
 from app.db.session import AsyncSessionLocal
 from app.scheduling.builtin_actions import register_builtin_actions
-from app.web.error_pages import html_http_exception_handler
+from app.web.error_pages import bad_value_handler, html_http_exception_handler
 from app.web.routes import (
     ai,
     api_docs,
@@ -247,6 +248,8 @@ def create_app() -> FastAPI:
         StarletteHTTPException,
         html_http_exception_handler,  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
     )
+
+    app.add_exception_handler(DataError, bad_value_handler)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 
     app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 

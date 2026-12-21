@@ -17,7 +17,7 @@ import uuid
 from collections.abc import Set as AbstractSet
 from typing import TypedDict
 
-from sqlalchemy import ColumnElement, func, select
+from sqlalchemy import ColumnElement, case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.machine import Machine
@@ -35,27 +35,32 @@ class FleetStats(TypedDict):
 async def compute_fleet_stats(
     db: AsyncSession, group_ids: AbstractSet[uuid.UUID] | None = None
 ) -> FleetStats:
-    """Every count in one place. `group_ids=None` (the default) means no
+    """Every count in one query. `group_ids=None` (the default) means no
     scoping at all — the whole fleet."""
 
-    async def _count(*conditions: ColumnElement[bool]) -> int:
-        query = select(func.count()).select_from(Machine)
-        if group_ids is not None:
-            query = query.where(Machine.group_id.in_(group_ids))
-        for condition in conditions:
-            query = query.where(condition)
-        return (await db.execute(query)).scalar_one()
-
-    total = await _count()
-    online = await _count(Machine.is_reachable.is_(True))
-    offline = await _count(Machine.is_reachable.is_(False))
-    needs_updates = await _count(
+    outdated = (
         (Machine.upgradable_count > 0)
         | (Machine.flatpak_upgradable_count > 0)
         | (Machine.snap_upgradable_count > 0)
     )
-    needs_security_updates = await _count(Machine.security_upgradable_count > 0)
-    needs_reboot = await _count(Machine.reboot_required.is_(True))
+
+    def matching(condition: ColumnElement[bool]) -> ColumnElement[int]:
+        # `count` skips the NULL a non-matching row yields.
+        return func.count(case((condition, 1)))
+
+    query = select(
+        func.count(),
+        matching(Machine.is_reachable.is_(True)),
+        matching(Machine.is_reachable.is_(False)),
+        matching(outdated),
+        matching(Machine.security_upgradable_count > 0),
+        matching(Machine.reboot_required.is_(True)),
+    ).select_from(Machine)
+    if group_ids is not None:
+        query = query.where(Machine.group_id.in_(group_ids))
+    total, online, offline, needs_updates, needs_security_updates, needs_reboot = (
+        await db.execute(query)
+    ).one()
     return {
         "total": total,
         "online": online,

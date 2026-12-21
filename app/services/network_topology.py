@@ -171,7 +171,7 @@ def build(
 
     for name, link in sorted(by_name.items()):
         kind = str(link.get("kind") or "virtual")
-        if _FIREWALL_RE.match(name):
+        if _FIREWALL_RE.fullmatch(name):
             continue
         master = str(link.get("master") or "")
         guest = _GUEST_PORT_RE.match(name)
@@ -196,7 +196,7 @@ def build(
             node.up = node.up and link.get("state") != "down"
             connect(key, bridge, _rate(link))
             continue
-        if master and _DOCKER_BRIDGE_RE.match(master) and name.startswith("veth"):
+        if master and _DOCKER_BRIDGE_RE.fullmatch(master) and name.startswith("veth"):
             key = f"docker:{master}"
             node = endpoints.get(key)
             if node is None:

@@ -22,6 +22,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.app_settings import get_or_create_app_settings
+from app.db.machine_columns import without_details
 from app.db.models.app_settings import AppSettings
 from app.db.models.machine import Machine
 from app.db.models.notification_log import (
@@ -64,7 +65,11 @@ async def fleet_status(db: AsyncSession, rule: NotificationRule) -> FleetStatus:
     """The state of the active machines in `rule`'s scope."""
     machines = [
         m
-        for m in (await db.execute(select(Machine).where(Machine.is_active))).scalars().all()
+        for m in (
+            await db.execute(
+                select(Machine).options(*without_details()).where(Machine.is_active)
+            )
+        ).scalars()
         if sender._rule_matches_scope(rule, m)
     ]
     status = FleetStatus(machines=len(machines))

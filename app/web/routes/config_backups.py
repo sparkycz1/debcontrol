@@ -20,6 +20,7 @@ from app.audit import log_event
 from app.auth.dependencies import get_current_user, require_permission
 from app.core.app_settings import get_or_create_app_settings
 from app.core.csrf import verify_csrf
+from app.db.machine_columns import without_details
 from app.db.models.machine import Machine
 from app.db.models.role import Permission
 from app.db.models.user import User
@@ -54,7 +55,7 @@ def _error_text(request: Request, exc: config_backup.ConfigBackupError) -> str:
 
 async def _machines(db: AsyncSession, user: User) -> list[Machine]:
     query = await machines_visible_to(db, user)
-    result = await db.execute(query.order_by(Machine.name))
+    result = await db.execute(query.options(*without_details()).order_by(Machine.name))
     return list(result.scalars().all())
 
 

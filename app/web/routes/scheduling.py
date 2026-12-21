@@ -21,6 +21,7 @@ from app.auth.dependencies import get_current_user, require_permission
 from app.core.config import get_settings
 from app.core.csrf import get_or_create_csrf_token, set_csrf_cookie, verify_csrf
 from app.core.timezones import is_valid_timezone, timezone_names, zone
+from app.db.machine_columns import without_details
 from app.db.models.audit_log import AuditOutcome
 from app.db.models.machine import Machine
 from app.db.models.machine_group import MachineGroup
@@ -77,7 +78,7 @@ async def _get_task_or_404(task_id: uuid.UUID, db: AsyncSession, user: User) -> 
 
 async def _get_machines(db: AsyncSession, user: User) -> list[Machine]:
     query = await machines_visible_to(db, user)
-    result = await db.execute(query.order_by(Machine.name))
+    result = await db.execute(query.options(*without_details()).order_by(Machine.name))
     return list(result.scalars().all())
 
 

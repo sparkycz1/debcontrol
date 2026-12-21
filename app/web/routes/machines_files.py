@@ -7,7 +7,6 @@ are for `machine.manage`.
 
 from __future__ import annotations
 
-import asyncio
 import uuid
 
 from celery.exceptions import TimeoutError as CeleryTimeoutError
@@ -24,6 +23,7 @@ from app.db.models.user import User
 from app.db.session import get_db
 from app.services import watched_files
 from app.tasks import jobs as tasks
+from app.tasks.wait import task_answer
 from app.web.flash import read_flash, sign_flash
 from app.web.routes.machines_common import (
     _get_machine_or_404,
@@ -129,8 +129,8 @@ async def check_watched_files_now(
     error: str | None = None
     changed = 0
     try:
-        result = await asyncio.to_thread(
-            tasks.check_watched_files.delay(str(machine.id)).get,
+        result = await task_answer(
+            tasks.check_watched_files.delay(str(machine.id)),
             timeout=app_settings.ssh_connect_timeout + 90,
         )
         if isinstance(result, dict) and not result.get("ok"):

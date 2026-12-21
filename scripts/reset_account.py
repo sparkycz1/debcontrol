@@ -37,6 +37,7 @@ import sys
 from sqlalchemy import delete, select
 
 from app.auth.security import hash_password
+from app.auth.sessions import revoke_all_sessions_for_user
 from app.db.models.totp_recovery_code import TotpRecoveryCode
 from app.db.models.user import AuthProvider, User
 from app.db.session import AsyncSessionLocal
@@ -79,6 +80,7 @@ async def _reset_account(username: str, password: str | None, *, disable_totp: b
                 user.totp_enabled = False
                 user.totp_secret_encrypted = None
                 user.totp_confirmed_at = None
+                user.totp_last_used_step = None
                 await db.execute(
                     delete(TotpRecoveryCode).where(TotpRecoveryCode.user_id == user.id)
                 )
@@ -97,6 +99,11 @@ async def _reset_account(username: str, password: str | None, *, disable_totp: b
             return
 
         await db.commit()
+        if password is not None:
+            # Whoever is signed in with the old password (perhaps the reason
+            # for the reset) is signed out.
+            await revoke_all_sessions_for_user(db, user.id)
+            actions.append("signed out everywhere")
 
     print(f'"{username}": {", ".join(actions)}.')
 

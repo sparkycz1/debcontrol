@@ -18,7 +18,6 @@ The Docker tab (`/machines/{id}/docker/...`) is split over
 
 from __future__ import annotations
 
-import asyncio
 from typing import Any
 from urllib.parse import urlencode
 
@@ -31,6 +30,7 @@ from app.core.csrf import get_or_create_csrf_token, set_csrf_cookie
 from app.db.models.machine import Machine
 from app.db.models.role import Permission
 from app.db.models.user import User
+from app.tasks.wait import task_answer
 from app.web.flash import sign_flash
 from app.web.messages import LocalizedText
 from app.web.redirects import safe_local_path
@@ -121,7 +121,7 @@ async def wait_task(
 ) -> tuple[dict[str, Any] | None, str | None]:
     """(the task's answer, None) or (None, an error to show)."""
     try:
-        result = await asyncio.to_thread(async_result.get, timeout=timeout)
+        result = await task_answer(async_result, timeout=timeout)
     except CeleryTimeoutError:
         return None, LocalizedText(request, "common.error.job_timeout")
     except Exception as exc:

@@ -25,7 +25,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import JSON, Boolean, ForeignKey, Integer, LargeBinary, String, func
+from sqlalchemy import JSON, BigInteger, Boolean, ForeignKey, Integer, LargeBinary, String, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -171,6 +171,9 @@ class User(Base):
     totp_secret_encrypted: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
     totp_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     totp_confirmed_at: Mapped[datetime | None] = mapped_column(nullable=True)
+    # The 30-second step of the last code used to sign in; that code and
+    # older ones no longer work (RFC 6238 section 5.2: one use per code).
+    totp_last_used_step: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
 
     # --- Brute-force lockout — shared by password checks and TOTP checks,
     # see app.auth.login. Reset to 0/None on any successful login step. ---

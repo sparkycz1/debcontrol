@@ -16,7 +16,7 @@ import binascii
 import hashlib
 import secrets
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from sqlalchemy import select, update
@@ -74,6 +74,13 @@ def _as_aware_utc(value: datetime) -> datetime:
     return value.astimezone(UTC)
 
 
+# How stale `last_seen_at` may get before a request writes it (and pushes the
+# idle timeout out) again. Every page load and every background refresh of
+# an open tab used to be an UPDATE and a commit; the shortest idle timeout
+# that can be set is minutes, so a minute's precision is enough.
+_SEEN_PRECISION = timedelta(seconds=60)
+
+
 def _is_in_future(value: datetime) -> bool:
     return _as_aware_utc(value) > datetime.now(UTC)
 
@@ -97,11 +104,13 @@ async def create_session(
     return session, raw_token
 
 
-async def get_valid_session(db: AsyncSession, raw_token: str) -> UserSession | None:
-    """Look up, validate, and (if still valid) slide the expiry of the
-    session for `raw_token`. Eager-loads `user.role.permission_grants` since
-    the caller (the auth middleware) needs those available after this
-    session closes — see `User.has_permission`."""
+async def get_open_session(db: AsyncSession, raw_token: str) -> UserSession | None:
+    """The session for `raw_token` unless it was signed out or revoked, or
+    its account deactivated. Doesn't look at the idle timeout and doesn't
+    extend it — `get_valid_session` is what lets a request in; this is for
+    a connection already open (`app.auth.websocket`). Eager-loads
+    `user.role.permission_grants` since callers need those available after
+    `db` closes — see `User.has_permission`."""
     result = await db.execute(
         select(UserSession)
         .options(
@@ -113,16 +122,25 @@ async def get_valid_session(db: AsyncSession, raw_token: str) -> UserSession | N
         .where(UserSession.token_hash == _hash_token(raw_token))
     )
     session = result.scalar_one_or_none()
-    if session is None or session.revoked_at is not None:
+    if session is None or session.revoked_at is not None or not session.user.is_active:
+        return None
+    return session
+
+
+async def get_valid_session(db: AsyncSession, raw_token: str) -> UserSession | None:
+    """Look up, validate, and (if still valid) slide the expiry of the
+    session for `raw_token`."""
+    session = await get_open_session(db, raw_token)
+    if session is None:
         return None
     policy = await session_policy.load_policy(db)
     absolute_cutoff = _as_aware_utc(session.created_at) + policy.absolute_max
     if not _is_in_future(session.expires_at) or not _is_in_future(absolute_cutoff):
         return None
-    if not session.user.is_active:
-        return None
 
     now = datetime.now(UTC)
+    if now - _as_aware_utc(session.last_seen_at) < _SEEN_PRECISION:
+        return session
     session.expires_at = min(now + policy.idle_timeout, absolute_cutoff)
     session.last_seen_at = now
     await db.commit()

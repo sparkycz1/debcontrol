@@ -29,6 +29,7 @@ from app.auth.dependencies import get_current_user, require_permission
 from app.core import yaml_safety
 from app.core.app_settings import get_or_create_app_settings
 from app.core.csrf import get_or_create_csrf_token, set_csrf_cookie, verify_csrf
+from app.db.machine_columns import without_details
 from app.db.models.machine import Machine
 from app.db.models.machine_group import MachineGroup
 from app.db.models.notification_condition import NotificationCondition
@@ -119,7 +120,7 @@ async def _all_roles(db: AsyncSession) -> list[Role]:
 
 
 async def _all_machines(db: AsyncSession) -> list[Machine]:
-    result = await db.execute(select(Machine).order_by(Machine.name))
+    result = await db.execute(select(Machine).options(*without_details()).order_by(Machine.name))
     return list(result.scalars().all())
 
 

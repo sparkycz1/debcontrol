@@ -13,7 +13,9 @@ they're single-use and only need to be *checked*, never displayed again.
 
 from __future__ import annotations
 
+import re
 import secrets
+import time
 
 import pyotp
 import qrcode
@@ -43,11 +45,30 @@ def qr_code_svg(uri: str) -> str:
     return image.to_string(encoding="unicode")
 
 
-def verify_code(secret: str, code: str) -> bool:
+def matching_step(secret: str, code: str) -> int | None:
+    """The 30-second time step `code` belongs to, or None when it is not a
+    current code of `secret`. Signing in stores the step, so that the same
+    code can't be used a second time (`app.auth.login.verify_totp_step`)."""
     code = code.strip()
-    if not code:
-        return False
-    return pyotp.TOTP(secret).verify(code, valid_window=_VALID_WINDOW)
+    if not (code.isascii() and code.isdecimal()):
+        return None
+    totp = pyotp.TOTP(secret)
+    current = int(time.time()) // totp.interval
+    matched = None
+    for step in range(current - _VALID_WINDOW, current + _VALID_WINDOW + 1):
+        if secrets.compare_digest(totp.generate_otp(step), code):
+            matched = step
+    return matched
+
+
+_RECOVERY_CODE = re.compile(r"[0-9a-f]{10}")
+
+
+def normalize_recovery_code(code: str) -> str | None:
+    """`code` the way it was issued (`xxxxx-xxxxx`), whatever case, spaces
+    or missing dash it was typed with; None when it can't be one."""
+    raw = re.sub(r"[\s-]", "", code).lower()
+    return f"{raw[:5]}-{raw[5:]}" if _RECOVERY_CODE.fullmatch(raw) else None
 
 
 def generate_recovery_codes(count: int = RECOVERY_CODE_COUNT) -> list[str]:

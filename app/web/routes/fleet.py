@@ -15,12 +15,13 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import get_current_user, require_permission
+from app.db.machine_columns import without_details
 from app.db.models.machine import Machine
 from app.db.models.role import Permission
 from app.db.models.user import User
 from app.db.session import get_db
 from app.services.access_scope import machines_visible_to
-from app.services.fleet_overview import build_fleet_overview
+from app.services.fleet_overview import FLEET_COLUMNS, build_fleet_overview
 from app.web.templating import templates
 
 router = APIRouter(
@@ -35,7 +36,11 @@ FLEET_PAGE_LIMIT = 500
 async def fleet_grid_context(db: AsyncSession, user: User) -> dict[str, object]:
     """What `partials/fleet_grid.html` needs — shared by the Dashboard and
     the grid's own refresh fragment."""
-    query = (await machines_visible_to(db, user)).where(Machine.is_active)
+    query = (
+        (await machines_visible_to(db, user))
+        .options(*without_details(*FLEET_COLUMNS))
+        .where(Machine.is_active)
+    )
     result = await db.execute(query.order_by(Machine.name).limit(FLEET_PAGE_LIMIT + 1))
     machines = list(result.scalars().all())
     return {
