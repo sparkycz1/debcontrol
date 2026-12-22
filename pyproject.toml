@@ -1,6 +1,6 @@
 [project]
 name = "debcontrol"
-version = "0.163.0"
+version = "0.163.1"
 description = "Web application for managing Debian machines over SSH"
 readme = "README.md"
 requires-python = ">=3.14"
@@ -126,7 +126,6 @@ dev = [
     "types-authlib>=1.7.2.20260827",
     "types-croniter>=6.0.0",
     "types-ldap3>=2.9.13.20260827",
-    "types-qrcode>=8.2.0.20260518",
     "types-pyyaml>=6.0.12.20261030",
     "pytest-xdist>=3.8.0",
     # Astral's type checker (Rust): the same strict-typing gate as mypy in
@@ -194,7 +193,7 @@ python-version = "3.15"
 # Same as mypy's `ignore_missing_imports` for Celery below: it ships no
 # type information, so its untyped internals would otherwise be inferred
 # (wrongly) and flag the task layer for unrelated reasons.
-replace-imports-with-any = ["celery", "celery.**"]
+replace-imports-with-any = ["celery", "celery.**", "qrcode", "qrcode.**"]
 
 [tool.ty.src]
 # ty checks the strictly typed code (CI's `ty` step); the test suite stays
@@ -207,6 +206,13 @@ include = ["app", "alembic"]
 # of 5.6). Without this every `import celery...` is an error and the whole
 # task layer goes unchecked for unrelated reasons.
 module = ["celery.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# Untyped, and its stub package (types-qrcode) installs Pillow, which nothing
+# here uses: an image library's CVEs in the lock file for one call in
+# app/auth/totp.py.
+module = ["qrcode.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
