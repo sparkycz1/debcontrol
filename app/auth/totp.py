@@ -42,7 +42,8 @@ def qr_code_svg(uri: str) -> str:
     directly in the enrollment page rather than as an `<img>`, so it needs
     no `data:` URI and nothing served through `img-src` in the CSP."""
     image = qrcode.make(uri, image_factory=qrcode.image.svg.SvgPathImage)
-    return image.to_string(encoding="unicode")
+    svg: str = image.to_string(encoding="unicode")
+    return svg
 
 
 def matching_step(secret: str, code: str) -> int | None:
