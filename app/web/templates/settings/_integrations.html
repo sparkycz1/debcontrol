@@ -1,4 +1,4 @@
-  <section class="panel">
+  <section class="panel" id="syslog">
     <h2>{{ t(request, "settings.integrations.syslog") }}</h2>
     <p class="hint">
       {{ t(request, "settings.integrations.syslog_hint") }}
@@ -30,7 +30,7 @@
     </form>
   </section>
 
-  <section class="panel">
+  <section class="panel" id="smtp">
     <h2>{{ t(request, "settings.integrations.smtp") }}</h2>
     <p class="hint">
       {{ t(request, "settings.integrations.smtp_hint") }}
@@ -85,7 +85,7 @@
     </form>
   </section>
 
-  <section class="panel">
+  <section class="panel" id="ldap">
     <h2>{{ t(request, "settings.integrations.ldap") }}</h2>
     <p class="hint">
       {{ t(request, "settings.integrations.ldap_hint_before") }}
@@ -95,7 +95,7 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 
       <label>
-        <input type="checkbox" name="ldap_enabled" {{ 'checked' if app_settings.ldap_enabled else '' }}>
+        <input type="checkbox" id="ldap_enabled" name="ldap_enabled" {{ 'checked' if app_settings.ldap_enabled else '' }}>
         {{ t(request, "settings.integrations.enabled") }}
       </label>
 
@@ -104,12 +104,12 @@
              value="{{ app_settings.ldap_server_uri or '' }}">
 
       <label>
-        <input type="checkbox" name="ldap_use_starttls" {{ 'checked' if app_settings.ldap_use_starttls else '' }}>
+        <input type="checkbox" id="ldap_use_starttls" name="ldap_use_starttls" {{ 'checked' if app_settings.ldap_use_starttls else '' }}>
         {{ t(request, "settings.integrations.use_starttls") }}
       </label>
 
       <label>
-        <input type="checkbox" name="ldap_tls_verify" {{ 'checked' if app_settings.ldap_tls_verify else '' }}>
+        <input type="checkbox" id="ldap_tls_verify" name="ldap_tls_verify" {{ 'checked' if app_settings.ldap_tls_verify else '' }}>
         {{ t(request, "settings.integrations.tls_verify") }}
       </label>
       <p class="hint">
@@ -152,7 +152,7 @@
     </form>
   </section>
 
-  <section class="panel">
+  <section class="panel" id="oidc">
     <h2>{{ t(request, "settings.integrations.oidc") }}</h2>
     <p class="hint">
       {{ t(request, "settings.integrations.oidc_hint_before") }}
@@ -162,7 +162,7 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 
       <label>
-        <input type="checkbox" name="oidc_enabled" {{ 'checked' if app_settings.oidc_enabled else '' }}>
+        <input type="checkbox" id="oidc_enabled" name="oidc_enabled" {{ 'checked' if app_settings.oidc_enabled else '' }}>
         {{ t(request, "settings.integrations.enabled") }}
       </label>
 
@@ -211,7 +211,7 @@
     </form>
   </section>
 
-  <section class="panel">
+  <section class="panel" id="geoip">
     <h2>{{ t(request, "settings.security.geoip") }}</h2>
     <p class="hint">{{ t(request, "settings.security.geoip_hint") }}</p>
 
@@ -219,7 +219,7 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 
       <label>
-        <input type="checkbox" name="geoip_enabled" {{ 'checked' if app_settings.geoip_enabled else '' }}>
+        <input type="checkbox" id="geoip_enabled" name="geoip_enabled" {{ 'checked' if app_settings.geoip_enabled else '' }}>
         {{ t(request, "settings.integrations.enabled") }}
       </label>
 

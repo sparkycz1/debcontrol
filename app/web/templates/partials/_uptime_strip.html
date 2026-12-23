@@ -1,0 +1,11 @@
+{# One small bar per day, colored by how much of it was up
+   (app.services.status_page.Day). Without white space between the bars: a
+   list has thirty of them in every row. #}
+{% macro uptime_strip(request, name, days) %}
+  {% set no_data = t(request, "status_page.no_data") %}
+  <div class="status-days" role="img" aria-label="{{ t(request, 'status_page.history_label', name=name, days=days | length) }}">
+    {%- for day in days -%}
+      <span class="status-day status-day-{{ day.level }}" title="{{ day.day.isoformat() }}: {{ ('%.2f %%' % day.uptime_percent) if day.uptime_percent is not none else no_data }}"></span>
+    {%- endfor -%}
+  </div>
+{% endmacro %}

@@ -5,8 +5,8 @@
   <div class="page-header">
     <h1>Docker</h1>
   </div>
-  {% from "partials/_tabnav.html" import render as render_tabs %}
-  {{ render_tabs(tabs, active_tab) }}
+  {% from "docker/_nav.html" import docker_nav %}
+  {{ docker_nav(request, tabs, active_tab) }}
   {% set flash_notice = flash(request, 'notice') %}
   {% set flash_error = flash(request, 'error') %}
   {% if flash_notice %}<div class="alert alert-ok" role="status"><p>{{ flash_notice }}</p></div>{% endif %}

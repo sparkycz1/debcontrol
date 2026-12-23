@@ -26,7 +26,7 @@ from app.db.models.role import Permission
 from app.db.models.user import User
 from app.db.session import get_db
 from app.schemas.endpoint_check import EndpointCheckSave
-from app.services import acknowledgements, endpoint_checks, monitoring_history
+from app.services import acknowledgements, endpoint_checks, endpoint_uptime, monitoring_history
 from app.services.access_scope import machines_visible_to, visible_machines_by_ids
 from app.services.endpoint_check_history import load_check_history
 from app.services.endpoint_sla import (
@@ -192,6 +192,7 @@ async def list_checks(request: Request, db: AsyncSession = Depends(get_db)) -> R
         "checks/list.html",
         {
             "checks": list(result.scalars().all()),
+            "uptime": await endpoint_uptime.daily(db),
             "run_error": request.query_params.get("run_error"),
             "ran": request.query_params.get("ran"),
         },

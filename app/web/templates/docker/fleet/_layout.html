@@ -4,7 +4,7 @@
     Filters and paging are server-side (a GET form); each page fills the
     blocks `head`, `cells`, `menu` and `bulk`. -#}
 {% extends "base.html" %}
-{% from "partials/_tabnav.html" import render as render_tabs %}
+{% from "docker/_nav.html" import docker_nav %}
 
 {% block title %}{{ t(request, "docker_fleet.title." ~ kind) }} — Docker — debcontrol{% endblock %}
 {% block main_class %}container-wide{% endblock %}
@@ -24,7 +24,7 @@
       </div>
     {% endif %}
   </div>
-  {{ render_tabs(tabs, active_tab) }}
+  {{ docker_nav(request, tabs, active_tab) }}
 
   {% set flash_notice = flash(request, 'notice') %}
   {% set flash_error = flash(request, 'error') %}

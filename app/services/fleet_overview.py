@@ -12,7 +12,7 @@ from dataclasses import asdict, dataclass
 from datetime import datetime
 from typing import Any, Literal
 
-from sqlalchemy import func, select
+from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -32,6 +32,23 @@ _TEMP_LEVELS = (70.0, 85.0)
 FLEET_COLUMNS = (Machine.docker_containers, Machine.disk_forecast)
 
 
+def _newest_samples[*Ts](
+    query: Select[*Ts], machine_ids: list[uuid.UUID]
+) -> Select[*Ts]:
+    other = aliased(MachineMonitoringSample)
+    newest = (
+        select(func.max(other.sampled_at))
+        .where(other.machine_id == Machine.id)
+        .correlate(Machine)
+        .scalar_subquery()
+    )
+    return query.join(
+        Machine,
+        (Machine.id == MachineMonitoringSample.machine_id)
+        & (MachineMonitoringSample.sampled_at == newest),
+    ).where(Machine.id.in_(machine_ids))
+
+
 async def latest_monitoring_samples(
     db: AsyncSession, machine_ids: list[uuid.UUID]
 ) -> dict[uuid.UUID, MachineMonitoringSample]:
@@ -43,23 +60,61 @@ async def latest_monitoring_samples(
     minute.)"""
     if not machine_ids:
         return {}
-    other = aliased(MachineMonitoringSample)
-    newest = (
-        select(func.max(other.sampled_at))
-        .where(other.machine_id == Machine.id)
-        .correlate(Machine)
-        .scalar_subquery()
-    )
-    result = await db.execute(
-        select(MachineMonitoringSample)
-        .join(
-            Machine,
-            (Machine.id == MachineMonitoringSample.machine_id)
-            & (MachineMonitoringSample.sampled_at == newest),
-        )
-        .where(Machine.id.in_(machine_ids))
-    )
+    result = await db.execute(_newest_samples(select(MachineMonitoringSample), machine_ids))
     return {sample.machine_id: sample for sample in result.scalars().all()}
+
+
+@dataclass(frozen=True)
+class Load:
+    """How busy a machine is, from its newest monitoring sample."""
+
+    cpu_percent: float | None
+    ram_percent: float | None
+    # Its fullest filesystem.
+    disk_percent: float | None
+    disk_mount: str | None
+
+    @property
+    def is_known(self) -> bool:
+        return any(v is not None for v in (self.cpu_percent, self.ram_percent, self.disk_percent))
+
+
+async def latest_loads(db: AsyncSession, machine_ids: list[uuid.UUID]) -> dict[uuid.UUID, Load]:
+    """The load of each of `machine_ids` that has a sample. Reads just these
+    columns: a sample's sensors, disks and containers are far larger."""
+    if not machine_ids:
+        return {}
+    sample = MachineMonitoringSample
+    rows = await db.execute(
+        _newest_samples(
+            select(
+                sample.machine_id,
+                sample.cpu_percent,
+                sample.ram_used_bytes,
+                sample.ram_total_bytes,
+                sample.filesystems,
+            ),
+            machine_ids,
+        )
+    )
+    return {
+        machine_id: Load(cpu, _percent_of(used, total), *_fullest(filesystems))
+        for machine_id, cpu, used, total, filesystems in rows.all()
+    }
+
+
+def _percent_of(used: int | None, total: int | None) -> float | None:
+    return used / total * 100 if used is not None and total else None
+
+
+def _fullest(filesystems: list[dict[str, Any]] | None) -> tuple[float | None, str | None]:
+    """The highest use of any filesystem, and where that one is mounted."""
+    fullest: tuple[float | None, str | None] = (None, None)
+    for fs in filesystems or []:
+        percent = fs.get("use_percent")
+        if isinstance(percent, (int, float)) and (fullest[0] is None or percent > fullest[0]):
+            fullest = (float(percent), fs.get("mount"))
+    return fullest
 
 
 def level_for(value: float | None, levels: tuple[float, float] = _PERCENT_LEVELS) -> Level:
@@ -110,16 +165,9 @@ class FleetRow:
 
 def build_fleet_row(machine: Machine, sample: MachineMonitoringSample | None) -> FleetRow:
     ram_percent = (
-        sample.ram_used_bytes / sample.ram_total_bytes * 100
-        if sample and sample.ram_used_bytes is not None and sample.ram_total_bytes
-        else None
+        _percent_of(sample.ram_used_bytes, sample.ram_total_bytes) if sample else None
     )
-    disk_percent: float | None = None
-    disk_mount: str | None = None
-    for fs in (sample.filesystems or []) if sample else []:
-        percent = fs.get("use_percent")
-        if isinstance(percent, (int, float)) and (disk_percent is None or percent > disk_percent):
-            disk_percent, disk_mount = float(percent), fs.get("mount")
+    disk_percent, disk_mount = _fullest(sample.filesystems if sample else None)
     temps = [
         float(t["celsius"])
         for t in ((sample.sensor_temps or []) if sample else [])

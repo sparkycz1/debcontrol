@@ -24,7 +24,7 @@ from app.db.models.user import User
 from app.db.session import get_db
 from app.schemas.acknowledgement import AcknowledgeRequest
 from app.schemas.endpoint_check import EndpointCheckSave
-from app.services import acknowledgements, endpoint_checks, monitoring_history
+from app.services import acknowledgements, endpoint_checks, endpoint_uptime, monitoring_history
 from app.services.access_scope import machines_visible_to, visible_machines_by_ids
 from app.services.endpoint_check_history import load_check_history
 from app.services.endpoint_sla import load_sla_report
@@ -101,6 +101,28 @@ async def list_checks_api(
 ) -> list[dict[str, Any]]:
     result = await db.execute(select(EndpointCheck).order_by(EndpointCheck.name))
     return [_to_dict(c) for c in result.scalars().all()]
+
+
+@router.get("/uptime", dependencies=[_view])
+async def check_uptime_api(db: AsyncSession = Depends(get_db)) -> list[dict[str, Any]]:
+    """Every check's last 30 days (UTC), oldest first: the share of its
+    probes that were up on each, `null` on a day without any. What the bars
+    on the Checks page show."""
+    daily = await endpoint_uptime.daily(db)
+    names = await db.execute(
+        select(EndpointCheck.id, EndpointCheck.name).order_by(EndpointCheck.name)
+    )
+    return [
+        {
+            "id": str(check_id),
+            "name": name,
+            "days": [
+                {"date": day.day.isoformat(), "uptime_percent": day.uptime_percent}
+                for day in daily.get(check_id, ())
+            ],
+        }
+        for check_id, name in names.all()
+    ]
 
 
 @router.get("/sla", dependencies=[_view])

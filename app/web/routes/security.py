@@ -28,6 +28,7 @@ from sqlalchemy.orm import selectinload
 from app.audit import log_event
 from app.auth.dependencies import get_current_user, require_permission
 from app.core.csrf import get_or_create_csrf_token, set_csrf_cookie, verify_csrf
+from app.db.machine_columns import without_details
 from app.db.models.audit_log import AuditOutcome
 from app.db.models.docker import DockerVulnerabilityAcceptance
 from app.db.models.machine import Machine
@@ -77,7 +78,8 @@ async def security_firewall(
     firewalld, the Proxmox VE firewall) and Fail2Ban — jails, bans and the
     newest bans across the fleet (`app.ssh.firewall`, with facts)."""
     visible = await machines_visible_to(db, current_user)
-    machines = list((await db.execute(visible.order_by(Machine.name))).scalars().all())
+    query = visible.options(*without_details(Machine.firewall, Machine.fail2ban))
+    machines = list((await db.execute(query.order_by(Machine.name))).scalars().all())
     rows = firewall_rows(machines)
     counts = {key: sum(1 for r in rows if r.view["protection"] == key) for key in PROTECTION_ORDER}
     return templates.TemplateResponse(
@@ -193,7 +195,8 @@ async def security_audit_overview(
     index, failed checks, warnings and suggestions (findings marked OK not
     counted), lowest index first, machines never audited last."""
     visible = await machines_visible_to(db, current_user)
-    machines = list((await db.execute(visible.order_by(Machine.name))).scalars().all())
+    query = visible.options(*without_details(*platform_expectations.AUDIT_COLUMNS))
+    machines = list((await db.execute(query.order_by(Machine.name))).scalars().all())
     ids = visible.with_only_columns(Machine.id)
     latest = await security_audit.latest_by_machine(db, ids)
     succeeded = await security_audit.latest_by_machine(db, ids, succeeded_only=True)

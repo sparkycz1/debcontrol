@@ -32,7 +32,7 @@ from datetime import UTC, date, datetime, timedelta
 from datetime import time as day_start
 from typing import Any
 
-from sqlalchemy import DateTime, Integer, Uuid, case, column, func, select, table
+from sqlalchemy import DateTime, Integer, Uuid, case, column, func, literal_column, select, table
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import timescale
@@ -175,8 +175,18 @@ def _percent(up: int, total: int) -> float | None:
     return round(up * 100.0 / total, 2) if total else None
 
 
-def _day_of(value: Any) -> date | None:
-    """`func.date(...)`'s value: a date on PostgreSQL, text on SQLite."""
+def utc_day(db: AsyncSession, column: Any) -> Any:
+    """The UTC day a time falls on. PostgreSQL's `date()` alone would use
+    the time zone the server was set up with (`TZ` in docker-compose.yml)."""
+    if db.get_bind().dialect.name == "postgresql":
+        # Written out, not a parameter: PostgreSQL has to see the same
+        # expression in SELECT and in GROUP BY.
+        column = func.timezone(literal_column("'UTC'"), column)
+    return func.date(column)
+
+
+def day_of(value: Any) -> date | None:
+    """`utc_day(...)`'s value: a date on PostgreSQL, text on SQLite."""
     if isinstance(value, datetime):
         return value.date()
     if isinstance(value, date):
@@ -187,7 +197,7 @@ def _day_of(value: Any) -> date | None:
         return None
 
 
-def _days(counts: dict[date, tuple[int, int]], today: date) -> tuple[Day, ...]:
+def days_of(counts: dict[date, tuple[int, int]], today: date) -> tuple[Day, ...]:
     """One `Day` per day of the window, oldest first, ending today."""
     first = today - timedelta(days=WINDOW_DAYS - 1)
     return tuple(
@@ -200,7 +210,7 @@ def _rounded(value: Any) -> float | None:
     return None if value is None else round(float(value), 1)
 
 
-async def _aggregate_counts(
+async def aggregate_counts(
     db: AsyncSession, view: str, key: str, ids: list[uuid.UUID], today: date
 ) -> tuple[dict[uuid.UUID, tuple[int, int]], dict[uuid.UUID, dict[date, tuple[int, int]]]]:
     """TimescaleDB: (up, total) per item over the window's whole days and
@@ -225,7 +235,7 @@ async def _aggregate_counts(
         ups, total = int(ups or 0), int(total or 0)
         previous = totals.get(item_id, (0, 0))
         totals[item_id] = (previous[0] + ups, previous[1] + total)
-        parsed = _day_of(raw_day)
+        parsed = day_of(raw_day)
         if parsed is not None:
             daily.setdefault(item_id, {})[parsed] = (ups, total)
     return totals, daily
@@ -252,7 +262,7 @@ async def build(db: AsyncSession, app_settings: AppSettings) -> Status:
         up = func.sum(case((EndpointCheckResult.ok.is_(True), 1), else_=0))
         daily: dict[uuid.UUID, dict[date, tuple[int, int]]] = {}
         if use_aggregates:
-            totals, daily = await _aggregate_counts(
+            totals, daily = await aggregate_counts(
                 db, timescale.ENDPOINT_CHECK_DAILY, "check_id", check_ids, today
             )
         else:
@@ -278,7 +288,7 @@ async def build(db: AsyncSession, app_settings: AppSettings) -> Status:
             )
             averages = {row[0]: row[1] for row in averaged.all()}
         if show_history and not use_aggregates:
-            day = func.date(EndpointCheckResult.checked_at)
+            day = utc_day(db, EndpointCheckResult.checked_at)
             per_day = await db.execute(
                 select(EndpointCheckResult.check_id, day, up, func.count())
                 .where(
@@ -288,7 +298,7 @@ async def build(db: AsyncSession, app_settings: AppSettings) -> Status:
                 .group_by(EndpointCheckResult.check_id, day)
             )
             for check_id, raw_day, ups, total in per_day.all():
-                parsed = _day_of(raw_day)
+                parsed = day_of(raw_day)
                 if parsed is not None:
                     daily.setdefault(check_id, {})[parsed] = (int(ups or 0), int(total or 0))
         for check in checks.scalars().all():
@@ -305,7 +315,7 @@ async def build(db: AsyncSession, app_settings: AppSettings) -> Status:
                     _percent(*totals.get(check.id, (0, 0))),
                     latency_ms=_rounded(check.last_latency_ms) if state == STATE_UP else None,
                     avg_latency_ms=_rounded(averages.get(check.id)),
-                    days=_days(daily.get(check.id, {}), today) if show_history else (),
+                    days=days_of(daily.get(check.id, {}), today) if show_history else (),
                 )
             )
 
@@ -319,7 +329,7 @@ async def build(db: AsyncSession, app_settings: AppSettings) -> Status:
         up = func.sum(case((MachineReachabilitySample.reachable.is_(True), 1), else_=0))
         machine_daily: dict[uuid.UUID, dict[date, tuple[int, int]]] = {}
         if use_aggregates:
-            totals, machine_daily = await _aggregate_counts(
+            totals, machine_daily = await aggregate_counts(
                 db, timescale.REACHABILITY_DAILY, "machine_id", machine_ids, today
             )
         else:
@@ -361,7 +371,7 @@ async def build(db: AsyncSession, app_settings: AppSettings) -> Status:
             )
             latest = {row[0]: row[1] for row in latest_rows.all()}
         if show_history and not use_aggregates:
-            day = func.date(MachineReachabilitySample.checked_at)
+            day = utc_day(db, MachineReachabilitySample.checked_at)
             per_day = await db.execute(
                 select(MachineReachabilitySample.machine_id, day, up, func.count())
                 .where(
@@ -371,7 +381,7 @@ async def build(db: AsyncSession, app_settings: AppSettings) -> Status:
                 .group_by(MachineReachabilitySample.machine_id, day)
             )
             for machine_id, raw_day, ups, total in per_day.all():
-                parsed = _day_of(raw_day)
+                parsed = day_of(raw_day)
                 if parsed is not None:
                     machine_daily.setdefault(machine_id, {})[parsed] = (
                         int(ups or 0),
@@ -388,7 +398,7 @@ async def build(db: AsyncSession, app_settings: AppSettings) -> Status:
                     latency_ms=_rounded(latest.get(machine_id)) if state == STATE_UP else None,
                     avg_latency_ms=_rounded(machine_averages.get(machine_id)),
                     days=(
-                        _days(machine_daily.get(machine_id, {}), today) if show_history else ()
+                        days_of(machine_daily.get(machine_id, {}), today) if show_history else ()
                     ),
                 )
             )

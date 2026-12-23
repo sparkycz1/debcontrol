@@ -131,18 +131,18 @@ async def test_cards_view_shows_latest_cpu_and_ram_usage(client, db_session_fact
     assert "CPU: 13%" in response.text or "CPU: 12%" in response.text
 
 
-async def test_table_and_list_views_never_query_monitoring_samples(client, db_session_factory):
-    """The latest-sample query only runs for Cards — no reason to pay for
-    it in Table/List, which don't display it."""
+async def test_list_view_never_queries_monitoring_samples(client, db_session_factory):
+    """The load of each machine is only read for Table and Cards; List
+    doesn't show it."""
     await client.get("/machines/new")
     csrf_token = client.cookies.get("csrftoken")
     machine_id = await _create_machine(client, csrf_token, name="no-usage-shown")
     await _add_monitoring_sample(db_session_factory, machine_id)
 
-    for mode in ("table", "list"):
+    for mode, shown in (("table", True), ("list", False)):
         await client.post(
             "/machines/view-mode",
             data={"view": mode, "next": "/machines", "csrf_token": csrf_token},
         )
         response = await client.get("/machines")
-        assert "usage-bar" not in response.text, mode
+        assert ("usage-bar" in response.text) is shown, mode

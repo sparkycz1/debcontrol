@@ -129,6 +129,12 @@ history around v0.19.0/v0.19.1).
   `.options(*without_details(...))` (`app/db/machine_columns.py`) to a
   `select(Machine)` for a page or sweep over many machines, naming the
   large columns it does read; any other one raises when touched.
+  `tests/test_page_budgets.py` opens the list pages with 300 machines and
+  fails when one makes more queries or parses more JSON than its budget; add
+  a new page over many machines there.
+- **A setting can be found by name.** A new field on a Settings tab gets an
+  `id` and an entry in `app/services/settings_index.py` (the search on that
+  page, the command palette, the API); a test fails without it.
 - **One action, three callers, one code path.** A machine/group action
   (system update, power, a custom command) lives once in
   `app/services/machine_actions.py` and is called identically by a human's

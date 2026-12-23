@@ -19,6 +19,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.machine_columns import without_details
 from app.db.models.machine import Machine
 from app.db.models.user import User
 from app.services.access_scope import machines_visible_to
@@ -118,7 +119,10 @@ async def inventory(db: AsyncSession, user: User) -> list[InventoryRow]:
     end recorded last."""
     query = await machines_visible_to(db, user)
     result = await db.execute(
-        query.where(Machine.is_physical.is_not(False)).order_by(Machine.name).limit(_MAX_LISTED)
+        query.options(*without_details())
+        .where(Machine.is_physical.is_not(False))
+        .order_by(Machine.name)
+        .limit(_MAX_LISTED)
     )
     today = datetime.now().date()
     rows = [InventoryRow(m, warranty_days_left(m, today)) for m in result.scalars().all()]

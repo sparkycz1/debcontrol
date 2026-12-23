@@ -1,4 +1,4 @@
-  <section class="panel">
+  <section class="panel" id="sign-in">
     <h2>{{ t(request, "settings.security.sign_in") }}</h2>
     <p class="hint">{{ t(request, "settings.security.sign_in_hint") }}</p>
 
@@ -37,7 +37,7 @@
     </form>
   </section>
 
-  <section class="panel">
+  <section class="panel" id="second-factor">
     <h2>{{ t(request, "settings.security.second_factor") }}</h2>
     {% if users_without_second_factor %}
       <p class="hint">{{ t(request, "settings.security.second_factor_missing_hint") }}</p>
@@ -52,7 +52,7 @@
     {% endif %}
   </section>
 
-  <section class="panel">
+  <section class="panel" id="audit-log">
     <h2>{{ t(request, "settings.security.audit_log") }}</h2>
 
     <p class="hint">
@@ -90,13 +90,13 @@
     </p>
   </section>
 
-<section class="panel">
+<section class="panel" id="terminal-recording">
   <h2>{{ t(request, "settings.recording.heading") }}</h2>
   <p class="hint">{{ t(request, "settings.recording.hint") }}</p>
   <form method="post" action="/settings/terminal-recording" class="form" autocomplete="off">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <label>
-      <input type="checkbox" name="enabled" value="1" {% if app_settings.terminal_recording_enabled %}checked{% endif %}>
+      <input type="checkbox" id="terminal_recording_enabled" name="enabled" value="1" {% if app_settings.terminal_recording_enabled %}checked{% endif %}>
       {{ t(request, "settings.recording.enable") }}
     </label>
     <label for="terminal_recording_retention_days">{{ t(request, "settings.recording.keep_days") }}</label>

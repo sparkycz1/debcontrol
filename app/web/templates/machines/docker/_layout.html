@@ -19,7 +19,7 @@
 
   <nav class="tab-nav tab-nav-sub" aria-label="{{ t(request, 'machine.tab.docker') }}">
     {% for key, label, url in subnav %}
-      <a href="{{ url }}" {% if key == active_sub %}class="active" aria-current="page"{% endif %}>{{ label }}</a>
+      <a href="{{ url }}" class="{{ 'tab-group-start' if key in subnav_group_starts else '' }}{{ ' active' if key == active_sub else '' }}" {% if key == active_sub %}aria-current="page"{% endif %}>{{ label }}</a>
     {% endfor %}
   </nav>
 

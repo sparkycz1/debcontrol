@@ -27,7 +27,6 @@ from app.db.machine_columns import without_details
 from app.db.models.audit_log import AuditOutcome
 from app.db.models.machine import AuthMethod, Machine
 from app.db.models.machine_group import MachineGroup
-from app.db.models.machine_monitoring_sample import MachineMonitoringSample
 from app.db.models.machine_update_run import UpgradeStrategy
 from app.db.models.pending_machine import PendingMachine
 from app.db.models.user import User
@@ -41,7 +40,7 @@ from app.services.access_scope import (
     machines_visible_to,
     visible_machines_by_ids,
 )
-from app.services.fleet_overview import latest_monitoring_samples
+from app.services.fleet_overview import latest_loads
 from app.services.machine_actions import (
     send_power_to_machines,
     trigger_check_updates,
@@ -117,15 +116,6 @@ async def _get_pending_machines(db: AsyncSession) -> list[PendingMachine]:
     return list(result.scalars().all())
 
 
-async def _get_latest_monitoring_by_machine(
-    db: AsyncSession, machine_ids: list[uuid.UUID]
-) -> dict[uuid.UUID, MachineMonitoringSample]:
-    """The Cards view's small CPU/RAM indicator — the latest sample per
-    machine on the current page, one batched query (see
-    `app.services.fleet_overview.latest_monitoring_samples`)."""
-    return await latest_monitoring_samples(db, machine_ids)
-
-
 # The machines list used to load every row unconditionally — fine at a
 # handful of machines, but at fleet sizes in the hundreds/thousands this
 # page was one unbounded `SELECT *` and a multi-thousand-row HTML response
@@ -170,11 +160,7 @@ async def list_machines(
     if view_mode not in _MACHINE_VIEW_MODES:
         view_mode = "table"
 
-    latest_monitoring = (
-        await _get_latest_monitoring_by_machine(db, [m.id for m in machines])
-        if view_mode == "cards"
-        else {}
-    )
+    loads = await latest_loads(db, [m.id for m in machines]) if view_mode != "list" else {}
 
     csrf_token, new_cookie = get_or_create_csrf_token(request)
     response = templates.TemplateResponse(
@@ -199,7 +185,7 @@ async def list_machines(
             "page": page,
             "has_more": has_more,
             "view_mode": view_mode,
-            "latest_monitoring": latest_monitoring,
+            "loads": loads,
             "csrf_token": csrf_token,
             "bulk_error": read_flash(request, "bulk_error"),
             "bulk_notice": read_flash(request, "bulk_notice"),
@@ -616,7 +602,7 @@ async def export_machine_inventory(
     same data is available as JSON from `GET /api/v1/machines`."""
     tag_mode = tag_mode if tag_mode == "and" else "or"
     query = (await machines_visible_to(db, current_user)).options(
-        selectinload(Machine.group), selectinload(Machine.tags)
+        selectinload(Machine.group), selectinload(Machine.tags), *without_details()
     )
     if q.strip():
         query = query.where(machine_search_clause(q))
