@@ -19,7 +19,8 @@ from app.db.models.role import Permission, Role, RolePermission
 from app.db.session import get_db
 from app.schemas.role import RoleSave
 from app.schemas.role_config import RoleConfigExport
-from app.services.role_config import export_role_config, import_role_config
+from app.services import role_grants
+from app.services.role_config import export_role_config, import_role_config, known_permissions
 
 router = APIRouter(prefix="/api/v1/roles")
 
@@ -39,6 +40,9 @@ async def import_role_config_api(
     request: Request, payload: RoleConfigExport, db: AsyncSession = Depends(get_db)
 ) -> dict[str, object]:
     """The API equivalent of `POST /roles/config/import`."""
+    await role_grants.require_permissions(
+        db, request, known_permissions(payload), label="role import"
+    )
     result = await import_role_config(db, payload)
     await log_event(
         db,
@@ -55,6 +59,7 @@ def _role_to_dict(role: Role) -> dict[str, object]:
         "id": str(role.id),
         "name": role.name,
         "description": role.description,
+        "require_totp": role.require_totp,
         "permissions": sorted(p.value for p in role.permissions),
         "user_count": len(role.users),
     }
@@ -85,7 +90,10 @@ async def get_role_api(role_id: uuid.UUID, db: AsyncSession = Depends(get_db)) -
 async def create_role_api(
     request: Request, payload: RoleSave, db: AsyncSession = Depends(get_db)
 ) -> dict[str, object]:
-    role = Role(name=payload.name, description=payload.description)
+    await role_grants.require_permissions(db, request, payload.permissions, label=payload.name)
+    role = Role(
+        name=payload.name, description=payload.description, require_totp=payload.require_totp
+    )
     role.permission_grants = [RolePermission(permission=p) for p in payload.permissions]
     db.add(role)
     try:
@@ -114,6 +122,8 @@ async def update_role_api(
     request: Request, role_id: uuid.UUID, payload: RoleSave, db: AsyncSession = Depends(get_db)
 ) -> dict[str, object]:
     role = await _get_role_or_404(role_id, db)
+    await role_grants.require_role(db, request, role)
+    await role_grants.require_permissions(db, request, payload.permissions, label=role.name)
 
     if (
         Permission.USER_MANAGE in role.permissions
@@ -133,6 +143,9 @@ async def update_role_api(
 
     role.name = payload.name
     role.description = payload.description
+    if "require_totp" in payload.model_fields_set:
+        # Left alone when a caller written before this field doesn't send it.
+        role.require_totp = payload.require_totp
     role.permission_grants = [RolePermission(permission=p) for p in payload.permissions]
 
     try:
@@ -162,6 +175,7 @@ async def delete_role_api(
     request: Request, role_id: uuid.UUID, db: AsyncSession = Depends(get_db)
 ) -> Response:
     role = await _get_role_or_404(role_id, db)
+    await role_grants.require_role(db, request, role)
     if role.users:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,

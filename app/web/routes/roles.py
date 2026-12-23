@@ -31,7 +31,8 @@ from app.db.models.role import Permission, Role, RolePermission
 from app.db.session import get_db
 from app.schemas.role import RoleSave
 from app.schemas.role_config import RoleConfigExport
-from app.services.role_config import export_role_config, import_role_config
+from app.services import role_grants
+from app.services.role_config import export_role_config, import_role_config, known_permissions
 from app.web.templating import t, templates
 
 router = APIRouter(
@@ -63,18 +64,29 @@ def _permissions_from_values(values: list[str]) -> list[Permission]:
 async def list_roles(request: Request, db: AsyncSession = Depends(get_db)) -> Response:
     result = await db.execute(select(Role).options(selectinload(Role.users)).order_by(Role.name))
     roles = result.scalars().all()
+    limit = await role_grants.grantable(db, request.state.user)
     return templates.TemplateResponse(
-        request, "roles/list.html", {"roles": roles, "csrf_token": request.state.csrf_token}
+        request,
+        "roles/list.html",
+        {
+            "roles": roles,
+            # Roles this manager may not touch (`app.services.role_grants`).
+            "beyond_ids": {
+                r.id for r in roles if not role_grants.is_within(r.permissions, limit)
+            },
+            "csrf_token": request.state.csrf_token,
+        },
     )
 
 
 @router.get("/new")
-async def new_role_form(request: Request) -> Response:
+async def new_role_form(request: Request, db: AsyncSession = Depends(get_db)) -> Response:
     return templates.TemplateResponse(
         request,
         "roles/new.html",
         {
             "all_permissions": list(Permission),
+            "grantable": await role_grants.grantable(db, request.state.user),
             "errors": [],
             "form": {"name": "", "description": "", "permissions": [], "require_totp": False},
             "csrf_token": request.state.csrf_token,
@@ -110,6 +122,7 @@ async def create_role(request: Request, db: AsyncSession = Depends(get_db)) -> R
             "roles/new.html",
             {
                 "all_permissions": list(Permission),
+                "grantable": await role_grants.grantable(db, request.state.user),
                 "errors": [str(exc)],
                 "form": {
                     "name": name,
@@ -122,6 +135,7 @@ async def create_role(request: Request, db: AsyncSession = Depends(get_db)) -> R
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         )
 
+    await role_grants.require_permissions(db, request, payload.permissions, label=payload.name)
     role = Role(
         name=payload.name, description=payload.description, require_totp=payload.require_totp
     )
@@ -136,6 +150,7 @@ async def create_role(request: Request, db: AsyncSession = Depends(get_db)) -> R
             "roles/new.html",
             {
                 "all_permissions": list(Permission),
+                "grantable": await role_grants.grantable(db, request.state.user),
                 "errors": [f'A role named "{payload.name}" already exists.'],
                 "form": {
                     "name": name,
@@ -233,6 +248,9 @@ async def import_role_config_submit(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         )
 
+    await role_grants.require_permissions(
+        db, request, known_permissions(payload), label=t(request, "role.config_import.title")
+    )
     result = await import_role_config(db, payload)
 
     await log_event(
@@ -255,12 +273,14 @@ async def edit_role_form(
     request: Request, role_id: uuid.UUID, db: AsyncSession = Depends(get_db)
 ) -> Response:
     role = await _get_role_or_404(role_id, db)
+    await role_grants.require_role(db, request, role)
     return templates.TemplateResponse(
         request,
         "roles/edit.html",
         {
             "role": role,
             "all_permissions": list(Permission),
+            "grantable": await role_grants.grantable(db, request.state.user),
             "current_permissions": role.permissions,
             "require_totp": role.require_totp,
             "errors": [],
@@ -274,19 +294,21 @@ async def update_role(
     request: Request, role_id: uuid.UUID, db: AsyncSession = Depends(get_db)
 ) -> Response:
     role = await _get_role_or_404(role_id, db)
+    await role_grants.require_role(db, request, role)
     form = await request.form()
     name = str(form.get("name", ""))
     description = str(form.get("description", ""))
     permission_values = [str(v) for v in form.getlist("permissions")]
     require_totp = bool(form.get("require_totp", ""))
 
-    def _rerender(errors: list[str], status_code: int) -> Response:
+    async def _rerender(errors: list[str], status_code: int) -> Response:
         return templates.TemplateResponse(
             request,
             "roles/edit.html",
             {
                 "role": role,
                 "all_permissions": list(Permission),
+                "grantable": await role_grants.grantable(db, request.state.user),
                 "current_permissions": set(_permissions_from_values(permission_values)),
                 "require_totp": require_totp,
                 "errors": errors,
@@ -303,7 +325,9 @@ async def update_role(
             require_totp=require_totp,
         )
     except ValueError as exc:
-        return _rerender([str(exc)], status.HTTP_422_UNPROCESSABLE_CONTENT)
+        return await _rerender([str(exc)], status.HTTP_422_UNPROCESSABLE_CONTENT)
+
+    await role_grants.require_permissions(db, request, payload.permissions, label=role.name)
 
     if (
         Permission.USER_MANAGE in role.permissions
@@ -313,7 +337,7 @@ async def update_role(
             db, Permission.USER_MANAGE, excluding_role_id=role.id
         )
         if remaining == 0:
-            return _rerender(
+            return await _rerender(
                 [
                     "Can't remove 'user.manage' from this role — no other active account "
                     "would be able to manage users afterwards."
@@ -330,7 +354,7 @@ async def update_role(
         await db.commit()
     except IntegrityError:
         await db.rollback()
-        return _rerender(
+        return await _rerender(
             [f'A role named "{payload.name}" already exists.'], status.HTTP_409_CONFLICT
         )
 
@@ -351,6 +375,7 @@ async def delete_role(
     request: Request, role_id: uuid.UUID, db: AsyncSession = Depends(get_db)
 ) -> Response:
     role = await _get_role_or_404(role_id, db)
+    await role_grants.require_role(db, request, role)
     if role.users:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,

@@ -11,7 +11,8 @@ Where the entries come from:
 - endpoint checks that are down, and certificates about to expire
   (`app.services.endpoint_checks`), unless acknowledged;
 - debcontrol itself: a failed automatic backup or a failed upkeep of the
-  configuration backups, and background jobs that crashed — only for an
+  configuration backups, background jobs that crashed, and forwarded
+  addresses believed from anyone (`app.services.proxy_trust`) — only for an
   account with `settings.view`.
 
 An action is offered only to an account whose permissions allow it; every
@@ -38,7 +39,7 @@ from app.db.models.machine import Machine
 from app.db.models.role import Permission
 from app.db.models.user import User
 from app.i18n import DEFAULT_LOCALE_CODE, get_locale, translate
-from app.services import acknowledgements, machine_health
+from app.services import acknowledgements, machine_health, proxy_trust
 from app.services.access_scope import allowed_group_ids
 from app.services.machine_health import Finding, HealthView
 
@@ -276,6 +277,8 @@ async def _app_entries(db: AsyncSession) -> list[Entry]:
             )
         )
     ).scalar_one()
+    if proxy_trust.find() is not None:
+        add("proxy_trust", "attention.proxy_trust", "/health/problems#proxy-trust", {})
     if crashed:
         add("jobs", "attention.jobs_failing", "/health/problems", {"count": crashed})
     return entries

@@ -125,6 +125,7 @@
             title="{{ t(request, 'palette.open') }}" aria-label="{{ t(request, 'palette.open') }}"
             aria-haspopup="dialog" aria-controls="command-palette"><kbd>Ctrl</kbd> <kbd>K</kbd></button>
     <div class="site-header-user">
+      {% if current_user.has_permission('machine.view') %}{% include "partials/tasks_badge.html" %}{% endif %}
       {% set current_theme = ui_theme(request) %}
       {% set next_theme = ui_theme_next[current_theme] %}
       {% set next_theme_label = t(request, 'theme.' ~ next_theme) %}

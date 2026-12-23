@@ -39,6 +39,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute
 
+from app import audit_repeats
 from app.db.models.audit_log import (
     CHAIN_STATE_SINGLETON_ID,
     AuditChainState,
@@ -185,12 +186,25 @@ async def log_event(
     `actor=` explicitly only for the pre-login exception (a failed login
     attempt itself has no session to read a user from) or a background
     job's fixed label.
+
+    A refusal or failure with nobody signed in is merged when one address
+    repeats it (`app.audit_repeats`).
     """
     resolved_ip = client_ip(request) if request is not None else ip_address
     if actor is None and request is not None:
         request_user = getattr(request.state, "user", None)
         if request_user is not None:
             actor = request_user.username
+    if request is not None and actor is None and outcome != AuditOutcome.SUCCESS:
+        # Nobody signed in, nothing achieved: anyone can cause as many of
+        # these as they like (`app.audit_repeats`).
+        repeats = await audit_repeats.seen(request, resolved_ip, action)
+        if repeats is not None and repeats > audit_repeats.LISTED:
+            if not audit_repeats.is_milestone(repeats):
+                return
+            text = _storable(summary, _limit(AuditLogEntry.summary) - 120)
+            summary = text + audit_repeats.note(repeats)
+            details = {**(details or {}), "repeated": repeats}
     target_id_str = str(target_id) if target_id is not None else None
     entry_id = uuid.uuid4()
     created_at = datetime.now(UTC)

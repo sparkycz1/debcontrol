@@ -39,6 +39,7 @@ class TuneUpRun(Base):
     __tablename__ = "tune_up_runs"
     __table_args__ = (
         Index("ix_tune_up_runs_batch_id", "batch_id"),
+        Index("ix_tune_up_runs_created_at", "created_at"),
         Index(
             "ix_tune_up_runs_open",
             "status",

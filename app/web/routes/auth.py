@@ -55,13 +55,13 @@ from app.auth.sessions import (
     create_webauthn_challenge_ticket,
     get_valid_session,
     read_pending_totp_ticket,
-    read_webauthn_challenge_ticket,
     revoke_all_sessions_for_user,
     revoke_session,
     set_pending_totp_cookie,
     set_session_cookie,
     set_webauthn_challenge_cookie,
     stop_impersonation,
+    take_webauthn_challenge,
 )
 from app.auth.webauthn import WebAuthnError
 from app.core.app_settings import get_or_create_app_settings
@@ -557,11 +557,10 @@ async def login_webauthn_verify(
 ) -> Response:
     next_url = _safe_next(next)
     user, is_second_factor = await _resolve_webauthn_login_user(request, db, username)
-    challenge_ticket = request.cookies.get(WEBAUTHN_CHALLENGE_COOKIE_NAME)
-    challenge_info = (
-        read_webauthn_challenge_ticket(challenge_ticket, purpose="authenticate")
-        if challenge_ticket
-        else None
+    challenge_info = await take_webauthn_challenge(
+        request.app.state.redis,
+        request.cookies.get(WEBAUTHN_CHALLENGE_COOKIE_NAME),
+        purpose="authenticate",
     )
     if user is None or challenge_info is None or challenge_info[0] != user.id:
         response = RedirectResponse(url="/login", status_code=status.HTTP_303_SEE_OTHER)
@@ -832,6 +831,9 @@ async def _render_account(
         "errors": errors or [],
         "unused_recovery_codes": unused_recovery_codes,
         "min_password_length": MIN_PASSWORD_LENGTH,
+        "password_due": (
+            user.must_change_password and request.state.session.impersonator_id is None
+        ),
         "api_tokens": list(tokens_result.scalars().all()),
         "token_groups": list(
             (
@@ -982,6 +984,9 @@ async def change_own_password(
         errors.append(t(request, "account.error.current_password_wrong"))
     elif new_password != confirm_password:
         errors.append(t(request, "account.error.password_mismatch"))
+    elif user.must_change_password and new_password == current_password:
+        # Whoever set it still knows it.
+        errors.append(t(request, "account.error.password_same"))
     elif len(new_password) < MIN_PASSWORD_LENGTH:
         errors.append(t(request, "account.error.password_too_short", min=MIN_PASSWORD_LENGTH))
 
@@ -1197,11 +1202,10 @@ async def webauthn_register_verify(
 ) -> Response:
     user = await db.get(User, current_user.id)
     assert user is not None
-    challenge_ticket = request.cookies.get(WEBAUTHN_CHALLENGE_COOKIE_NAME)
-    challenge_info = (
-        read_webauthn_challenge_ticket(challenge_ticket, purpose="register")
-        if challenge_ticket
-        else None
+    challenge_info = await take_webauthn_challenge(
+        request.app.state.redis,
+        request.cookies.get(WEBAUTHN_CHALLENGE_COOKIE_NAME),
+        purpose="register",
     )
     if challenge_info is None or challenge_info[0] != user.id:
         return await _render_account(

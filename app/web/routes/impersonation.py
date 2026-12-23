@@ -51,6 +51,7 @@ from app.core.csrf import verify_csrf
 from app.db.models.role import Permission
 from app.db.models.user import User
 from app.db.session import get_db
+from app.services import role_grants
 
 router = APIRouter(dependencies=[Depends(require_permission(Permission.USER_IMPERSONATE))])
 
@@ -91,6 +92,8 @@ async def start_impersonating(
             status.HTTP_400_BAD_REQUEST,
             detail="Can't impersonate an account that can itself impersonate others.",
         )
+
+    await role_grants.require_accounts(db, request, [target])
 
     raw_admin_token = request.cookies.get(SESSION_COOKIE_NAME)
     if raw_admin_token is None:

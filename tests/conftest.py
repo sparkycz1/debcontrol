@@ -169,7 +169,11 @@ class FakeRedis:
     async def get(self, key: str) -> str | None:
         return self._values.get(key)
 
-    async def set(self, key: str, value: str, ex: int | None = None) -> bool:
+    async def set(
+        self, key: str, value: str, ex: int | None = None, nx: bool = False
+    ) -> bool | None:
+        if nx and key in self._values:
+            return None
         self._values[key] = value
         return True
 

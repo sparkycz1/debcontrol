@@ -20,7 +20,7 @@ from app.core.csrf import verify_csrf
 from app.db.models.role import Permission
 from app.db.models.user import User
 from app.db.session import get_db
-from app.services import attention, background_problems, machine_health
+from app.services import attention, background_problems, machine_health, proxy_trust
 from app.services.access_scope import allowed_group_ids
 from app.web.routes.health_tune_up import health_tabs
 from app.web.templating import templates
@@ -137,6 +137,7 @@ async def background_problems_page(
             "rows": rows,
             "open_count": sum(1 for r in rows if r.problem.resolved_at is None),
             "only": only,
+            "proxy_trust": proxy_trust.find() if include_fleet and only is None else None,
             "tabs": health_tabs(request),
             "active_tab": "problems",
         },

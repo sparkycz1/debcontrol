@@ -162,7 +162,8 @@ async def test_ping_all_machines_publishes_a_status_event_per_checked_machine(
 
     await jobs._ping_all_machines()
 
-    assert [json.loads(m)["kind"] for _c, m in published] == ["status"]
+    # The machine's own page, and the list: its state was unknown before.
+    assert [json.loads(m)["kind"] for _c, m in published] == ["status", "status"]
 
 
 @pytest.mark.parametrize("kind", ["updates", "docker", "update-run", "audit"])

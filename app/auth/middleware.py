@@ -40,7 +40,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 
 from app.ai.config import ai_chat_available
 from app.audit import client_ip
-from app.auth import second_factor, session_policy
+from app.auth import password_change, second_factor, session_policy
 from app.auth.sessions import SESSION_COOKIE_NAME, get_valid_session
 from app.core.config import get_settings
 from app.core.csrf import get_or_create_csrf_token, set_csrf_cookie
@@ -99,6 +99,11 @@ _TOTP_ENROLL_ALLOWLIST = frozenset(
 )
 
 
+# Reachable while the account must still replace a password an administrator
+# chose (`app.auth.password_change`): the form for it, and signing out.
+_PASSWORD_CHANGE_ALLOWLIST = frozenset({"/account", "/account/password", "/logout"})
+
+
 def _shows_menu(request: Request) -> bool:
     return (
         request.method == "GET"
@@ -145,12 +150,13 @@ def _redirect_to_login(request: Request) -> Response:
     return RedirectResponse(url=login_url, status_code=status.HTTP_303_SEE_OTHER)
 
 
-def _redirect_to_totp_enroll(request: Request) -> Response:
-    enroll_url = "/account/totp/enroll"
+def _redirect_to_owed_step(request: Request, url: str) -> Response:
+    """Off to `url`, where the account finishes what it owes before it may
+    do anything else."""
     if request.headers.get("HX-Request") == "true":
         # Same reasoning as `_redirect_to_login` above.
-        return Response(status_code=status.HTTP_200_OK, headers={"HX-Redirect": enroll_url})
-    return RedirectResponse(url=enroll_url, status_code=status.HTTP_303_SEE_OTHER)
+        return Response(status_code=status.HTTP_200_OK, headers={"HX-Redirect": url})
+    return RedirectResponse(url=url, status_code=status.HTTP_303_SEE_OTHER)
 
 
 async def require_auth(
@@ -232,8 +238,16 @@ async def require_auth(
             session.user.locale, default=get_settings().default_locale
         )
 
-        if enrollment_required and request.url.path not in _TOTP_ENROLL_ALLOWLIST:
-            response = _redirect_to_totp_enroll(request)
+        # The password first: the second factor is confirmed with it, and an
+        # account that owes both would otherwise be sent in circles.
+        owed_step = None
+        if password_change.is_due_for_session(session):
+            if request.url.path not in _PASSWORD_CHANGE_ALLOWLIST:
+                owed_step = "/account"
+        elif enrollment_required and request.url.path not in _TOTP_ENROLL_ALLOWLIST:
+            owed_step = "/account/totp/enroll"
+        if owed_step is not None:
+            response = _redirect_to_owed_step(request, owed_step)
             if new_csrf_cookie:
                 set_csrf_cookie(response, new_csrf_cookie)
             return response

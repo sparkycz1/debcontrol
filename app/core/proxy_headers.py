@@ -42,13 +42,15 @@ its port is also exposed) could make every brute-force attempt look
 like a different source and defeat it entirely. So this only takes
 effect when explicitly turned on — and turning it on is only actually
 safe once `TRUSTED_PROXY_IPS` is narrowed to your real proxy's own
-address rather than left at the default `"*"`, which this module can't
-enforce for you. See `Settings.trust_forwarded_for`'s own docstring.
+address rather than left at the default `"*"`. This module can't enforce
+that for you, but Health → Problems says so (`app.services.proxy_trust`),
+naming the proxy it has seen. See `Settings.trust_forwarded_for`'s own docstring.
 """
 
 from __future__ import annotations
 
 import ipaddress
+from collections import Counter
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -58,6 +60,19 @@ Send = Callable[[Any], Awaitable[None]]
 ASGIApp = Callable[[Scope, Receive, Send], Awaitable[None]]
 
 _WS_SCHEME_FOR = {"http": "ws", "https": "wss"}
+
+
+# Who called this process directly with an `X-Forwarded-For`, while anybody's
+# is believed: the address to suggest for `TRUSTED_PROXY_IPS`
+# (`app.services.proxy_trust`). Bounded: a flood from many addresses must
+# not grow it.
+forwarding_peers: Counter[str] = Counter()
+_MAX_PEERS = 64
+
+
+def _note_forwarding_peer(peer: str) -> None:
+    if peer in forwarding_peers or len(forwarding_peers) < _MAX_PEERS:
+        forwarding_peers[peer] += 1
 
 
 def _first_forwarded_value(scope: Scope, header_name: bytes) -> str | None:
@@ -158,6 +173,8 @@ class ProxyHeadersMiddleware:
             forwarded_for = self._client_address(scope)
             if forwarded_for:
                 original_client = scope.get("client")
+                if self.trust_all and original_client:
+                    _note_forwarding_peer(original_client[0])
                 port = original_client[1] if original_client else 0
                 scope["client"] = (forwarded_for, port)
 

@@ -1,0 +1,49 @@
+{# The list on /tasks. Asks again on every "a job moved on" doorbell, and
+   now and then for the kinds that ring none. #}
+<div id="tasks-panel" data-live-doorbell
+     hx-get="/tasks/panel?view={{ view }}&amp;kind={{ kind }}"
+     hx-trigger="every 20s, live-update-run from:body throttle:2s, live-docker from:body throttle:2s, live-tune-up from:body throttle:2s, live-audit from:body throttle:2s, live-runbook from:body throttle:2s"
+     hx-swap="outerHTML">
+  {% if tasks %}
+    <div class="monitoring-table-wrap table-cards-wrap">
+      <table class="data-table table-cards tasks-table">
+        <thead>
+          <tr>
+            <th>{{ t(request, "tasks.col.state") }}</th>
+            <th>{{ t(request, "tasks.col.what") }}</th>
+            <th>{{ t(request, "tasks.col.machine") }}</th>
+            <th>{{ t(request, "tasks.col.when") }}</th>
+            <th>{{ t(request, "tasks.col.took") }}</th>
+            <th>{{ t(request, "tasks.col.by") }}</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for task in tasks %}
+            <tr>
+              <td data-label="{{ t(request, 'tasks.col.state') }}">
+                <span class="badge badge-{{ {'done': 'ok', 'failed': 'error', 'cancelled': 'done'}.get(task.state, 'warn') }}">{{ t(request, "tasks.state." ~ task.state) }}</span>
+              </td>
+              <td data-label="{{ t(request, 'tasks.col.what') }}">
+                <strong>{{ t(request, "docker.job.kind." ~ task.detail) if task.kind == 'docker' else t(request, "tasks.kind." ~ task.kind) }}</strong>
+                {% if task.kind == 'update' and task.detail %}<span class="table-muted">{{ t(request, "updates.strategy." ~ task.detail) }}</span>{% endif %}
+                {% if task.target %}<span class="cell-break">{{ task.target }}</span>{% endif %}
+                {% if task.error %}<div class="table-summary cell-break">{{ task.error | truncate(300) }}</div>{% endif %}
+              </td>
+              <td data-label="{{ t(request, 'tasks.col.machine') }}">
+                {% if task.machine_id %}<a href="/machines/{{ task.machine_id }}">{{ task.machine_name }}</a>{% else %}—{% endif %}
+              </td>
+              <td data-label="{{ t(request, 'tasks.col.when') }}">{{ (task.started_at or task.created_at) | ago }}</td>
+              <td data-label="{{ t(request, 'tasks.col.took') }}" class="cell-nowrap">{{ task.seconds | short_duration if task.seconds is not none else '—' }}</td>
+              <td data-label="{{ t(request, 'tasks.col.by') }}" class="cell-break">{{ task.started_by or '—' }}</td>
+              <td data-label=""><a href="{{ task.url }}">{{ t(request, "tasks.open") }}</a></td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if tasks | length >= limit %}<p class="hint">{{ t(request, "tasks.limited", count=limit) }}</p>{% endif %}
+  {% else %}
+    <div class="empty-state"><p>{{ t(request, "tasks.none." ~ view) }}</p></div>
+  {% endif %}
+</div>

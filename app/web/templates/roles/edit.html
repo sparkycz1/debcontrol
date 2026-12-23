@@ -43,6 +43,7 @@
       {% for permission in all_permissions %}
         <label class="permission-option">
           <input type="checkbox" name="permissions" value="{{ permission.value }}"
+                 {{ 'disabled' if permission not in grantable else '' }}
                  {{ 'checked' if permission in current_permissions else '' }}>
           <span>
             <strong>{{ t(request, "permission." ~ permission.value) }}</strong>

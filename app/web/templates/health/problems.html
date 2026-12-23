@@ -14,6 +14,20 @@
     <p><a href="/health/problems">{{ t(request, "background_problems.all_machines") }}</a></p>
   {% endif %}
 
+  {% if proxy_trust %}
+    <section class="panel" id="proxy-trust">
+      <h2>{{ t(request, "proxy_trust.heading") }}</h2>
+      <div class="alert alert-warn"><p>{{ t(request, "proxy_trust.risk") }}</p></div>
+      {% if proxy_trust.suggested %}
+        <p>{{ t(request, "proxy_trust.suggested", address=proxy_trust.suggested) }}</p>
+        <pre><code>TRUSTED_PROXY_IPS={{ proxy_trust.suggested }}</code></pre>
+      {% else %}
+        <p>{{ t(request, "proxy_trust.unknown") }}</p>
+      {% endif %}
+      <p class="hint">{{ t(request, "proxy_trust.how") }}</p>
+    </section>
+  {% endif %}
+
   <section class="panel">
     <h2>{{ t(request, "background_problems.open_heading", count=open_count) }}</h2>
     {% if rows %}

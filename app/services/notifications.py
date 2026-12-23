@@ -846,6 +846,43 @@ async def _withheld_by(
     return None
 
 
+async def _not_withheld(
+    db: AsyncSession,
+    rules: list[NotificationRule],
+    event_type: NotificationEventType,
+    machine: Machine | None,
+    check: EndpointCheck | None,
+    context: dict[str, Any] | None,
+    part_of: Machine | None,
+) -> list[NotificationRule]:
+    """The rules that may fire. Each of the others — inside a maintenance
+    window, about a problem someone has acknowledged, or told by `part_of`'s
+    own notification — is recorded as suppressed, so "why didn't this alert
+    go out" has an answer in the history."""
+    reason = await _withheld_by(db, event_type, machine, check, context)
+    withheld = rules
+    if reason is None:
+        if part_of is None:
+            return rules
+        reason = f'runs on "{part_of.name}", which reported it'
+        withheld = [rule for rule in rules if _rule_matches_scope(rule, part_of)]
+    db.add_all(
+        _delivery_log(
+            rule=rule,
+            rule_name=rule.name,
+            event_type=event_type.value,
+            channel=NotificationDeliveryChannel(rule.delivery_channel),
+            target=reason,
+            machine=machine,
+            status=NotificationDeliveryStatus.SUPPRESSED,
+            error=None,
+        )
+        for rule in withheld
+    )
+    await db.commit()
+    return [rule for rule in rules if rule not in withheld]
+
+
 async def _send_rule_emails(
     db: AsyncSession,
     app_settings: AppSettings,
@@ -955,6 +992,7 @@ async def notify(
     machine: Machine | None = None,
     context: dict[str, Any] | None = None,
     check: EndpointCheck | None = None,
+    part_of: Machine | None = None,
 ) -> None:
     """Fire `event_type` — find every enabled rule that lists it and whose
     scope includes `machine` (or has no scope at all), and deliver
@@ -970,33 +1008,19 @@ async def notify(
     (`NotificationRule.custom_template_id`), so two rules that both match
     this event for the same person are two legitimately different emails,
     not a duplicate to collapse. A rule with no `custom_template_id` uses
-    the shared per-event default/override exactly as before."""
+    the shared per-event default/override exactly as before.
+
+    `part_of` is the machine whose own notification of this event already
+    speaks for `machine` (the Proxmox VE host it went down with): rules that
+    one reaches are recorded as suppressed, the others fire as usual."""
     try:
         app_settings = await get_or_create_app_settings(db)
         rules = await _matching_rules(db, event_type, machine)
         if not rules:
             return
 
-        # Inside a maintenance window, or about a problem someone has
-        # acknowledged: nothing is sent, but each rule that would have
-        # fired is recorded as suppressed, so "why didn't this alert go
-        # out" has an answer in the history.
-        withheld_by = await _withheld_by(db, event_type, machine, check, context)
-        if withheld_by is not None:
-            db.add_all(
-                _delivery_log(
-                    rule=rule,
-                    rule_name=rule.name,
-                    event_type=event_type.value,
-                    channel=NotificationDeliveryChannel(rule.delivery_channel),
-                    target=withheld_by,
-                    machine=machine,
-                    status=NotificationDeliveryStatus.SUPPRESSED,
-                    error=None,
-                )
-                for rule in rules
-            )
-            await db.commit()
+        rules = await _not_withheld(db, rules, event_type, machine, check, context, part_of)
+        if not rules:
             return
 
         default_template = (

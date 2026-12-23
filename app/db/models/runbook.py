@@ -14,7 +14,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, ForeignKey, Index, String, Text, func
+from sqlalchemy import JSON, ForeignKey, Index, String, Text, func, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -56,7 +56,15 @@ class RunbookRun(Base):
     its record stays true after the runbook is edited or deleted."""
 
     __tablename__ = "runbook_runs"
-    __table_args__ = (Index("ix_runbook_runs_batch_id", "batch_id"),)
+    __table_args__ = (
+        Index("ix_runbook_runs_batch_id", "batch_id"),
+        Index("ix_runbook_runs_created_at", "created_at"),
+        Index(
+            "ix_runbook_runs_open",
+            "status",
+            postgresql_where=text("status IN ('pending', 'running')"),
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     runbook_id: Mapped[uuid.UUID | None] = mapped_column(

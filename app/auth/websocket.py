@@ -15,7 +15,7 @@ from fastapi import WebSocket, status
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth import second_factor, session_policy
+from app.auth import password_change, second_factor, session_policy
 from app.auth.sessions import SESSION_COOKIE_NAME, get_open_session, get_valid_session
 from app.auth.websocket_origin import is_same_origin
 from app.db.models.user import User
@@ -40,8 +40,8 @@ async def refuse(websocket: WebSocket, reason: str) -> None:
 async def signed_in_user(websocket: WebSocket) -> tuple[User, str] | None:
     """The account behind this connection and its raw session token, or None
     after closing the socket with the reason. The same conditions as for a
-    page: same origin, an allowed network, a valid session, and no second
-    factor still owed."""
+    page: same origin, an allowed network, a valid session, and neither a
+    password change nor a second factor still owed."""
     # Cross-site WebSocket hijacking guard — see `app.auth.websocket_origin`.
     if not is_same_origin(websocket.headers):
         await refuse(websocket, "Cross-origin request refused.")
@@ -57,6 +57,9 @@ async def signed_in_user(websocket: WebSocket) -> tuple[User, str] | None:
         session = await get_valid_session(db, raw_token)
         if session is None:
             await refuse(websocket, "Not authenticated.")
+            return None
+        if password_change.is_due_for_session(session):
+            await refuse(websocket, "Change your password first.")
             return None
         if await second_factor.is_missing(db, session.user):
             await refuse(websocket, "Set up two-factor authentication first.")
