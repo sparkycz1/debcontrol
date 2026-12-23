@@ -1,6 +1,6 @@
 [project]
 name = "debcontrol"
-version = "0.168.1"
+version = "1.0.0"
 description = "Web application for managing Debian machines over SSH"
 readme = "README.md"
 requires-python = ">=3.14"
@@ -9,8 +9,6 @@ license = { text = "PolyForm-Noncommercial-1.0.0" }
 dependencies = [
     "fastapi>=0.142.2",
     "uvicorn[standard]>=0.52.4",
-    # `openrouter` used to cap this at <2.13 (its 1.x releases up to
-    # 1.3.66); 1.3.76+ allows any pydantic 2.x, so the lock is on 2.14 now.
     "pydantic>=2.11.2",
     "pydantic-settings>=2.15.0",
     "sqlalchemy[asyncio]>=2.1.2",
@@ -56,7 +54,7 @@ dependencies = [
     # validation. Used together with Starlette's own SessionMiddleware (no
     # new dependency needed for that) to carry state/nonce across the
     # redirect to/from the provider.
-    "authlib>=1.8.0",
+    "authlib>=1.10.0",
     # HTTP client for this app's own outbound requests (notifications,
     # endpoint checks, the GeoIP download, OIDC discovery) and for Authlib:
     # authlib.integrations.starlette_client (app/auth/oidc.py) imports its

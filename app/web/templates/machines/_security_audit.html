@@ -265,7 +265,7 @@
             <tr>
               <th>{{ t(request, "security_audit.finding") }}</th>
               <th>{{ t(request, "security_audit.marked_by") }}</th>
-              <th></th>
+              <th><span class="visually-hidden">{{ t(request, 'docker.row_menu.heading') }}</span></th>
             </tr>
           </thead>
           <tbody>
@@ -327,8 +327,8 @@
   {% if audits | length > 1 or logged_ids %}
     <section class="panel">
       <h2>{{ t(request, "security_audit.history") }}</h2>
-      <div class="monitoring-table-wrap">
-        <table class="data-table">
+      <div class="monitoring-table-wrap table-cards-wrap">
+        <table class="data-table table-cards">
           <thead>
             <tr>
               <th>{{ t(request, "security_audit.when") }}</th>

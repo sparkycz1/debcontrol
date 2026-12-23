@@ -6,7 +6,7 @@
 {% macro topology_svg(request, topo) %}
   <div class="topology-wrap">
     <svg class="topology" viewBox="0 0 {{ topo.width }} {{ topo.height }}" width="{{ topo.width }}" height="{{ topo.height }}"
-         role="img" aria-label="{{ t(request, 'topology.aria') }}">
+         role="group" aria-label="{{ t(request, 'topology.aria') }}">
       {% for edge in topo.edges %}
         <path class="topo-edge{{ ' topo-edge-busy' if edge.rate and edge.rate > 1000000 else '' }}" d="{{ edge.path }}" stroke-width="{{ edge.width }}">
           <title>{{ edge.source }} → {{ edge.target }}: {{ edge.rate | net_rate(request) }}</title>

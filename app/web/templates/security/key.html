@@ -28,8 +28,8 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <input type="hidden" name="fingerprint" value="{{ fingerprint }}">
         {% set removable = can_remove and not key.own %}
-        <div class="monitoring-table-wrap">
-          <table class="data-table">
+        <div class="monitoring-table-wrap table-cards-wrap">
+          <table class="data-table table-cards">
             <thead>
               <tr>
                 {% if removable %}<th><input type="checkbox" data-select-all="machine_ids" checked aria-label="{{ t(request, 'access.remove.all') }}"></th>{% endif %}
@@ -67,8 +67,8 @@
   {% if removals %}
     <section class="panel" id="removals"{% if waiting %} hx-get="/security/access/key?fp={{ fingerprint | urlencode }}" hx-trigger="every 3s" hx-select="#removals" hx-swap="outerHTML"{% endif %}>
       <h2>{{ t(request, "access.remove.history") }}</h2>
-      <div class="monitoring-table-wrap">
-        <table class="data-table">
+      <div class="monitoring-table-wrap table-cards-wrap">
+        <table class="data-table table-cards">
           <thead>
             <tr>
               <th>{{ t(request, "access.when") }}</th>

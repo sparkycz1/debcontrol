@@ -25,14 +25,15 @@
   {% endif %}
 
   {% if recordings %}
-    <table class="data-table">
+    <div class="table-scroll table-cards-wrap">
+    <table class="data-table table-cards">
       <thead>
         <tr>
           <th>{{ t(request, "recordings.started") }}</th>
           <th>{{ t(request, "recordings.machine") }}</th>
           <th>{{ t(request, "recordings.user") }}</th>
           <th>{{ t(request, "recordings.duration") }}</th>
-          <th></th>
+          <th><span class="visually-hidden">{{ t(request, 'docker.row_menu.heading') }}</span></th>
         </tr>
       </thead>
       <tbody>
@@ -50,6 +51,7 @@
         {% endfor %}
       </tbody>
     </table>
+    </div>
     <div class="page-header-actions">
       {% set scope = ('&machine_id=' ~ machine_id) if machine_id else '' %}
       {% if page > 1 %}<a class="button button-secondary" href="/audit/terminal-recordings?page={{ page - 1 }}{{ scope }}">{{ t(request, "audit.newer") }}</a>{% endif %}

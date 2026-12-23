@@ -30,13 +30,14 @@
         <p class="hint">{{ t(request, "groups.detail.none_yet") }}</p>
       {% endif %}
     {% else %}
-      <table class="data-table">
+      <div class="table-scroll table-cards-wrap">
+      <table class="data-table table-cards">
         <thead>
           <tr>
             <th>{{ t(request, "machines.table.name") }}</th>
             <th>{{ t(request, "groups.detail.user") }}</th>
             <th>{{ t(request, "machines.table.updates") }}</th>
-            <th></th>
+            <th><span class="visually-hidden">{{ t(request, 'docker.row_menu.heading') }}</span></th>
           </tr>
         </thead>
         <tbody>
@@ -64,6 +65,7 @@
           {% endfor %}
         </tbody>
       </table>
+      </div>
     {% endif %}
   </section>
 

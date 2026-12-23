@@ -37,7 +37,7 @@
     <label for="auth_provider">{{ t(request, "users.table.login_method") }}</label>
     <select id="auth_provider" name="auth_provider" required>
       {% for provider in auth_providers %}
-        <option value="{{ provider.value }}" {{ 'selected' if form.auth_provider == provider else '' }}>{{ provider.value }}</option>
+        <option value="{{ provider.value }}" {{ 'selected' if form.auth_provider == provider else '' }}>{{ t(request, 'users.provider.' ~ provider.value) }}</option>
       {% endfor %}
     </select>
     <p class="hint">

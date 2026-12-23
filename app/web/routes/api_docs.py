@@ -11,11 +11,8 @@ of silent breakage this app's CSP has bitten before (see the terminal
 page's fixed inline-`style` bug in `wiki/Architecture`).
 
 Instead: `swagger-ui-dist` is vendored locally (same convention as htmx and
-xterm.js — see `app/web/static/js/swagger-ui-bundle.js`,
-`.../swagger-ui-standalone-preset.js` (the "StandaloneLayout" — the topbar
-and overall page chrome — ships as a separate bundle from swagger-ui-bundle.js
-itself, easy to miss since some examples online only load the one file) and
-`.../css/swagger-ui.css`, all pinned to the same exact version, no CDN
+xterm.js — see `app/web/static/js/swagger-ui-bundle.js` and
+`.../css/swagger-ui.css`, both pinned to the same exact version, no CDN
 reference at runtime), and this page is a plain Jinja template like every
 other page in the app, with its own external init script
 (`app/web/static/js/swagger-init.js`) instead of an inline one.

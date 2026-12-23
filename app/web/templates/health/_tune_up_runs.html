@@ -17,7 +17,8 @@
       {% if run.hold_order is not none and run.status == 'pending' %}<span class="hint">{{ t(request, "self_host.run_held") }}</span>{% endif %}
     </div>
     {% if run.error %}<p class="hint">{{ run.error }}</p>{% endif %}
-    <table class="data-table tune-up-steps">
+    <div class="table-scroll table-cards-wrap">
+    <table class="data-table table-cards tune-up-steps">
       <thead><tr>
         <th>{{ t(request, "tune_up.col.step") }}</th>
         <th>{{ t(request, "machines.table.status") }}</th>
@@ -55,5 +56,6 @@
         {% endfor %}
       </tbody>
     </table>
+    </div>
   {% endfor %}
 </div>

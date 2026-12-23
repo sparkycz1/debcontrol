@@ -23,7 +23,6 @@ async def test_api_docs_page_renders_for_a_logged_in_user(client):
     # Self-hosted assets only — no CDN reference, per this app's CSP.
     assert "cdn.jsdelivr.net" not in response.text
     assert "/static/js/swagger-ui-bundle.js" in response.text
-    assert "/static/js/swagger-ui-standalone-preset.js" in response.text
     assert "/static/css/swagger-ui.css" in response.text
 
 

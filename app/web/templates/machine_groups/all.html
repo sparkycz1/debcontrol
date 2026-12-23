@@ -30,7 +30,8 @@
       {% endif %}
     </div>
   {% else %}
-    <table class="data-table">
+    <div class="table-scroll table-cards-wrap">
+    <table class="data-table table-cards">
       <thead>
         <tr>
           <th>{{ t(request, "machines.table.name") }}</th>
@@ -74,6 +75,7 @@
         {% endfor %}
       </tbody>
     </table>
+    </div>
 
     {% if page > 1 or has_more %}
       <div class="page-header-actions">

@@ -12,10 +12,7 @@
 //    (`tr.group-row`); a heading with nothing visible under it hides,
 //    sorting by a column drops the grouping (style.css then shows each
 //    row's own stack line) and `[data-regroup="<table id>"]` brings it
-//    back;
-//  - `table.table-cards`: each cell gets its column's name as
-//    `data-label` (unless the template set one), which style.css shows
-//    in front of the value when a narrow screen turns rows into cards.
+//    back.
 //
 // Storage is a convenience only: when the browser refuses it, the table
 // simply starts unfiltered.
@@ -177,23 +174,7 @@
     }
   }
 
-  function labelCells(table) {
-    const head = table.tHead && table.tHead.rows[0];
-    if (!head) return;
-    const labels = Array.from(head.children).map((th) => th.textContent.trim());
-    Array.from(table.tBodies).forEach((body) => {
-      Array.from(body.rows).forEach((tr) => {
-        Array.from(tr.children).forEach((cell, index) => {
-          if (!cell.hasAttribute("data-label") && labels[index]) {
-            cell.setAttribute("data-label", labels[index]);
-          }
-        });
-      });
-    });
-  }
-
   function restoreAll(root) {
-    root.querySelectorAll("table.table-cards").forEach(labelCells);
     root.querySelectorAll("table[data-remember]").forEach(restore);
   }
 

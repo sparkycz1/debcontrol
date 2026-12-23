@@ -158,6 +158,7 @@
     <h2>{{ t(request, "nav.scheduling") }}</h2>
     <p class="hint">{{ t(request, "dashboard.scheduling.enabled_count", count=enabled_task_count) }}</p>
     {% if upcoming_tasks %}
+      <div class="table-scroll">
       <table class="data-table">
         <thead><tr><th>{{ t(request, "dashboard.scheduling.task") }}</th><th>{{ t(request, "dashboard.scheduling.next_run") }}</th></tr></thead>
         <tbody>
@@ -169,6 +170,7 @@
           {% endfor %}
         </tbody>
       </table>
+      </div>
     {% else %}
       <p class="hint">{{ t(request, "dashboard.scheduling.none_enabled") }}</p>
     {% endif %}
@@ -183,7 +185,8 @@
       <p class="hint">{{ t(request, "dashboard.activity.denied_count", count=recent_denied_count) }}</p>
     {% endif %}
     {% if recent_audit_entries %}
-      <table class="data-table">
+      <div class="table-scroll table-cards-wrap">
+      <table class="data-table table-cards">
         <thead><tr><th>{{ t(request, "dashboard.activity.when") }}</th><th>{{ t(request, "dashboard.activity.who") }}</th><th>{{ t(request, "dashboard.activity.action") }}</th><th>{{ t(request, "dashboard.activity.outcome") }}</th></tr></thead>
         <tbody>
           {% for entry in recent_audit_entries %}
@@ -200,6 +203,7 @@
           {% endfor %}
         </tbody>
       </table>
+      </div>
     {% else %}
       <p class="hint">{{ t(request, "dashboard.activity.none_yet") }}</p>
     {% endif %}
@@ -225,6 +229,7 @@
     <h2>{{ t(request, "dashboard.section.unusual") }}</h2>
     <p class="hint">{{ t(request, "dashboard.widget.unusual_hint") }}</p>
     {% if unusual_machines %}
+      <div class="table-scroll">
       <table class="data-table">
         <thead><tr><th>{{ t(request, "machines.table.name") }}</th><th>{{ t(request, "health.panel.problem") }}</th></tr></thead>
         <tbody>
@@ -236,6 +241,7 @@
           {% endfor %}
         </tbody>
       </table>
+      </div>
     {% else %}
       <p class="hint">{{ t(request, "dashboard.widget.unusual_none") }}</p>
     {% endif %}
@@ -251,6 +257,7 @@
         <div>
           <h3>{{ t(request, title_key) }}</h3>
           {% if rows %}
+            <div class="table-scroll">
             <table class="data-table">
               <tbody>
                 {% for r in rows %}
@@ -262,6 +269,7 @@
                 {% endfor %}
               </tbody>
             </table>
+            </div>
           {% else %}
             <p class="hint">{{ t(request, "dashboard.widget.no_readings") }}</p>
           {% endif %}
@@ -277,7 +285,8 @@
     <h2>{{ t(request, "dashboard.section.latency") }}</h2>
     {% if fleet_latency.measured %}
       <p class="hint">{{ t(request, "dashboard.widget.latency_average", ms=(fleet_latency.average_ms | round | int), count=fleet_latency.measured) }}</p>
-      <table class="data-table">
+      <div class="table-scroll table-cards-wrap">
+      <table class="data-table table-cards">
         <thead><tr>
           <th>{{ t(request, "machines.table.name") }}</th>
           <th class="num">{{ t(request, "dashboard.widget.internet") }}</th>
@@ -295,6 +304,7 @@
           {% endfor %}
         </tbody>
       </table>
+      </div>
     {% else %}
       <p class="hint">{{ t(request, "dashboard.widget.latency_none") }}</p>
     {% endif %}

@@ -32,10 +32,15 @@
     --color-accent: light-dark(#3763d6, #5b8fff);
     --color-accent-hover: light-dark(#2c52b8, #77a2ff);
     --color-accent-contrast: light-dark(#ffffff, #0b1020);
-    --color-danger: light-dark(#c8382f, #f0685f);
-    --color-danger-hover: light-dark(#a92e26, #f37f77);
-    --color-warn: light-dark(#9a6412, #e0ab4a);
-    --color-ok: light-dark(#1f8a5c, #46bf8a);
+    --color-danger: light-dark(#b52f27, #f47a72);
+    --color-warn: light-dark(#86540c, #e0ab4a);
+    --color-ok: light-dark(#17704a, #46bf8a);
+    /* What a button is filled with: dark enough for its white text (at
+       least 4.5:1), which the colours above are not in the dark theme. */
+    --color-accent-fill: light-dark(#3763d6, #3d6ee6);
+    --color-accent-fill-hover: light-dark(#2c52b8, #3560d0);
+    --color-danger-fill: light-dark(#c8382f, #c9423a);
+    --color-danger-fill-hover: light-dark(#a92e26, #b0382f);
 
     --radius-sm: 5px;
     --radius: 8px;
@@ -102,7 +107,7 @@ a:hover { color: var(--color-accent-hover); }
   position: absolute;
   top: -3rem;
   left: var(--space-3);
-  background: var(--color-accent);
+  background: var(--color-accent-fill);
   color: #fff;
   padding: var(--space-2) var(--space-4);
   border-radius: var(--radius-sm);
@@ -297,6 +302,7 @@ a:hover { color: var(--color-accent-hover); }
 .search-page-form { display: flex; gap: var(--space-2); margin-bottom: var(--space-4); max-width: 640px; }
 .search-page-form input {
   flex: 1;
+  min-width: 0;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
@@ -372,7 +378,8 @@ a:hover { color: var(--color-accent-hover); }
      the theme and the menu button stay in the bar. */
   .site-header-user .impersonation-tag,
   .site-header-user form[action="/logout"] { display: none; }
-  .site-search { flex: 1; }
+  .site-search { flex: 1; min-width: 0; }
+  .topbar { gap: var(--space-3); padding-inline: var(--space-3); }
   .site-search input { width: 100%; }
   .site-search input:focus-visible { width: 100%; }
 }
@@ -383,6 +390,8 @@ a:hover { color: var(--color-accent-hover); }
    collapse breakpoint for room on the smallest common screens (~360-480px
    wide phones in portrait). */
 @media (max-width: 480px) {
+  /* Room for the search box: the logo alone says where you are. */
+  .topbar .brand-word { display: none; }
   .container { padding: var(--space-4) var(--space-3); }
   .auth-page { padding: var(--space-4) var(--space-3); }
   h1 { font-size: 1.35rem; }
@@ -602,8 +611,12 @@ a:hover { color: var(--color-accent-hover); }
    which otherwise wraps its trailing controls onto a second line on a
    typical desktop viewport. */
 .container-wide {
-  max-width: 1400px;
+  /* The 1400px of a laptop, and more of a big monitor: a table with many
+     columns no longer scrolls sideways next to empty margins. */
+  max-width: clamp(1400px, 88vw, 1760px);
 }
+/* A paragraph stays readable on a wide page. */
+.container-wide > .hint, .container-wide > p { max-width: 100ch; }
 
 .site-footer {
   text-align: center;
@@ -686,7 +699,7 @@ a:hover { color: var(--color-accent-hover); }
   justify-content: center;
   gap: var(--space-2);
   padding: 0.5rem 1rem;
-  background: var(--color-accent);
+  background: var(--color-accent-fill);
   color: #fff;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
@@ -698,7 +711,7 @@ a:hover { color: var(--color-accent-hover); }
   transition: background var(--transition-fast), border-color var(--transition-fast),
     transform var(--transition-fast), box-shadow var(--transition-fast);
 
-  &:hover { background: var(--color-accent-hover); box-shadow: var(--shadow-sm); }
+  &:hover { background: var(--color-accent-fill-hover); box-shadow: var(--shadow-sm); }
   &:active { transform: translateY(1px); box-shadow: none; }
 }
 
@@ -709,8 +722,8 @@ a:hover { color: var(--color-accent-hover); }
 }
 .button-secondary:hover { background: var(--color-surface-raised); border-color: var(--color-muted); }
 
-.button-danger { background: var(--color-danger); }
-.button-danger:hover { background: var(--color-danger-hover); }
+.button-danger { background: var(--color-danger-fill); }
+.button-danger:hover { background: var(--color-danger-fill-hover); }
 
 .button:disabled,
 .button-disabled {
@@ -792,9 +805,11 @@ a:hover { color: var(--color-accent-hover); }
    (48.25rem is an 820px window minus the page padding), so the
    block+scroll form is scoped to that; a normal desktop table instead relies on cell
    content wrapping (the default table-layout algorithm) to stay within
-   its container without ever needing to overflow. */
+   its container without ever needing to overflow. Nearly every table is in a
+   `.table-scroll` (or another wrap) that scrolls instead, at any width, and
+   keeps its full width; this is for one that isn't. */
 @container main (width < 48.25rem) {
-  .data-table {
+  .data-table:not(.table-scroll > *, .monitoring-table-wrap > *, .table-cards-wrap > *) {
     display: block;
     overflow-x: auto;
   }
@@ -810,6 +825,15 @@ a:hover { color: var(--color-accent-hover); }
 .data-table td.cell-nowrap { white-space: nowrap; }
 /* A wide table that must never push the page itself sideways. */
 .table-scroll { overflow-x: auto; position: relative; }
+.cell-actions.actions-end { flex-wrap: nowrap; justify-content: flex-end; white-space: nowrap; }
+/* Actions and other cells under a heading without a name, once a row is a
+   card: on the left like everything else in it. */
+@container cards (width < 44rem) { .cell-actions.actions-end { justify-content: flex-start; } }
+.machine-name-cell { white-space: nowrap; }
+/* The machine list gives up what is a click away before it scrolls: the
+   Details link repeats the name's link, the hostname usually the name. */
+@container main (width < 66rem) { .machine-table .col-details { display: none; } }
+@container main (width < 58rem) { .machine-table .col-hostname { display: none; } }
 .row-muted { opacity: 0.6; }
 .stat-value small { display: block; font-size: 0.75rem; font-weight: 400; color: var(--color-muted); }
 
@@ -820,6 +844,14 @@ a:hover { color: var(--color-accent-hover); }
   letter-spacing: 0.03em;
   font-weight: 600;
   background: var(--color-surface-raised);
+}
+
+/* Half a 16:9 screen or a tablet: less air between the columns, and long
+   headings on two lines, so that more of a table fits without scrolling. */
+@container main (width < 74rem) {
+  .data-table th, .data-table td { padding: 0.5rem 0.55rem; }
+  .data-table th { white-space: normal; letter-spacing: 0; font-size: 0.75rem; }
+  .data-table { font-size: 0.94rem; }
 }
 
 /* Sticky within a scrolling modal body (#packages-panel/#services-panel) —
@@ -843,6 +875,9 @@ a:hover { color: var(--color-accent-hover); }
 .data-table a:hover { text-decoration: underline; }
 .data-table a.button { text-decoration: none; }
 .data-table a.button:not(.button-secondary) { color: #fff; }
+.data-table a.badge-ok { color: var(--color-ok); }
+.data-table a.badge-warn { color: var(--color-warn); }
+.data-table a.badge-error { color: var(--color-danger); }
 
 .data-table td:has(input[type="checkbox"]),
 .data-table th:has(input[type="checkbox"]) {
@@ -1043,7 +1078,7 @@ a:hover { color: var(--color-accent-hover); }
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
 }
-.machines-toolbar .search-form { margin-bottom: 0; flex: 1 1 auto; }
+.machines-toolbar .search-form { margin-bottom: 0; flex: 1 1 auto; min-width: 0; }
 
 .view-mode-toggle {
   display: flex;
@@ -1427,6 +1462,7 @@ pre {
 }
 
 pre code { background: none; padding: 0; }
+.swagger-ui pre.version { background: none; }
 
 /* The Logs tab's journal/file output — can run to thousands of lines
    (up to MAX_LINE_LIMIT), so it scrolls in place rather than growing the
@@ -1470,6 +1506,9 @@ pre code { background: none; padding: 0; }
   color: var(--color-text);
   text-decoration: none;
   transition: border-color var(--transition-fast), transform var(--transition-fast);
+  /* Hundreds of cards: only those near the screen are laid out and painted. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 9.5rem;
 }
 .fleet-card:hover { color: var(--color-text); border-color: var(--color-border-strong); }
 .fleet-card-ok { border-top-color: var(--color-ok); }
@@ -2147,6 +2186,7 @@ hr { border: none; border-top: 1px solid var(--color-border); margin: var(--spac
 
 .chart-card-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-3);
@@ -2295,6 +2335,7 @@ hr { border: none; border-top: 1px solid var(--color-border); margin: var(--spac
   & td { font-variant-numeric: tabular-nums; }
 }
 th[data-sort] { cursor: pointer; user-select: none; white-space: nowrap; }
+@container main (width < 74rem) { th[data-sort] { white-space: normal; } }
 th[data-sort]::after { content: " \2195"; color: var(--color-muted); font-weight: 400; }
 th[data-sort][aria-sort="ascending"]::after { content: " \2191"; color: var(--color-text); }
 th[data-sort][aria-sort="descending"]::after { content: " \2193"; color: var(--color-text); }
@@ -2573,13 +2614,40 @@ a.state-tile { text-decoration: none; }
   .containers-table .col-vulns { display: none; }
   .containers-table .vulns-inline { display: block; }
 }
+/* A table of up to five columns fits a narrow panel as it is: it only turns
+   into cards on a phone. */
+@media (width >= 48rem) {
+  .table-cards-wrap:not(:has(> .table-cards > thead th:nth-child(6))) { container-name: none; }
+}
 /* On a phone the cards scroll with the page, not inside their own box. */
 @media (width < 48rem) {
   .table-cards-wrap { max-height: none; }
 }
 @container cards (width < 44rem) {
   .table-cards, .table-cards tbody, .table-cards tr, .table-cards td { display: block; }
-  .table-cards thead { display: none; }
+  /* What a heading does stays above the cards: the box that ticks every
+     row, and sorting. The names themselves are in each card. */
+  .table-cards thead, .table-cards thead th { display: none; }
+  .table-cards thead:has([data-select-all], th[data-sort]) { display: block; }
+  .table-cards thead:has([data-select-all], th[data-sort]) tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1);
+    padding: var(--space-2) var(--space-3);
+    border-bottom: 1px solid var(--color-border);
+  }
+  .table-cards thead th:has([data-select-all]) { display: block; padding: 0.2rem; }
+  .table-cards thead th[data-sort] {
+    display: block;
+    position: static;
+    padding: 0.2rem 0.5rem;
+    border: 1px solid var(--color-border);
+    border-radius: 999px;
+    font-size: 0.72rem;
+    text-transform: none;
+    letter-spacing: 0;
+  }
   .table-cards tbody tr {
     position: relative;
     padding: var(--space-2) var(--space-3);
@@ -2588,7 +2656,8 @@ a.state-tile { text-decoration: none; }
   .table-cards tbody tr:last-child { border-bottom: 0; }
   .table-cards tbody td {
     position: relative;
-    padding: 0.2rem 0 0.2rem calc(35% + var(--space-2));
+    display: flow-root;
+    padding: 0.2rem 0 0.2rem calc(32cqi + var(--space-2));
     border: 0;
     max-width: none;
     min-height: 1.6rem;
@@ -2596,13 +2665,18 @@ a.state-tile { text-decoration: none; }
   }
   .table-cards tbody td::before {
     content: attr(data-label);
-    position: absolute;
-    left: 0;
-    top: 0.3rem;
-    width: 35%;
+    /* A float, so a heading on two lines makes its row taller instead of
+       running into the next one. */
+    float: left;
+    width: 32cqi;
+    margin-left: calc(-32cqi - var(--space-2));
+    overflow-wrap: break-word;
     color: var(--color-muted);
     font-size: 0.8rem;
   }
+  .table-cards tbody td:empty { display: none; }
+  .containers-table.is-grouped tr:not(.group-row) .cell-machine { display: none; }
+  .table-cards tbody tr.group-row td { border-bottom: 0; }
   .table-cards .severity-compact { flex-wrap: wrap; }
   /* Cells with no column name (a checkbox, the name with its buttons)
      take the whole width. */
@@ -2819,6 +2893,7 @@ a.htmx-request, .link-button.htmx-request { opacity: 0.6; cursor: progress; }
    every visit (bulk-select.js toggles `has-selection`). */
 @container main (width < 37rem) {
   .data-table .col-optional { display: none; }
+  .search-form select, .search-form input[type="search"], .search-form input[type="text"] { max-width: 100%; min-width: 0; }
 
   /* The machine table as cards: four columns do not fit a phone, and a
      row squeezed to fit is hard to tap. Each row becomes a card with the
@@ -2926,7 +3001,7 @@ a.htmx-request, .link-button.htmx-request { opacity: 0.6; cursor: progress; }
 .proxmox-strip:hover { border-color: var(--color-accent); }
 
 /* Monitoring tables: a state select next to the filter box; failed rows stand out. */
-.table-tools { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
+.table-tools { min-width: 0; display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; }
 .data-table tr.row-failed td { background: color-mix(in srgb, var(--color-danger) 8%, transparent); }
 .data-table tr.row-failed td:first-child { box-shadow: inset 3px 0 0 var(--color-danger); }
 
@@ -3055,7 +3130,9 @@ a.htmx-request, .link-button.htmx-request { opacity: 0.6; cursor: progress; }
 .calendar-entry {
   display: block;
   margin-bottom: 2px;
-  padding: 1px var(--space-1);
+  padding: 0.2rem var(--space-1);
+  min-height: 1.5rem;
+  box-sizing: border-box;
   border-left: 3px solid var(--color-border-strong);
   border-radius: 2px;
   font-size: 0.8rem;
@@ -3136,6 +3213,7 @@ a.calendar-entry:hover { background: var(--color-surface-raised); }
 
 .docker-fieldset,
 .form-fieldset {
+  min-width: 0; /* a fieldset is as wide as its widest field otherwise */
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
   padding: var(--space-3) var(--space-4);
@@ -3470,6 +3548,8 @@ a.calendar-entry:hover { background: var(--color-surface-raised); }
   gap: var(--space-3);
   margin-top: var(--space-3);
 }
+/* Four cards: two and two, not three and one. */
+@container main (30rem <= width < 62rem) { .live-grid { grid-template-columns: repeat(2, 1fr); } }
 .live-card {
   display: flex;
   flex-direction: column;
@@ -3597,7 +3677,7 @@ a.calendar-entry:hover { background: var(--color-surface-raised); }
 .map-dot-info { background: var(--color-accent); }
 .map-dot-warning { background: var(--color-warn); }
 .map-dot-critical, .map-dot-down { background: var(--color-danger); }
-.map-networks { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--space-3); }
+.map-networks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: var(--space-3); }
 .map-gateway { color: var(--color-muted); margin: 0 0 0.5rem; }
 .map-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .map-chip { display: inline-flex; gap: 0.35rem; align-items: baseline; padding: 0.2rem 0.5rem; border: 1px solid var(--color-border); border-left: 4px solid var(--color-border-strong); border-radius: 6px; background: var(--color-surface); }
@@ -3609,7 +3689,15 @@ a.calendar-entry:hover { background: var(--color-surface-raised); }
   flex-wrap: wrap;
   align-items: flex-end;
   & label { display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.9em; }
-  & input { width: 8rem; }
+  & input {
+    width: 8rem;
+    padding: 0.5rem 0.65rem;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    color: var(--color-text);
+    font: inherit;
+  }
 }
 .capacity-meter { display: block; width: 8rem; height: 6px; margin-top: 0.25rem; }
 .capacity-meter svg { display: block; width: 100%; height: 6px; }
@@ -3900,6 +3988,20 @@ a.calendar-entry:hover { background: var(--color-surface-raised); }
 .command-palette-list [role="option"][aria-selected="true"] .command-palette-label { color: var(--color-accent); }
 @media (prefers-reduced-motion: no-preference) {
   .command-palette[open] { animation: dialog-in 140ms ease-out; }
+}
+
+/* --- Fingers instead of a mouse ---
+   Small controls get at least 24 px, the smallest target WCAG 2.2 allows. */
+@media (pointer: coarse) {
+  summary, .link-button, .row-link, .chart-legend-item, .calendar-entry, .map-chip a,
+  .search-results li > a { min-height: 1.75rem; }
+  .link-button, .row-link, .chart-legend-item, .calendar-entry, .map-chip a {
+    display: inline-flex;
+    align-items: center;
+  }
+  .map-chip a { min-width: 1.75rem; }
+  .calendar-entry { display: flex; }
+  input[type="checkbox"], input[type="radio"] { width: 1.15rem; height: 1.15rem; }
 }
 
 } /* @layer components */

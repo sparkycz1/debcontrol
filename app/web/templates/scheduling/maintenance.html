@@ -13,7 +13,8 @@
 {%- endmacro %}
 
 {% macro window_table(windows, show_actions, can_manage) %}
-  <table class="data-table">
+  <div class="table-scroll table-cards-wrap">
+  <table class="data-table table-cards">
     <thead>
       <tr>
         <th>{{ t(request, "maintenance.name") }}</th>
@@ -52,6 +53,7 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
 {% endmacro %}
 
 {% block content %}

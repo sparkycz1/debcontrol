@@ -22,8 +22,8 @@
   {% elif not answer.processes %}
     <p class="hint">{{ t(request, "processes.none") }}</p>
   {% else %}
-    <div class="table-scroll">
-      <table class="data-table data-table-compact">
+    <div class="table-scroll table-cards-wrap">
+      <table class="data-table table-cards data-table-compact">
         <thead>
           <tr>
             <th class="num">PID</th>

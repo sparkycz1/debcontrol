@@ -11,13 +11,14 @@
   <p class="hint">{{ t(request, "batches.intro") }}</p>
 
   {% if batches %}
-    <table class="data-table">
+    <div class="table-scroll table-cards-wrap">
+    <table class="data-table table-cards">
       <thead>
         <tr>
           <th>{{ t(request, "machine.updates.started") }}</th>
           <th>{{ t(request, "machine.updates.strategy") }}</th>
           <th>{{ t(request, "batches.progress") }}</th>
-          <th></th>
+          <th><span class="visually-hidden">{{ t(request, 'docker.row_menu.heading') }}</span></th>
         </tr>
       </thead>
       <tbody>
@@ -31,6 +32,7 @@
         {% endfor %}
       </tbody>
     </table>
+    </div>
   {% else %}
     <div class="empty-state"><p>{{ t(request, "batches.none") }}</p></div>
   {% endif %}

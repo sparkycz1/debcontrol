@@ -13,13 +13,14 @@
     <h2>{{ t(request, "notifications.templates.per_event_heading") }}</h2>
     <p class="hint">{{ t(request, "notifications.templates.hint") }}</p>
 
-    <table class="data-table">
+    <div class="table-scroll table-cards-wrap">
+    <table class="data-table table-cards">
       <thead>
         <tr>
           <th>{{ t(request, "notifications.templates.table.event") }}</th>
           <th>{{ t(request, "notifications.templates.table.subject") }}</th>
           <th>{{ t(request, "notifications.templates.table.status") }}</th>
-          <th></th>
+          <th><span class="visually-hidden">{{ t(request, 'docker.row_menu.heading') }}</span></th>
         </tr>
       </thead>
       <tbody>
@@ -36,6 +37,7 @@
         {% endfor %}
       </tbody>
     </table>
+    </div>
   </section>
 
   <section class="panel-group">
@@ -48,12 +50,13 @@
     <p class="hint">{{ t(request, "notifications.templates.custom_hint") }}</p>
 
     {% if custom_templates %}
+      <div class="table-scroll">
       <table class="data-table">
         <thead>
           <tr>
             <th>{{ t(request, "notifications.templates.table.name") }}</th>
             <th>{{ t(request, "notifications.templates.table.subject") }}</th>
-            <th></th>
+            <th><span class="visually-hidden">{{ t(request, 'docker.row_menu.heading') }}</span></th>
           </tr>
         </thead>
         <tbody>
@@ -73,6 +76,7 @@
           {% endfor %}
         </tbody>
       </table>
+      </div>
     {% else %}
       <p class="hint">{{ t(request, "notifications.templates.no_custom") }}</p>
     {% endif %}

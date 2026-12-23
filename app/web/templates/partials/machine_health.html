@@ -21,7 +21,8 @@
   </ul>
 
   {% if health.active %}
-    <table class="data-table">
+    <div class="table-scroll table-cards-wrap">
+    <table class="data-table table-cards">
       <thead><tr>
         <th>{{ t(request, "health.panel.severity") }}</th>
         <th>{{ t(request, "health.panel.category") }}</th>
@@ -45,6 +46,7 @@
         {% endfor %}
       </tbody>
     </table>
+    </div>
   {% else %}
     <p class="hint">{{ t(request, "health.panel.no_problems") }}</p>
   {% endif %}
@@ -52,6 +54,7 @@
   {% if health.snoozed %}
     <details class="form-advanced">
       <summary>{{ t(request, "health.panel.snoozed_heading", count=health.snoozed | length) }}</summary>
+      <div class="table-scroll">
       <table class="data-table">
         <tbody>
           {% for finding, snooze in health.snoozed %}
@@ -76,6 +79,7 @@
           {% endfor %}
         </tbody>
       </table>
+      </div>
     </details>
   {% endif %}
 {% endif %}
@@ -85,7 +89,8 @@
       <summary>{{ t(request, "health.usual.heading") }}</summary>
       {% if usual.ranges %}
         <p class="hint">{{ t(request, "health.usual.hint") }}</p>
-        <table class="data-table">
+        <div class="table-scroll table-cards-wrap">
+        <table class="data-table table-cards">
           <thead><tr>
             <th>{{ t(request, "health.usual.metric") }}</th>
             <th>{{ t(request, "health.usual.now") }}</th>
@@ -103,6 +108,7 @@
             {% endfor %}
           </tbody>
         </table>
+        </div>
       {% elif usual.ready_at %}
         <p class="hint">{{ t(request, "health.usual.learning", when=(usual.ready_at | local_time('%Y-%m-%d'))) }}</p>
       {% else %}

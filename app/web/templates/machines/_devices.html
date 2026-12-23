@@ -11,8 +11,8 @@
         <p class="chart-card-subtitle">{{ t(request, "devices.ups.hint") }}</p>
       </div>
     </header>
-    <div class="monitoring-table-wrap">
-      <table class="data-table" id="ups-table">
+    <div class="monitoring-table-wrap table-cards-wrap">
+      <table class="data-table table-cards" id="ups-table">
         <thead>
           <tr>
             <th>{{ t(request, "devices.ups.name") }}</th>
@@ -105,8 +105,8 @@
     {% endif %}
     {% if ipmi.events %}
       <h4>{{ t(request, "devices.ipmi.events") }}</h4>
-      <div class="monitoring-table-wrap">
-        <table class="data-table" id="ipmi-events">
+      <div class="monitoring-table-wrap table-cards-wrap">
+        <table class="data-table table-cards" id="ipmi-events">
           <thead>
             <tr>
               <th>{{ t(request, "devices.ipmi.when") }}</th>
@@ -146,8 +146,8 @@
                placeholder="{{ t(request, 'monitoring.filter_placeholder') }}" aria-label="{{ t(request, 'monitoring.filter_placeholder') }}">
       </div>
     </header>
-    <div class="monitoring-table-wrap">
-      <table class="data-table" id="pci-table">
+    <div class="monitoring-table-wrap table-cards-wrap">
+      <table class="data-table table-cards" id="pci-table">
         <thead>
           <tr>
             <th data-sort="text">{{ t(request, "devices.pci.slot") }}</th>
@@ -189,8 +189,8 @@
         </p>
       </div>
     </header>
-    <div class="monitoring-table-wrap">
-      <table class="data-table" id="usb-table">
+    <div class="monitoring-table-wrap table-cards-wrap">
+      <table class="data-table table-cards" id="usb-table">
         <thead>
           <tr>
             <th data-sort="text">{{ t(request, "devices.usb.bus") }}</th>

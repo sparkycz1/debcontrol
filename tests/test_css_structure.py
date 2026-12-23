@@ -68,3 +68,23 @@ def test_container_queries_name_their_container() -> None:
     # An unnamed query would match whichever container is nearest, which
     # changes meaning as soon as another one is added around it.
     assert set(queries) <= {"main", "cards"}
+
+
+def _luminance(color: str) -> float:
+    channels = [int(color[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+    red, green, blue = (
+        c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in channels
+    )
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+
+def test_white_button_text_is_readable_in_both_themes() -> None:
+    """WCAG 1.4.3: 4.5:1 for normal text."""
+    css = STYLE.read_text(encoding="utf-8")
+    fills = re.findall(
+        r"--color-(?:accent|danger)-fill[a-z-]*: light-dark\((#[0-9a-f]{6}), (#[0-9a-f]{6})\)", css
+    )
+
+    assert len(fills) == 4
+    for fill in (color for pair in fills for color in pair):
+        assert 1.05 / (_luminance(fill) + 0.05) >= 4.5, fill

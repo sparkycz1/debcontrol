@@ -77,8 +77,8 @@
     </header>
     <form method="post" action="/backup/machines/run" id="config-backup-run-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <div class="monitoring-table-wrap">
-        <table class="data-table" id="config-backup-machines">
+      <div class="monitoring-table-wrap table-cards-wrap">
+        <table class="data-table table-cards" id="config-backup-machines">
           <thead>
             <tr>
               {% if can_manage and repo.configured %}<th><span class="visually-hidden">{{ t(request, "config_backup.select") }}</span></th>{% endif %}

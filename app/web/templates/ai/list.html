@@ -64,14 +64,15 @@
       {% if search %}<a class="button button-secondary" href="/ai">{{ t(request, "machines.search.clear") }}</a>{% endif %}
     </form>
     {% if conversations %}
-      <table class="data-table">
+      <div class="table-scroll table-cards-wrap">
+      <table class="data-table table-cards">
         <thead>
           <tr>
             <th>{{ t(request, "ai.table.title") }}</th>
             <th>{{ t(request, "ai.model") }}</th>
             <th>{{ t(request, "ai.table.last_activity") }}</th>
             <th>{{ t(request, "ai.tokens.label") }}</th>
-            <th></th>
+            <th><span class="visually-hidden">{{ t(request, 'docker.row_menu.heading') }}</span></th>
           </tr>
         </thead>
         <tbody>
@@ -93,6 +94,7 @@
           {% endfor %}
         </tbody>
       </table>
+      </div>
     {% elif search %}
       <div class="empty-state">
         <p>{{ t(request, "ai.search.no_results") }}</p>

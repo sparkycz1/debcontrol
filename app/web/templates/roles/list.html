@@ -12,14 +12,15 @@
     </div>
   </div>
 
-  <table class="data-table">
+  <div class="table-scroll table-cards-wrap">
+  <table class="data-table table-cards">
     <thead>
       <tr>
         <th>{{ t(request, "roles.table.name") }}</th>
         <th>{{ t(request, "roles.table.description") }}</th>
         <th>{{ t(request, "roles.table.permissions") }}</th>
         <th>{{ t(request, "roles.table.users") }}</th>
-        <th></th>
+        <th><span class="visually-hidden">{{ t(request, 'docker.row_menu.heading') }}</span></th>
       </tr>
     </thead>
     <tbody>
@@ -42,4 +43,5 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
 {% endblock %}

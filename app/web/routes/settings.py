@@ -1281,6 +1281,7 @@ async def update_oidc_settings(
     oidc_enabled: str = Form(""),
     oidc_provider_name: str = Form(""),
     oidc_issuer_url: str = Form(""),
+    oidc_expected_issuer: str = Form(""),
     oidc_client_id: str = Form(""),
     # Blank = keep the existing client secret unchanged.
     oidc_client_secret: str = Form(""),
@@ -1308,6 +1309,7 @@ async def update_oidc_settings(
     app_settings.oidc_enabled = bool(oidc_enabled)
     app_settings.oidc_provider_name = oidc_provider_name.strip() or None
     app_settings.oidc_issuer_url = issuer_url or None
+    app_settings.oidc_expected_issuer = oidc_expected_issuer.strip() or None
     app_settings.oidc_client_id = oidc_client_id.strip() or None
     if oidc_client_secret:
         app_settings.oidc_client_secret_encrypted = encrypt_secret(oidc_client_secret)

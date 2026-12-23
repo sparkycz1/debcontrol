@@ -117,7 +117,7 @@
   <header class="topbar">
     <label for="nav-toggle" class="nav-toggle-label" aria-hidden="true">☰</label>
     <a class="brand brand-compact" href="/dashboard">{{ render_brand('header') }}</a>
-    <form method="get" action="/search" class="site-search" role="search">
+    <form method="get" action="/search" class="site-search" role="search" aria-label="{{ t(request, 'search.title') }}">
       <input type="search" name="q" maxlength="100" data-global-search
              placeholder="{{ t(request, 'search.placeholder') }}" aria-label="{{ t(request, 'search.title') }}"
              title="{{ t(request, 'search.shortcut_hint') }}">
@@ -205,17 +205,12 @@
   <script src="{{ static_url('js/snooze.js') }}" defer></script>
   <script src="{{ static_url('js/relative-time.js') }}" defer></script>
   <script src="{{ static_url('js/keep-state.js') }}" defer></script>
+  <script src="{{ static_url('js/table-cards.js') }}" defer></script>
   <script src="{{ static_url('js/command-palette.js') }}" defer></script>
   <script src="{{ static_url('js/ux.js') }}" defer></script>
   <script src="{{ static_url('js/global-search.js') }}" defer></script>
   <script src="{{ static_url('js/bulk-select.js') }}" defer></script>
-  <script src="{{ static_url('js/model-picker.js') }}" defer></script>
   <script src="{{ static_url('js/auto-submit.js') }}" defer></script>
-  <script src="{{ static_url('js/smtp-encryption.js') }}" defer></script>
-  <script src="{{ static_url('js/checklist-filter.js') }}" defer></script>
-  <script src="{{ static_url('js/notification-conditions.js') }}" defer></script>
-  <script src="{{ static_url('js/notification-delivery.js') }}" defer></script>
-  <script src="{{ static_url('js/ai-chat.js') }}" defer></script>
   {# No-op unless the page has [data-live-fleet] or [data-live-doorbell]. #}
   <script src="{{ static_url('js/live-fleet.js') }}" defer></script>
   {% block extra_scripts %}{% endblock %}

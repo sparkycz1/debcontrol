@@ -22,7 +22,7 @@
           <th>{{ t(request, "docker.registry.username") }}</th>
           <th>{{ t(request, "docker.scope.label") }}</th>
           <th>{{ t(request, "docker.registry.logins") }}</th>
-          <th></th>
+          <th><span class="visually-hidden">{{ t(request, 'docker.row_menu.heading') }}</span></th>
         </tr></thead>
         <tbody>
         {% for r in registries %}

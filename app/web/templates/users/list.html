@@ -32,7 +32,8 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   </form>
 
-  <table class="data-table">
+  <div class="table-scroll table-cards-wrap">
+  <table class="data-table table-cards">
       <thead>
         <tr>
           <th><input type="checkbox" data-select-all="user_ids" form="bulk-actions-form" aria-label="{{ t(request, 'users.bulk.select_all') }}"></th>
@@ -43,7 +44,7 @@
           <th>{{ t(request, "users.table.api_access") }}</th>
           <th>{{ t(request, "users.table.status") }}</th>
           <th>{{ t(request, "users.table.last_login") }}</th>
-          <th></th>
+          <th><span class="visually-hidden">{{ t(request, 'docker.row_menu.heading') }}</span></th>
         </tr>
       </thead>
       <tbody>
@@ -56,9 +57,9 @@
             </td>
             <td>{{ u.display_name or u.username }}</td>
             <td>{{ u.role.name }}</td>
-            <td>{{ u.auth_provider.value }}</td>
-            <td>{{ 'on' if u.totp_enabled else '—' }}</td>
-            <td>{{ 'on' if u.api_access_enabled else '—' }}</td>
+            <td>{{ t(request, 'users.provider.' ~ u.auth_provider.value) }}</td>
+            <td>{{ t(request, 'users.on') if u.totp_enabled else '—' }}</td>
+            <td>{{ t(request, 'users.on') if u.api_access_enabled else '—' }}</td>
             <td>
               {% if u.is_active %}
                 <span class="badge badge-ok">{{ t(request, "users.status.active") }}</span>
@@ -85,8 +86,9 @@
         {% endfor %}
       </tbody>
   </table>
+  </div>
 
-  <div class="page-header-actions stack-gap" id="bulk-actions-bar">
+  <div class="page-header-actions bulk-bar" id="bulk-actions-bar">
       <span class="hint">{{ t(request, "users.bulk.with_selected") }}</span>
       <button type="submit" form="bulk-actions-form" formaction="/users/bulk/deactivate" class="button button-secondary">
         {{ t(request, "users.bulk.deactivate") }}
@@ -97,7 +99,7 @@
       <button type="submit" form="bulk-actions-form" formaction="/users/bulk/sign-out" class="button button-secondary">
         {{ t(request, "users.bulk.sign_out") }}
       </button>
-      <select name="role_id" form="bulk-actions-form" aria-label="{{ t(request, 'users.bulk.role_for') }}">
+      <select name="role_id" class="inline-select" form="bulk-actions-form" aria-label="{{ t(request, 'users.bulk.role_for') }}">
         {% for role in roles %}
           <option value="{{ role.id }}">{{ role.name }}</option>
         {% endfor %}

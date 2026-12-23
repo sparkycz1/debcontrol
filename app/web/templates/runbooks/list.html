@@ -13,13 +13,14 @@
   {% endif %}
 
   {% if runbooks %}
-    <table class="data-table">
+    <div class="table-scroll table-cards-wrap">
+    <table class="data-table table-cards">
       <thead>
         <tr>
           <th>{{ t(request, "runbooks.name") }}</th>
           <th>{{ t(request, "runbooks.steps") }}</th>
           <th>{{ t(request, "runbooks.params") }}</th>
-          <th></th>
+          <th><span class="visually-hidden">{{ t(request, 'docker.row_menu.heading') }}</span></th>
         </tr>
       </thead>
       <tbody>
@@ -39,6 +40,7 @@
         {% endfor %}
       </tbody>
     </table>
+    </div>
   {% else %}
     <div class="empty-state">
       <p><strong>{{ t(request, "runbooks.empty") }}</strong></p>
@@ -50,7 +52,8 @@
   {% if batches %}
     <section class="panel">
       <h2>{{ t(request, "runbooks.recent") }}</h2>
-      <table class="data-table">
+      <div class="table-scroll table-cards-wrap">
+      <table class="data-table table-cards">
         <thead>
           <tr>
             <th>{{ t(request, "runbooks.started") }}</th>
@@ -74,6 +77,7 @@
           {% endfor %}
         </tbody>
       </table>
+      </div>
     </section>
   {% endif %}
 {% endblock %}

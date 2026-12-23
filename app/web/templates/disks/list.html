@@ -34,8 +34,8 @@
              aria-label="{{ t(request, 'monitoring.filter_placeholder') }}">
     </header>
     {% if disks %}
-      <div class="monitoring-table-wrap">
-        <table class="data-table" id="disks-table">
+      <div class="monitoring-table-wrap table-cards-wrap">
+        <table class="data-table table-cards" id="disks-table">
           <thead>
             <tr>
               <th data-sort="text">{{ t(request, "disks.col.machine") }}</th>
