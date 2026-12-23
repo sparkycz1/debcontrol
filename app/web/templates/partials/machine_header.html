@@ -1,0 +1,35 @@
+{# The header of every one of a machine's pages: its name and the few
+   actions worth having at hand from any tab. `header_extra` (a caller's
+   own set block) adds a page's own button. Each action needs its own
+   permission and a confirmed host key; the routes check both again. #}
+{% from "partials/_os_badge.html" import render as render_header_os_badge %}
+{% set header_user = request.state.user %}
+{% set header_ready = machine.host_key_fingerprint %}
+<div class="page-header" data-live-machine-id="{{ machine.id }}" data-live-machine-name="{{ machine.name }}">
+  <h1>{{ render_header_os_badge(machine.os_id, size=28) }} {{ machine.name }}</h1>
+  <div class="page-header-actions machine-actions">
+    {{ header_extra | default('') }}
+    {% if active_tab == 'overview' %}{% include "partials/ai_ask_machine.html" %}{% endif %}
+    {% if header_ready and header_user.has_permission('action.terminal') and active_tab != 'terminal' %}
+      <a class="button button-secondary" href="/machines/{{ machine.id }}/terminal">{{ t(request, "machine.tab.terminal") }}</a>
+    {% endif %}
+    {% if header_ready and header_user.has_permission('action.updates') %}
+      <a class="button button-secondary" href="/health/tune-up?machine={{ machine.id }}">{{ t(request, "tune_up.button") }}</a>
+      <form method="post" action="/machines/{{ machine.id }}/updates" class="inline-form"
+            data-confirm="{{ t(request, 'machine.header.update_confirm', name=machine.name) }}">
+        <input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}">
+        <input type="hidden" name="strategy" value="full_upgrade">
+        <button type="submit" class="button">{{ t(request, "machine.header.update") }}{% if machine.upgradable_count %} ({{ machine.upgradable_count }}){% endif %}</button>
+      </form>
+    {% endif %}
+    {% if header_ready and header_user.has_permission('action.power') %}
+      <details class="actions-menu">
+        <summary class="button button-secondary">{{ t(request, "machine.header.power") }}</summary>
+        <div class="actions-menu-list">
+          <a href="/machines/{{ machine.id }}/power/reboot">{{ t(request, "groups.power_confirm.reboot") }}…</a>
+          <a href="/machines/{{ machine.id }}/power/shutdown">{{ t(request, "groups.power_confirm.shutdown") }}…</a>
+        </div>
+      </details>
+    {% endif %}
+  </div>
+</div>

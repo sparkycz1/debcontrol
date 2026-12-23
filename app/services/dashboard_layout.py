@@ -24,6 +24,7 @@ from typing import Any
 
 # In the order they appear when an account has not arranged anything.
 SECTIONS = (
+    "attention",
     "machines",
     "health",
     "summary",
@@ -77,6 +78,10 @@ def resolve(stored: Any) -> Layout:
         if key in SECTIONS and key not in order:
             order.append(key)
     unmentioned = OPTIONAL - set(order)
+    if order and "attention" not in order:
+        # Saved before "Needs attention" existed: it belongs on top, not
+        # below everything the account did arrange.
+        order.insert(0, "attention")
     order.extend(key for key in SECTIONS if key not in order)
     hidden = frozenset(
         key for key in (raw_hidden if isinstance(raw_hidden, list) else []) if key in SECTIONS

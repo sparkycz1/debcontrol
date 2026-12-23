@@ -1499,6 +1499,7 @@ async def _ping_all_machines() -> None:
 
             now = datetime.now(UTC)
             transitions: list[tuple[Machine, bool]] = []
+            expired: list[Machine] = []
             for machine, outcome in results:
                 was_reachable = machine.is_reachable
                 # `None` means this machine has never been checked before —
@@ -1508,6 +1509,12 @@ async def _ping_all_machines() -> None:
                     if outcome.reachable:
                         # Back again: whatever was acknowledged is over.
                         acknowledgements.clear(machine)
+                if machine.acknowledged_at is not None and not acknowledgements.is_active(
+                    machine, now
+                ):
+                    # Its time is up: a machine still unreachable counts again.
+                    acknowledgements.clear(machine)
+                    expired.append(machine)
                 machine.is_reachable = outcome.reachable
                 machine.last_ping_at = now
                 session.add(
@@ -1519,20 +1526,23 @@ async def _ping_all_machines() -> None:
                     )
                 )
             await session.commit()
-            if transitions:
+            changed = list(
+                dict.fromkeys([machine for machine, _ in transitions] + expired)
+            )
+            if changed:
                 # Whole again: the health and a notification want to know
                 # more about these than the sweep read. Fills the same
                 # objects.
                 await session.execute(
                     select(Machine)
-                    .where(Machine.id.in_([machine.id for machine, _ in transitions]))
+                    .where(Machine.id.in_([machine.id for machine in changed]))
                     .execution_options(populate_existing=True)
                 )
-            for machine, _now_reachable in transitions:
+            for machine in changed:
                 await machine_health.refresh_status_only(session, machine)
             for machine, _outcome in results:
                 await publish_machine_event(str(machine.id), KIND_STATUS)
-            if transitions:
+            if changed:
                 await publish_fleet_event(KIND_STATUS)
             # Notify only on an actual state change — not every tick that
             # simply confirms "still unreachable"/"still reachable" — see

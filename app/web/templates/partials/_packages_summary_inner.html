@@ -12,7 +12,7 @@
   <p class="hint">
     {{ t(request, "machine.packages.count_singular" if package_counts.total == 1 else "machine.packages.count_plural", total=package_counts.total, apt=package_counts.apt, flatpak=package_counts.flatpak, snap=package_counts.snap) }}
     {% if held_count %}{{ t(request, "machine.packages.held_back", count=held_count) }}{% endif %}
-    {{ t(request, "machine.last_refreshed_at", when=(machine.packages_updated_at | local_time('%Y-%m-%d %H:%M %Z'))) }}
+    {{ t_ago(request, "machine.last_refreshed_at", machine.packages_updated_at) }}
   </p>
 {% endif %}
 <button

@@ -14,7 +14,9 @@ from zoneinfo import ZoneInfo
 import mistune
 from fastapi import Request
 from fastapi.templating import Jinja2Templates
-from markupsafe import Markup
+from jinja2 import pass_context
+from jinja2.runtime import Context
+from markupsafe import Markup, escape
 
 from app.core.config import get_settings
 from app.core.timezones import zone
@@ -28,6 +30,7 @@ from app.services import (
     docker_overview,
     fleet_overview,
     live_overview,
+    machine_health,
     network_units,
     ui_theme,
 )
@@ -358,6 +361,53 @@ def t(request: Request, key: str, **kwargs: object) -> str:
 
 
 template_globals["t"] = t
+
+
+def _ago_words(request: Request | None, value: datetime) -> str:
+    """"5 min ago" in the reader's language; the date once it is over a
+    month old. Kept true on an open page by static/js/relative-time.js."""
+    locale = getattr(getattr(request, "state", None), "locale", None) or get_locale(None)
+    minutes = int((datetime.now(UTC) - value).total_seconds() // 60)
+    if minutes < 1:
+        return _translate(locale, "time.ago.now")
+    if minutes < 60:
+        key, count = "minutes", minutes
+    elif minutes < 60 * 24:
+        key, count = "hours", minutes // 60
+    else:
+        count = minutes // (60 * 24)
+        if count > 30:
+            return local_time(value, "%Y-%m-%d")
+        key = "day" if count == 1 else "days"
+    return _translate(locale, f"time.ago.{key}", count=count)
+
+
+def _ago_markup(request: Request | None, value: datetime | None) -> Markup:
+    if value is None:
+        return Markup("—")
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=UTC)
+    return Markup('<time datetime="{}" title="{}" data-ago>{}</time>').format(
+        value.isoformat(), local_time(value, "%Y-%m-%d %H:%M:%S %Z"), _ago_words(request, value)
+    )
+
+
+@pass_context
+def ago(context: Context, value: datetime | None) -> Markup:
+    """`{{ x | ago }}`: how long ago, with the exact time in a tooltip."""
+    return _ago_markup(context.get("request"), value)
+
+
+def t_ago(request: Request, key: str, when: datetime | None, **kwargs: object) -> Markup:
+    """`t(request, key, when=...)` with the time as `ago` shows it. The
+    sentence itself is escaped like any other text."""
+    before, _, after = t(request, key, when="\0", **kwargs).partition("\0")
+    return escape(before) + _ago_markup(request, when) + escape(after)
+
+
+templates.env.filters["ago"] = ago
+template_globals["t_ago"] = t_ago
+template_globals["snooze_choices_all"] = machine_health.SNOOZE_CHOICES
 
 
 def audit_text(

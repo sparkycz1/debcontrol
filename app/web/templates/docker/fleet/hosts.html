@@ -23,7 +23,7 @@
     {% elif not i.checked_at %}<span class="table-muted">{{ t(request, "docker_fleet.hosts.not_checked") }}</span>
     {% elif i.warnings %}<a class="badge badge-warn" href="{{ base }}/host">{{ t(request, "docker_fleet.hosts.warnings", count=i.warnings) }}</a>
     {% else %}<span class="badge badge-ok">{{ t(request, "docker.host.all_good") }}</span>{% endif %}
-    {% if i.checked_at %}<div class="table-summary">{{ t(request, "docker.host.checked_at", when=(i.checked_at | local_time)) }}</div>{% endif %}
+    {% if i.checked_at %}<div class="table-summary">{{ t_ago(request, "docker.host.checked_at", i.checked_at) }}</div>{% endif %}
   </td>
   <td data-label="{{ t(request, 'docker_fleet.hosts.settings') }}">
     {% if d.error %}<span class="badge badge-error" title="{{ d.error }}">{{ t(request, "docker.settings.state_error") }}</span>

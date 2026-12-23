@@ -26,7 +26,7 @@
       <tbody>
         {% for run in runs %}
           <tr>
-            <td>{{ run.started_at | local_time('%Y-%m-%d %H:%M:%S %Z') }}</td>
+            <td>{{ run.started_at | ago }}</td>
             <td>{{ run.action }}</td>
             <td>
               {% if run.status.value == 'succeeded' %}

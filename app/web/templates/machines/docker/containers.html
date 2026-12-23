@@ -20,7 +20,7 @@
       {{ range_picker(request, docker_base, window, time_ranges) }}
       <p class="hint">
         {% if machine.monitoring_updated_at %}
-          {{ t(request, "monitoring.last_checked", when=(machine.monitoring_updated_at | local_time('%Y-%m-%d %H:%M:%S %Z'))) }}
+          {{ t_ago(request, "monitoring.last_checked", machine.monitoring_updated_at) }}
         {% else %}
           {{ t(request, "monitoring.last_checked_never") }}
         {% endif %}
@@ -59,7 +59,7 @@
           <h3 class="chart-card-title">{{ t(request, "monitoring.containers.heading") }}</h3>
           <p class="chart-card-subtitle">
             {{ t(request, "docker.containers.hint") }}
-            {% if machine.docker_images_checked_at %}— {{ t(request, "monitoring.containers.images_checked_at", when=(machine.docker_images_checked_at | local_time('%Y-%m-%d %H:%M'))) }}{% endif %}
+            {% if machine.docker_images_checked_at %}— {{ t_ago(request, "monitoring.containers.images_checked_at", machine.docker_images_checked_at) }}{% endif %}
           </p>
           {% set image_check = machine.docker_image_check or {} %}
           {% if image_check and not image_check.ok %}
@@ -232,7 +232,7 @@
                       <div class="table-summary">
                         {{ t(request, "docker.last_update") }}:
                         <a href="{{ docker_base }}/jobs/{{ job.id }}">{{ job_status(request, job) }}</a>
-                        {{ job.created_at | local_time }}
+                        {{ job.created_at | ago }}
                       </div>
                     {% endif %}
                   </td>

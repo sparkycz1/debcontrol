@@ -68,7 +68,7 @@
         </div>
       {% endif %}
       {% if a.checked_at %}
-        <p class="hint">{{ t(request, "settings.update.checked_at", when=(a.checked_at | local_time('%Y-%m-%d %H:%M %Z'))) }}</p>
+        <p class="hint">{{ t_ago(request, "settings.update.checked_at", a.checked_at) }}</p>
       {% endif %}
     {% else %}
       <p class="hint">{{ t(request, "settings.update.never_checked") }}</p>

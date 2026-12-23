@@ -11,10 +11,8 @@
 {% endblock %}
 
 {% block content %}
-  <div class="page-header">
-    <h1>{{ machine.name }}</h1>
-    <a class="button button-secondary" href="/terminals?m={{ machine.id }}">{{ t(request, "terminals.open_here") }}</a>
-  </div>
+  {% set header_extra %}<a class="button button-secondary" href="/terminals?m={{ machine.id }}">{{ t(request, "terminals.open_here") }}</a>{% endset %}
+  {% include "partials/machine_header.html" %}
 
   {{ render_tabnav(tabs, active_tab) }}
 

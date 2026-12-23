@@ -100,8 +100,8 @@
                 {% endif %}
                 <td><a href="/machines/{{ row.machine.id }}/backup">{{ row.machine.name }}</a></td>
                 <td>{{ backup_status(request, run.status if run else none) }}{% if run and run.error %}<div class="table-summary">{{ run.error }}</div>{% endif %}</td>
-                <td>{{ run.created_at | local_time('%Y-%m-%d %H:%M') if run else '—' }}</td>
-                <td>{{ row.machine.config_backup_last_success_at | local_time('%Y-%m-%d %H:%M') if row.machine.config_backup_last_success_at else '—' }}</td>
+                <td>{{ run.created_at | ago if run else '—' }}</td>
+                <td>{{ row.machine.config_backup_last_success_at | ago if row.machine.config_backup_last_success_at else '—' }}</td>
                 <td data-sort-value="{{ run.file_count if run and run.file_count is not none else -1 }}">{{ run.file_count if run and run.file_count is not none else '—' }}</td>
                 <td data-sort-value="{{ run.size_bytes if run and run.size_bytes is not none else -1 }}">{{ run.size_bytes | bytes if run and run.size_bytes is not none else '—' }}</td>
               </tr>

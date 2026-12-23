@@ -442,8 +442,8 @@ async def test_machine_overview_offers_tune_up(
     client: AsyncClient, db_session_factory: Any
 ) -> None:
     machine_id = await _machine(db_session_factory, "overview-box")
-    panel = await client.get(f"/machines/{machine_id}/health-panel")
-    assert f'href="/health/tune-up?machine={machine_id}"' in panel.text
+    page = await client.get(f"/machines/{machine_id}")
+    assert f'href="/health/tune-up?machine={machine_id}"' in page.text
 
 
 # --- REST API ------------------------------------------------------------------

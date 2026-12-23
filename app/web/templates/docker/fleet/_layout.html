@@ -37,7 +37,7 @@
   <p class="hint">{{ t(request, "docker_fleet.intro." ~ kind) }}</p>
   {% if inventory_page and (result.oldest_read or result.never_read) %}
     <p class="hint">
-      {% if result.oldest_read %}{{ t(request, "docker_fleet.read_at", when=(result.oldest_read | local_time)) }}{% endif %}
+      {% if result.oldest_read %}{{ t_ago(request, "docker_fleet.read_at", result.oldest_read) }}{% endif %}
       {% if result.never_read %}{{ t(request, "docker_fleet.never_read", count=result.never_read) }}{% endif %}
     </p>
   {% endif %}

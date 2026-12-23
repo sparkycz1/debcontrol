@@ -25,7 +25,7 @@ from app.db.models.scheduled_task import ScheduledTask
 from app.db.models.user import User
 from app.db.session import get_db
 from app.scheduling.targets import task_within_scope
-from app.services import dashboard_layout, dashboard_widgets, machine_health
+from app.services import attention, dashboard_layout, dashboard_widgets, machine_health
 from app.services.access_scope import allowed_group_ids, count_visible_groups
 from app.services.dashboard_cache import cached_fleet_stats
 from app.web.routes.fleet import fleet_grid_context
@@ -58,7 +58,9 @@ async def show_dashboard(
         # Fleet health (app.services.machine_health): the score, the count
         # per status and the machines in the worst shape — all scoped.
         context["fleet_health"] = await machine_health.fleet_health(db, scope)
-        context["health_worst"] = await machine_health.worst_machines(db, scope)
+        entries = await attention.listing(db, user)
+        context["attention"] = entries[: attention.DASHBOARD_LIMIT]
+        context["attention_total"] = len(entries)
         # The machine cards at the bottom of the page (formerly /fleet).
         context.update(await fleet_grid_context(db, user))
 
@@ -157,6 +159,7 @@ async def show_dashboard(
     # Only what this account can see at all is offered for arranging — a
     # section it has no permission for is not even named.
     present = {
+        "attention": "machine_stats" in context,
         "machines": "machine_stats" in context,
         "health": "machine_stats" in context,
         "fleet": "machine_stats" in context,

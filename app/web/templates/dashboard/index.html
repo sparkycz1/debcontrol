@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "macros/charts.html" import chart_card with context %}
-{% from "macros/health.html" import health_badge, severity_badge, finding_text with context %}
+{% from "macros/health.html" import severity_badge, finding_text with context %}
+{% from "partials/_attention.html" import attention_list with context %}
 
 {% block title %}{{ t(request, "dashboard.title") }} — debcontrol{% endblock %}
 {% block main_class %}container-wide{% endblock %}
@@ -45,7 +46,19 @@
   {# The sections in this account's own order, the hidden ones left out
      (app.services.dashboard_layout). Each still checks its own permission. #}
   {% for section_key in layout.visible %}
-  {% if section_key == 'machines' %}
+  {% if section_key == 'attention' %}
+  {% if attention is defined %}
+  <section class="panel" id="attention">
+    <h2>{{ t(request, "dashboard.section.attention") }}</h2>
+    {% if attention %}
+      {{ attention_list(attention, request.state.user.has_permission('machine.manage'), "dashboard", 20) }}
+      <p class="hint"><a href="/health">{{ t(request, "attention.all", count=attention_total) }}</a></p>
+    {% else %}
+      <p class="attention-none"><span class="badge badge-ok">{{ t(request, "health.status.ok") }}</span> {{ t(request, "attention.none") }}</p>
+    {% endif %}
+  </section>
+  {% endif %}
+  {% elif section_key == 'machines' %}
   {% if machine_stats %}
   <section class="panel">
     <h2>{{ t(request, "nav.machines") }}</h2>
@@ -96,23 +109,6 @@
         <span class="stat-label">{{ t(request, "health.status.ok") }}</span>
       </a>
     </div>
-    {% if health_worst %}
-      <table class="data-table">
-        <thead><tr><th>{{ t(request, "machines.table.name") }}</th><th>{{ t(request, "machines.table.status") }}</th><th>{{ t(request, "health.panel.problem") }}</th></tr></thead>
-        <tbody>
-          {% for machine, view in health_worst %}
-            {% set problems = view.active | rejectattr("severity", "equalto", "info") | list %}
-            <tr>
-              <td><a href="/machines/{{ machine.id }}#health-panel">{{ machine.name }}</a></td>
-              <td>{{ health_badge(view.status) }}</td>
-              <td>{% if problems %}{{ finding_text(problems[0]) }}{% if problems | length > 1 %} <span class="hint">{{ t(request, "health.more", count=problems | length - 1) }}</span>{% endif %}{% endif %}</td>
-            </tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    {% else %}
-      <p class="hint">{{ t(request, "health.no_problems") }}</p>
-    {% endif %}
     {% if health_trend is defined %}
       {% set health_label = t(request, "health.score") %}
       <div class="monitoring-grid">
@@ -192,7 +188,7 @@
         <tbody>
           {% for entry in recent_audit_entries %}
           <tr>
-            <td>{{ entry.created_at | local_time('%Y-%m-%d %H:%M %Z') }}</td>
+            <td>{{ entry.created_at | ago }}</td>
             <td>{{ entry.actor or '—' }}</td>
             <td title="{{ entry.summary }}">{{ audit_text(request, entry.action, entry.summary, entry.target_label, entry.details) }}</td>
             <td>

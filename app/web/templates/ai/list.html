@@ -79,7 +79,7 @@
             <tr>
               <td><a href="/ai/conversations/{{ conversation.id }}">{{ conversation.title }}</a></td>
               <td><code>{{ conversation.model_id }}</code></td>
-              <td>{{ conversation.updated_at | local_time('%Y-%m-%d %H:%M %Z') }}</td>
+              <td>{{ conversation.updated_at | ago }}</td>
               <td class="table-muted">{{ (conversation.input_tokens + conversation.output_tokens) | token_count }}</td>
               <td>
                 <form method="post" action="/ai/conversations/{{ conversation.id }}/delete"

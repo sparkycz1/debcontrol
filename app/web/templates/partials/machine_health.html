@@ -1,14 +1,12 @@
 {% from "macros/health.html" import health_badge, severity_badge, finding_text with context %}
+{% from "partials/_snooze.html" import snooze_button with context %}
 {# A machine's health on its Overview tab (app.services.machine_health):
    the verdict, the twelve categories, the problems that count and the
    snoozed ones. Redrawn by GET /machines/{id}/health-panel. #}
 {% set base = "/machines/" ~ machine.id %}
 <div class="panel-header">
   <h2>{{ t(request, "health.panel.heading") }} {{ health_badge(health.status) }}</h2>
-  {% if health.evaluated_at %}<span class="hint">{{ t(request, "health.panel.evaluated_at", when=(health.evaluated_at | local_time('%Y-%m-%d %H:%M'))) }}</span>{% endif %}
-  {% if can_tune_up is defined and can_tune_up %}
-    <a class="button button-secondary log-small-button" href="/health/tune-up?machine={{ machine.id }}">{{ t(request, "tune_up.button") }}</a>
-  {% endif %}
+  {% if health.evaluated_at %}<span class="hint">{{ t_ago(request, "health.panel.evaluated_at", health.evaluated_at) }}</span>{% endif %}
 </div>
 {% if health.status is none %}
   <p class="hint">{{ t(request, "health.panel.not_evaluated") }}</p>
@@ -40,15 +38,7 @@
             </td>
             {% if can_manage %}
               <td>
-                {% if finding.key != 'connection.unreachable' %}
-                <form method="post" action="{{ base }}/health/snooze" class="inline-form">
-                  <input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}">
-                  <input type="hidden" name="key" value="{{ finding.key }}">
-                  {% for choice, _hours in snooze_choices %}
-                    <button type="submit" name="duration" value="{{ choice }}" class="button button-secondary log-small-button">{{ t(request, "health.snooze." ~ choice) }}</button>
-                  {% endfor %}
-                </form>
-                {% endif %}
+                {{ snooze_button(base ~ "/health/snooze", finding_text(finding), key=finding.key) }}
               </td>
             {% endif %}
           </tr>

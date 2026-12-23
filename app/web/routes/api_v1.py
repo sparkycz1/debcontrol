@@ -114,6 +114,7 @@ from app.services import (
     docker_sbom,
     hardware_inventory,
     machine_compare,
+    machine_health,
     machine_timeline,
     monitoring_history,
     platform_expectations,
@@ -3373,15 +3374,15 @@ async def acknowledge_machine_api(
     until it is reachable again, `hours` pass or the acknowledgement is
     deleted — see `app.services.acknowledgements`."""
     machine = await _get_machine_or_404(machine_id, db, user)
-    acknowledgements.acknowledge(
-        machine, by=user.username, note=payload.note, hours=payload.hours
+    await machine_health.acknowledge(
+        db, machine, by=user.username, note=payload.note, hours=payload.hours
     )
     await db.commit()
     await log_event(
         db,
         request=request,
         action="machine.acknowledge",
-        summary=f'Acknowledged a problem on "{machine.name}" (REST API)',
+        summary=f'Snoozed the problem of "{machine.name}" (REST API)',
         target_type="machine",
         target_id=machine.id,
         target_label=machine.name,
@@ -3402,13 +3403,13 @@ async def clear_machine_acknowledgement_api(
     user: User = Depends(get_api_token_user),
 ) -> Response:
     machine = await _get_machine_or_404(machine_id, db, user)
-    acknowledgements.clear(machine)
+    await machine_health.clear_acknowledgement(db, machine)
     await db.commit()
     await log_event(
         db,
         request=request,
         action="machine.acknowledge.clear",
-        summary=f'Cleared the acknowledgement on "{machine.name}" (REST API)',
+        summary=f'Ended the snooze of "{machine.name}" (REST API)',
         target_type="machine",
         target_id=machine.id,
         target_label=machine.name,

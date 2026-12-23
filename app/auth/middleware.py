@@ -46,6 +46,7 @@ from app.core.config import get_settings
 from app.core.csrf import get_or_create_csrf_token, set_csrf_cookie
 from app.db.models.role import Permission
 from app.i18n import get_locale
+from app.services import nav_counts
 from app.services.docker_fleet import fleet_has_docker
 
 # Reachable with no session at all. Exact paths, plus two prefixes below.
@@ -96,6 +97,14 @@ _TOTP_ENROLL_ALLOWLIST = frozenset(
         "/logout",
     }
 )
+
+
+def _shows_menu(request: Request) -> bool:
+    return (
+        request.method == "GET"
+        and request.headers.get("hx-request") != "true"
+        and not request.headers.get("accept", "").startswith("application/json")
+    )
 
 
 def _is_public(path: str) -> bool:
@@ -200,6 +209,10 @@ async def require_auth(
                     and session.user.has_permission(Permission.MACHINE_VIEW)
                     and await fleet_has_docker(db)
                 )
+                # The numbers next to the menu entries — for a page with a
+                # menu, not for the panels it refreshes on its own.
+                if session is not None and _shows_menu(request):
+                    request.state.nav_counts = await nav_counts.for_user(db, session.user)
 
         if session is None:
             if request.headers.get("accept", "").startswith("application/json"):
@@ -226,6 +239,9 @@ async def require_auth(
             return response
 
     response = await call_next(request)
+    if request.method == "POST":
+        # The page loaded next shows what this one changed.
+        nav_counts.reset()
     if new_csrf_cookie:
         set_csrf_cookie(response, new_csrf_cookie)
     return response

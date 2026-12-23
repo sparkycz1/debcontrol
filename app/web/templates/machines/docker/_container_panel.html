@@ -156,7 +156,7 @@
     {% if scan %}
       <p>{{ severity_counts(request, scan.counts, docker_base ~ "/images/" ~ scan.image_id ~ "/vulnerabilities") }}</p>
       <p class="hint">
-        {{ t(request, "docker.scan.scanned_at", when=(scan.scanned_at | local_time)) }}
+        {{ t_ago(request, "docker.scan.scanned_at", scan.scanned_at) }}
         {% for name, version in (scan.scanners or {}).items() %} · {{ name }} {{ version }}{% endfor %}
       </p>
     {% else %}

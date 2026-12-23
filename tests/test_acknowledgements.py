@@ -175,7 +175,7 @@ async def test_web_acknowledge_and_clear_a_machine(client: Any, db_session_facto
     page = await client.get(f"/machines/{machine_id}")
     assert "disk on order" in page.text
     assert f'action="/machines/{machine_id}/acknowledge/clear"' in page.text
-    assert "acknowledged" in (await client.get("/machines")).text
+    assert ">snoozed</span>" in (await client.get("/machines")).text
 
     cleared = await client.post(
         f"/machines/{machine_id}/acknowledge/clear", data=csrf, follow_redirects=False
@@ -202,7 +202,7 @@ async def test_web_acknowledge_a_check(client: Any, db_session_factory: Any) -> 
     )
     assert done.status_code == 303
     assert "provider outage" in (await client.get(f"/checks/{check_id}")).text
-    assert "acknowledged" in (await client.get("/checks")).text
+    assert ">snoozed</span>" in (await client.get("/checks")).text
 
     cleared = await client.post(
         f"/checks/{check_id}/acknowledge/clear", data=csrf, follow_redirects=False

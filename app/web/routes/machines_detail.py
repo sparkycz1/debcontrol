@@ -174,7 +174,6 @@ async def machine_detail(
             "can_tune_up": current_user.has_permission(Permission.ACTION_UPDATES),
             "health": await machine_health.view_for(db, machine),
             "open_problems": await background_problems.open_count(db, machine.id),
-            "snooze_choices": machine_health.SNOOZE_CHOICES,
             "usual": await machine_health.usual_now(db, machine),
             "self_host_role": await self_host.role_of(db, machine),
             # The package *rows* themselves are deliberately not fetched
@@ -228,7 +227,6 @@ async def machine_health_panel(
             "machine": machine,
             "health": await machine_health.view_for(db, machine),
             "open_problems": await background_problems.open_count(db, machine.id),
-            "snooze_choices": machine_health.SNOOZE_CHOICES,
             "usual": await machine_health.usual_now(db, machine),
             "can_manage": current_user.has_permission(Permission.MACHINE_MANAGE),
             "can_tune_up": current_user.has_permission(Permission.ACTION_UPDATES),
@@ -1706,13 +1704,15 @@ async def acknowledge_machine(
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)
         ) from None
-    acknowledgements.acknowledge(machine, by=current_user.username, note=note, hours=hours)
+    await machine_health.acknowledge(
+        db, machine, by=current_user.username, note=note, hours=hours
+    )
     await db.commit()
     await log_event(
         db,
         request=request,
         action="machine.acknowledge",
-        summary=f'Acknowledged a problem on "{machine.name}"',
+        summary=f'Snoozed the problem of "{machine.name}"',
         target_type="machine",
         target_id=machine.id,
         target_label=machine.name,
@@ -1729,13 +1729,13 @@ async def clear_machine_acknowledgement(
     current_user: User = Depends(get_current_user),
 ) -> Response:
     machine = await _get_machine_or_404(machine_id, db, current_user)
-    acknowledgements.clear(machine)
+    await machine_health.clear_acknowledgement(db, machine)
     await db.commit()
     await log_event(
         db,
         request=request,
         action="machine.acknowledge.clear",
-        summary=f'Cleared the acknowledgement on "{machine.name}"',
+        summary=f'Ended the snooze of "{machine.name}"',
         target_type="machine",
         target_id=machine.id,
         target_label=machine.name,
@@ -1746,10 +1746,14 @@ async def clear_machine_acknowledgement(
 # --- Snoozing one health problem (app.services.machine_health) ------------
 
 
-def _back_to_health(request: Request, machine_id: uuid.UUID) -> RedirectResponse:
-    """Back where the button was: the fleet Health page or the machine."""
-    target = "/health" if request.query_params.get("from") == "health" else (
-        f"/machines/{machine_id}#health-panel"
+def _back_to_health(
+    request: Request, machine_id: uuid.UUID, origin: str = ""
+) -> RedirectResponse:
+    """Back where the button was: the fleet Health page, the Dashboard or
+    the machine."""
+    origin = origin or request.query_params.get("from", "")
+    target = {"health": "/health", "dashboard": "/dashboard"}.get(
+        origin, f"/machines/{machine_id}#health-panel"
     )
     return RedirectResponse(url=target, status_code=status.HTTP_303_SEE_OTHER)
 
@@ -1762,6 +1766,7 @@ async def snooze_machine_health_problem(
     key: str = Form(...),
     duration: str = Form("24h"),
     note: str = Form(""),
+    origin: str = Form(""),
     current_user: User = Depends(get_current_user),
 ) -> Response:
     """Put one problem off: it stays listed, apart, and stops counting
@@ -1792,7 +1797,7 @@ async def snooze_machine_health_problem(
         target_label=machine.name,
         details={"key": key, "hours": hours, "note": note.strip()[:500] or None},
     )
-    return _back_to_health(request, machine.id)
+    return _back_to_health(request, machine.id, origin)
 
 
 @router.post("/{machine_id}/health/unsnooze", dependencies=[need_manage, Depends(verify_csrf)])

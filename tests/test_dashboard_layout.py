@@ -23,11 +23,11 @@ def test_a_stored_layout_survives_added_and_removed_sections() -> None:
     # Known keys in the stored order, then every section it did not mention
     # — the widgets among them hidden, since this layout never picked them.
     assert layout.order == (
-        "fleet", "machines", "health", "summary", "trends", "scheduling", "activity",
+        "attention", "fleet", "machines", "health", "summary", "trends", "scheduling", "activity",
         "unusual", "top_machines", "latency", "links",
     )
     assert layout.hidden == frozenset({"trends"}) | dashboard_layout.OPTIONAL
-    assert "trends" not in layout.visible and layout.visible[0] == "fleet"
+    assert "trends" not in layout.visible and layout.visible[:2] == ("attention", "fleet")
     assert dashboard_layout.resolve(None) == dashboard_layout.DEFAULT
     assert dashboard_layout.resolve("nonsense") == dashboard_layout.DEFAULT
 
@@ -36,10 +36,10 @@ def test_moving_and_hiding() -> None:
     layout = dashboard_layout.DEFAULT
 
     moved = dashboard_layout.move(layout, "fleet", up=True)
-    at_top = dashboard_layout.move(layout, "machines", up=True)
+    at_top = dashboard_layout.move(layout, "attention", up=True)
     hidden = dashboard_layout.set_hidden(moved, "summary", hidden=True)
 
-    assert moved.order[5:7] == ("fleet", "activity")
+    assert moved.order[6:8] == ("fleet", "activity")
     assert at_top == layout
     assert hidden.hidden == frozenset({"summary"}) | dashboard_layout.OPTIONAL
     assert dashboard_layout.to_store(layout) is None
@@ -80,6 +80,7 @@ async def test_arranging_the_dashboard(client: AsyncClient, db_session_factory: 
 
     assert position(page.text, 'id="fleet"') > position(page.text, "/audit")
     for action, section in (
+        ("up", "fleet"),
         ("up", "fleet"),
         ("up", "fleet"),
         ("up", "fleet"),
@@ -131,7 +132,7 @@ async def test_dashboard_layout_api(client: AsyncClient) -> None:
     assert default["order"] == default["sections"]
     assert set(default["hidden"]) == set(default["optional"])
     assert saved.status_code == 200
-    assert saved.json()["order"][:2] == ["fleet", "machines"]
+    assert saved.json()["order"][:3] == ["attention", "fleet", "machines"]
     assert saved.json()["hidden"] == ["trends", "unusual", "top_machines", "latency", "links"]
     assert bad.status_code == 422
     assert reset.json()["order"] == reset.json()["sections"]

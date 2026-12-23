@@ -40,13 +40,13 @@
                 {% if b.last_backup_status == 'ok' %}<span class="badge badge-ok">{{ t(request, "docker.job.status.succeeded") }}</span>
                 {% elif b.last_backup_status == 'failed' %}<span class="badge badge-error" title="{{ b.last_error or '' }}">{{ t(request, "docker.job.status.failed") }}</span>
                 {% else %}<span class="table-muted">{{ t(request, "docker.backup.never") }}</span>{% endif %}
-                {% if b.last_backup_at %}<div class="table-summary">{{ b.last_backup_at | local_time }}{% if b.last_backup_bytes is number %} · +{{ b.last_backup_bytes | bytes }}{% endif %}</div>{% endif %}
+                {% if b.last_backup_at %}<div class="table-summary">{{ b.last_backup_at | ago }}{% if b.last_backup_bytes is number %} · +{{ b.last_backup_bytes | bytes }}{% endif %}</div>{% endif %}
               </td>
               <td class="cell-nowrap">
                 {% if b.last_check_status == 'ok' %}<span class="badge badge-ok">{{ t(request, "docker.job.status.succeeded") }}</span>
                 {% elif b.last_check_status == 'failed' %}<span class="badge badge-error">{{ t(request, "docker.job.status.failed") }}</span>
                 {% else %}<span class="table-muted">—</span>{% endif %}
-                {% if b.last_check_at %}<div class="table-summary">{{ b.last_check_at | local_time }}</div>{% endif %}
+                {% if b.last_check_at %}<div class="table-summary">{{ b.last_check_at | ago }}</div>{% endif %}
               </td>
             </tr>
           {% endfor %}

@@ -5,7 +5,7 @@
   {%- if status == 'ok' -%}<span class="badge badge-ok">{{ t(request, "docker.job.status.succeeded") }}</span>
   {%- elif status -%}<span class="badge badge-error">{{ t(request, "docker.job.status.failed") }}</span>
   {%- else -%}<span class="table-muted">{{ t(request, "docker.backup.never") }}</span>{%- endif -%}
-  {%- if at %}<div class="table-summary">{{ at | local_time }}</div>{% endif -%}
+  {%- if at %}<div class="table-summary">{{ at | ago }}</div>{% endif -%}
 {%- endmacro %}
 
 {% block head %}

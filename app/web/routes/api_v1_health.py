@@ -8,6 +8,10 @@ machines the token's account can see.
   machine with a warning or a critical problem, every snoozed problem.
 - `GET /api/v1/machines/{id}/health` — one machine: status, the twelve
   categories, its problems and its snoozed problems.
+- `GET /api/v1/attention` — every open problem of the fleet in one list
+  (`app.services.attention`): machines, checks, certificates, debcontrol.
+- `POST /api/v1/health/snoozes` — snooze one problem on every machine that
+  has it, by its `group` from the list above.
 - `POST /api/v1/machines/{id}/health/snoozes` — snooze one problem (by its
   `key`) for `hours`, or until it is gone (`hours` null).
 - `DELETE /api/v1/machines/{id}/health/snoozes/{key}` — clear a snooze.
@@ -33,8 +37,8 @@ from app.auth.dependencies import get_api_token_user, require_api_permission
 from app.db.models.role import Permission
 from app.db.models.user import User
 from app.db.session import get_db
-from app.schemas.machine_health import HealthSnoozeRequest
-from app.services import background_problems, machine_health
+from app.schemas.machine_health import HealthGroupSnoozeRequest, HealthSnoozeRequest
+from app.services import attention, background_problems, machine_health
 from app.services.access_scope import allowed_group_ids
 from app.web.routes.api_v1 import _get_machine_or_404
 
@@ -78,6 +82,58 @@ async def fleet_health_api(
             for m, s, f in snoozes
         ],
     }
+
+
+@router.get("/attention", dependencies=[_view])
+async def attention_api(
+    db: AsyncSession = Depends(get_db), user: User = Depends(get_api_token_user)
+) -> list[dict[str, Any]]:
+    """What needs attention, worst first: each entry with its `severity`,
+    `category`, `text`, the machines or checks it is about (`targets`) and
+    the `group` that `POST /api/v1/health/snoozes` takes. The failures of
+    debcontrol itself need `settings.view`."""
+    return [attention.as_dict(entry, user.locale) for entry in await attention.listing(db, user)]
+
+
+@router.post("/health/snoozes", dependencies=[_manage], status_code=status.HTTP_201_CREATED)
+async def snooze_health_group_api(
+    payload: HealthGroupSnoozeRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_api_token_user),
+) -> dict[str, object]:
+    """Snooze one problem on every machine that has it now. 404 when no
+    machine this token can see has it."""
+    try:
+        machines = await attention.snooze_group(
+            db,
+            payload.group,
+            group_ids=await allowed_group_ids(db, user),
+            hours=payload.hours,
+            by=user.username,
+            note=payload.note,
+        )
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from None
+    if not machines:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="No machine has this problem.")
+    await db.commit()
+    await log_event(
+        db,
+        request=request,
+        action="machine.health.snooze",
+        summary=f'Snoozed "{payload.group}" on {len(machines)} machine(s) (REST API)',
+        target_type="machine",
+        details={
+            "group": payload.group,
+            "hours": payload.hours,
+            "note": payload.note,
+            "machines": [m.name for m in machines[:100]],
+            "machine_count": len(machines),
+        },
+    )
+    return {"group": payload.group, "machines": [{"id": str(m.id), "name": m.name}
+                                                 for m in machines]}
 
 
 @router.get("/machines/{machine_id}/health", dependencies=[_view])

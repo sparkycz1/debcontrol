@@ -57,7 +57,7 @@
             </td>
             <td>
               {% if task.last_run_at %}
-                {{ task.last_run_at | local_time('%Y-%m-%d %H:%M %Z') }}
+                {{ task.last_run_at | ago }}
                 <br><span class="hint">{{ task.last_run_summary }}</span>
               {% else %}
                 {{ t(request, "users.never") }}

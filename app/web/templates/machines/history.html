@@ -7,20 +7,14 @@
 {% block content %}
   {% set user = request.state.user %}
   {% set can_manage = user.has_permission('machine.manage') %}
-  <div class="page-header">
-    <h1>{{ machine.name }}</h1>
-    {% if user.has_permission('ai.access') %}
-      <div class="page-header-actions">
-        <form method="post" action="/ai/explain" class="inline-form">
+  {% set header_extra %}{% if user.has_permission('ai.access') %}<form method="post" action="/ai/explain" class="inline-form">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <input type="hidden" name="kind" value="history">
           <input type="hidden" name="machine_id" value="{{ machine.id }}">
           <input type="hidden" name="days" value="{{ timeline.days }}">
           <button type="submit" class="button button-secondary">{{ t(request, "history.ask_ai") }}</button>
-        </form>
-      </div>
-    {% endif %}
-  </div>
+        </form>{% endif %}{% endset %}
+  {% include "partials/machine_header.html" %}
 
   {{ render_tabnav(tabs, active_tab) }}
 
