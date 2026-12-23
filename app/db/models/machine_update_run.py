@@ -54,6 +54,7 @@ class MachineUpdateRun(Base):
     __tablename__ = "machine_update_runs"
     __table_args__ = (
         Index("ix_machine_update_runs_batch_id", "batch_id"),
+        Index("ix_machine_update_runs_created_at", "created_at"),
         # The few runs not over yet — what `_reconcile_update_runs` looks
         # at every minute, however long the history grows.
         Index(

@@ -53,6 +53,7 @@ from app.web.routes import (
     api_v1_scheduling,
     api_v1_search,
     api_v1_settings,
+    api_v1_tasks,
     api_v1_tune_up,
     api_v1_users,
     audit,
@@ -89,6 +90,7 @@ from app.web.routes import (
     security,
     speculation,
     status_page,
+    tasks,
     terminal_recordings,
     terminal_ws,
     terminals,
@@ -352,6 +354,7 @@ def create_app() -> FastAPI:
     app.include_router(health_tune_up.router)
     app.include_router(disks.router)
     app.include_router(fleet_map.router)
+    app.include_router(tasks.router)
     app.include_router(search.router)
     # Before `scheduling.router`: its `/scheduling/{task_id}` would
     # otherwise swallow `/scheduling/maintenance`.
@@ -384,6 +387,7 @@ def create_app() -> FastAPI:
     app.include_router(api_v1_config_backup.router)
     app.include_router(api_v1_disks.router)
     app.include_router(api_v1_map.router)
+    app.include_router(api_v1_tasks.router)
     app.include_router(api_v1_machines_live.router)
     app.include_router(api_v1_notifications.router)
     app.include_router(api_v1_search.router)

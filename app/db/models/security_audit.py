@@ -31,6 +31,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -48,7 +49,15 @@ class SecurityAuditStatus(enum.StrEnum):
 
 class SecurityAudit(Base):
     __tablename__ = "security_audits"
-    __table_args__ = (Index("ix_security_audits_machine_created", "machine_id", "created_at"),)
+    __table_args__ = (
+        Index("ix_security_audits_machine_created", "machine_id", "created_at"),
+        Index("ix_security_audits_created_at", "created_at"),
+        Index(
+            "ix_security_audits_open",
+            "status",
+            postgresql_where=text("status IN ('pending', 'running')"),
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     machine_id: Mapped[uuid.UUID] = mapped_column(

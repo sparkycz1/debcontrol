@@ -36,6 +36,7 @@ class ConfigBackupRun(Base):
     __tablename__ = "config_backup_runs"
     __table_args__ = (
         Index("ix_config_backup_runs_machine_created", "machine_id", "created_at"),
+        Index("ix_config_backup_runs_created_at", "created_at"),
         Index(
             "ix_config_backup_runs_open",
             "status",

@@ -2,6 +2,24 @@
 
 {% block title %}{{ t(request, "account.title") }} — debcontrol{% endblock %}
 
+{% macro password_panel() %}
+  <section class="panel">
+    <h2>{{ t(request, "account.password.heading") }}</h2>
+    <form method="post" action="/account/password" class="form" autocomplete="off">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label for="current_password">{{ t(request, "account.password.current") }}</label>
+      <input type="password" id="current_password" name="current_password" autocomplete="current-password" required>
+      <label for="new_password">{{ t(request, "account.password.new") }}</label>
+      <input type="password" id="new_password" name="new_password" autocomplete="new-password"
+             minlength="{{ min_password_length }}" required>
+      <label for="confirm_password">{{ t(request, "account.password.confirm") }}</label>
+      <input type="password" id="confirm_password" name="confirm_password" autocomplete="new-password"
+             minlength="{{ min_password_length }}" required>
+      <button type="submit" class="button">{{ t(request, "account.password.change") }}</button>
+    </form>
+  </section>
+{% endmacro %}
+
 {% block content %}
   <h1>{{ t(request, "account.title") }}</h1>
 
@@ -11,11 +29,12 @@
     </div>
   {% endif %}
 
-  {% if user.must_change_password %}
+  {% if password_due %}
     <div class="alert alert-warn">
       <p>{{ t(request, "account.must_change_password") }}</p>
     </div>
-  {% endif %}
+    {{ password_panel() }}
+  {% else %}
 
   {% if recovery_codes %}
     <div class="alert alert-ok" role="status">
@@ -116,23 +135,7 @@
     </section>
   {% endif %}
 
-  {% if user.auth_provider.value == 'local' %}
-    <section class="panel">
-      <h2>{{ t(request, "account.password.heading") }}</h2>
-      <form method="post" action="/account/password" class="form" autocomplete="off">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <label for="current_password">{{ t(request, "account.password.current") }}</label>
-        <input type="password" id="current_password" name="current_password" autocomplete="current-password" required>
-        <label for="new_password">{{ t(request, "account.password.new") }}</label>
-        <input type="password" id="new_password" name="new_password" autocomplete="new-password"
-               minlength="{{ min_password_length }}" required>
-        <label for="confirm_password">{{ t(request, "account.password.confirm") }}</label>
-        <input type="password" id="confirm_password" name="confirm_password" autocomplete="new-password"
-               minlength="{{ min_password_length }}" required>
-        <button type="submit" class="button">{{ t(request, "account.password.change") }}</button>
-      </form>
-    </section>
-  {% endif %}
+  {% if user.auth_provider.value == 'local' %}{{ password_panel() }}{% endif %}
 
   {% if user.auth_provider.value != 'oidc' %}
     <section class="panel">
@@ -296,6 +299,7 @@
       </p>
     {% endif %}
   </section>
+  {% endif %}
 {% endblock %}
 
 {% block extra_scripts %}

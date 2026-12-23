@@ -382,6 +382,10 @@ class Machine(Base):
     acknowledged_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
     acknowledged_note: Mapped[str | None] = mapped_column(String(500), nullable=True)
 
+    # The Proxmox VE host this machine went down with: while set, that
+    # host's notification speaks for it (app.services.host_outage).
+    outage_host_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
+
     # --- Per-machine overrides of the global `.env` sweep cadences
     # (`REACHABILITY_CHECK_INTERVAL_SECONDS`/`FACTS_REFRESH_INTERVAL_SECONDS`)
     # — NULL means "use the global default". Both sweeps still tick at the

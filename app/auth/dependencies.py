@@ -10,7 +10,7 @@ from collections.abc import Awaitable, Callable
 from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth import second_factor
+from app.auth import password_change, second_factor
 from app.auth.api_tokens import get_valid_api_token
 from app.db.models.role import Permission
 from app.db.models.user import User
@@ -66,6 +66,14 @@ async def get_api_token_user(request: Request, db: AsyncSession = Depends(get_db
     # Read by `app.services.access_scope.allowed_group_ids` for the rest of
     # this request (the instance belongs to this request's session only).
     user.token_group_scope = token.group_scope
+    if password_change.is_due(user):
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            detail=(
+                "An administrator set this account's password. Log in to the web UI and "
+                "change it (Account) before using the API."
+            ),
+        )
     # Same real-time `require_totp` gate `app.auth.middleware` applies to
     # session requests (`app.auth.second_factor`), but an API token has no
     # interactive way to enroll — there's no browser flow to redirect it

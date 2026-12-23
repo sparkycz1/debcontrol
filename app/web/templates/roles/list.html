@@ -31,7 +31,13 @@
           <td>{{ t(request, "roles.builtin_admin_description") if role.description == "Full access to everything, including user and role management." else (role.description or '—') }}</td>
           <td>{{ role.permission_grants | length }}</td>
           <td>{{ role.users | length }}</td>
-          <td><a href="/roles/{{ role.id }}/edit">{{ t(request, "roles.edit") }}</a></td>
+          <td>
+            {% if role.id in beyond_ids %}
+              <span class="table-muted">{{ t(request, "users.beyond") }}</span>
+            {% else %}
+              <a href="/roles/{{ role.id }}/edit">{{ t(request, "roles.edit") }}</a>
+            {% endif %}
+          </td>
         </tr>
       {% endfor %}
     </tbody>

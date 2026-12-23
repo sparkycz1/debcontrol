@@ -172,6 +172,11 @@ class Settings(BaseSettings):
     # address from the end of the header that isn't one of them.
     trust_forwarded_for: bool = Field(default=False, alias="TRUST_FORWARDED_FOR")
 
+    # The host address docker-compose.yml publishes the web port on. Read
+    # here only to tell whether the port can be reached without going
+    # through the proxy (app.services.proxy_trust).
+    app_bind_address: str = Field(default="0.0.0.0", alias="APP_BIND_ADDRESS")  # noqa: S104
+
     # IANA timezone name (e.g. "Europe/Prague") the UI renders timestamps
     # in — audit log entries, "last refreshed"/"last run" times, etc.
     # Falls back to UTC if unset or not a recognized zone. Data is always

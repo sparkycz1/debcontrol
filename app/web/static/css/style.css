@@ -3764,6 +3764,31 @@ a.calendar-entry:hover { background: var(--color-surface-raised); }
 .sidebar { view-transition-name: sidebar; }
 .topbar { view-transition-name: topbar; }
 
+/* --- Tasks (partials/tasks_badge.html, /tasks) --- */
+.tasks-badge {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.25rem;
+  min-height: 2.25rem;
+}
+.tasks-badge.is-active { color: var(--color-accent); }
+.tasks-badge-count {
+  position: absolute;
+  top: -0.1rem;
+  right: -0.2rem;
+  min-width: 1.15rem;
+  padding: 0 0.3rem;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  background: var(--color-bg);
+  font-size: 0.7rem;
+  line-height: 1.05rem;
+  text-align: center;
+}
+.tasks-filter { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+
 /* --- Command palette (static/js/command-palette.js) --- */
 .palette-button {
   display: inline-flex;

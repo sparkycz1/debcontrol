@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% from "partials/_tabnav.html" import render as render_tabnav %}
+
+{% block title %}{{ t(request, "tasks.title") }} — debcontrol{% endblock %}
+{% block main_class %}container-wide{% endblock %}
+
+{% block content %}
+  <div class="page-header">
+    <h1>{{ t(request, "tasks.title") }}</h1>
+    <form method="get" action="/tasks" class="inline-form tasks-filter">
+      <input type="hidden" name="view" value="{{ view }}">
+      <label for="tasks-kind">{{ t(request, "tasks.kind_label") }}</label>
+      <select id="tasks-kind" name="kind" class="inline-select">
+        <option value="">{{ t(request, "tasks.kind_all") }}</option>
+        {% for key in kinds %}
+          <option value="{{ key }}" {{ 'selected' if key == kind else '' }}>{{ t(request, "tasks.kind." ~ key) }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit" class="button button-secondary">{{ t(request, "tasks.filter") }}</button>
+    </form>
+  </div>
+  {{ render_tabnav(tabs, view) }}
+  <p class="hint">{{ t(request, "tasks.hint." ~ view) }}</p>
+  {% include "partials/tasks_panel.html" %}
+{% endblock %}

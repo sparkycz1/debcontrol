@@ -93,6 +93,7 @@ ACTIONS: tuple[Action, ...] = (
     Action("security_updates", "/security/updates", (Permission.MACHINE_VIEW,), "cve patch"),
     Action("tune_up", "/health/tune-up", (Permission.ACTION_UPDATES,), "komplet maintenance clean"),
     Action("problems", "/health/problems", (Permission.MACHINE_VIEW,), "errors failures"),
+    Action("tasks", "/tasks", (Permission.MACHINE_VIEW,), "jobs running queue progress"),
     Action("security_audit", "/security/audit", (Permission.MACHINE_VIEW,), "lynis hardening"),
     Action("add_check", "/checks/new", (Permission.MACHINE_MANAGE,), "endpoint http uptime"),
     Action("add_schedule", "/scheduling/new", (Permission.SCHEDULING_MANAGE,), "cron task plan"),

@@ -17,6 +17,7 @@ import hashlib
 import secrets
 import uuid
 from datetime import UTC, datetime, timedelta
+from typing import Protocol
 
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from sqlalchemy import select, update
@@ -364,6 +365,32 @@ def read_webauthn_challenge_ticket(ticket: str, *, purpose: str) -> tuple[uuid.U
     except (ValueError, KeyError, TypeError, binascii.Error):
         return None
     return user_id, challenge
+
+
+class _RedisSetNx(Protocol):
+    async def set(
+        self, name: str, value: str, *, ex: int | None = None, nx: bool = False
+    ) -> object:
+        """Redis SET (`nx`: only when the key doesn't exist)."""
+
+
+async def take_webauthn_challenge(
+    redis: _RedisSetNx, ticket: str | None, *, purpose: str
+) -> tuple[uuid.UUID, bytes] | None:
+    """`read_webauthn_challenge_ticket`, once per ticket: the challenge is
+    used up by the first answer to it, right or wrong. The cookie alone
+    can't promise that, because whoever copied it can send it again."""
+    if not ticket:
+        return None
+    info = read_webauthn_challenge_ticket(ticket, purpose=purpose)
+    if info is None:
+        return None
+    # By challenge, not by ticket: the same signed value has several spellings.
+    digest = hashlib.sha256(info[1]).hexdigest()
+    first = await redis.set(
+        f"webauthn:used:{digest}", "1", ex=_WEBAUTHN_CHALLENGE_MAX_AGE_SECONDS, nx=True
+    )
+    return info if first else None
 
 
 def set_webauthn_challenge_cookie(response: Response, ticket: str) -> None:

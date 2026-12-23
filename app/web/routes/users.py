@@ -38,6 +38,7 @@ from app.db.models.role import Permission, Role
 from app.db.models.user import AuthProvider, User, role_has_permission
 from app.db.session import get_db
 from app.schemas.user import MIN_PASSWORD_LENGTH, UserCreate, UserUpdate
+from app.services import role_grants
 from app.services.access_scope import (
     allowed_group_ids,
     group_names_for,
@@ -105,9 +106,18 @@ async def _duplicate_user_error(
     return t(request, "account.error.email_in_use")
 
 
-async def _get_roles(db: AsyncSession) -> list[Role]:
+async def _roles_for(
+    db: AsyncSession, request: Request, *, current: uuid.UUID | None = None
+) -> list[Role]:
+    """The roles the signed-in account may assign (`app.services.role_grants`),
+    and the one an account has now."""
+    limit = await role_grants.grantable(db, request.state.user)
     result = await db.execute(select(Role).order_by(Role.name))
-    return list(result.scalars().all())
+    return [
+        role
+        for role in result.scalars().all()
+        if role.id == current or role_grants.is_within(role.permissions, limit)
+    ]
 
 
 async def _get_all_groups(db: AsyncSession) -> list[MachineGroup]:
@@ -206,12 +216,20 @@ async def _would_remove_last_admin(db: AsyncSession, target: User) -> bool:
 async def list_users(request: Request, db: AsyncSession = Depends(get_db)) -> Response:
     result = await db.execute(select(User).options(selectinload(User.role)).order_by(User.username))
     users = result.scalars().all()
+    limit = await role_grants.grantable(db, request.state.user)
     return templates.TemplateResponse(
         request,
         "users/list.html",
         {
             "users": users,
-            "roles": await _get_roles(db),
+            # Accounts this manager may not touch (`app.services.role_grants`).
+            "beyond_ids": {
+                u.id
+                for u in users
+                if u.id != request.state.user.id
+                and not role_grants.is_within(role_grants.permissions_of(u), limit)
+            },
+            "roles": await _roles_for(db, request),
             "csrf_token": request.state.csrf_token,
             "bulk_error": read_flash(request, "bulk_error"),
         },
@@ -224,7 +242,7 @@ async def new_user_form(request: Request, db: AsyncSession = Depends(get_db)) ->
         request,
         "users/new.html",
         {
-            "roles": await _get_roles(db),
+            "roles": await _roles_for(db, request),
             "auth_providers": list(AuthProvider),
             "all_groups": await _get_all_groups(db),
             "selected_group_ids": [],
@@ -260,7 +278,7 @@ async def create_user(
             request,
             "users/new.html",
             {
-                "roles": await _get_roles(db),
+                "roles": await _roles_for(db, request),
                 "auth_providers": list(AuthProvider),
                 "all_groups": await _get_all_groups(db),
                 "selected_group_ids": group_access,
@@ -300,6 +318,8 @@ async def create_user(
         return await _rerender(
             [t(request, "users.error.role_gone")], status.HTTP_422_UNPROCESSABLE_CONTENT
         )
+
+    await role_grants.require_role(db, request, role)
 
     user = User(
         username=payload.username,
@@ -361,16 +381,17 @@ async def _render_edit(
     submitted, or None for those it has."""
     if selected_group_ids is None:
         selected_group_ids = [str(gid) for gid in (await allowed_group_ids(db, user) or [])]
+    limit = await role_grants.grantable(db, request.state.user)
     return templates.TemplateResponse(
         request,
         "users/edit.html",
         {
             "target_user": user,
-            "roles": await _get_roles(db),
+            "roles": await _roles_for(db, request, current=user.role_id),
             "auth_providers": list(AuthProvider),
             "all_groups": await _get_all_groups(db),
             "selected_group_ids": selected_group_ids,
-            "all_permissions": list(Permission),
+            "all_permissions": [p for p in Permission if p in limit],
             "temporary_grants": await list_temporary_grants(db, user.id),
             "max_grant_hours": MAX_GRANT_HOURS,
             "errors": errors or [],
@@ -384,7 +405,9 @@ async def _render_edit(
 async def edit_user_form(
     request: Request, user_id: uuid.UUID, db: AsyncSession = Depends(get_db)
 ) -> Response:
-    return await _render_edit(request, db, await _get_user_or_404(user_id, db))
+    user = await _get_user_or_404(user_id, db)
+    await role_grants.require_accounts(db, request, [user])
+    return await _render_edit(request, db, user)
 
 
 @router.post("/{user_id}/edit", dependencies=[Depends(verify_csrf)])
@@ -404,6 +427,7 @@ async def update_user(
     group_access: list[str] = Form(default=[]),
 ) -> Response:
     user = await _get_user_or_404(user_id, db)
+    await role_grants.require_accounts(db, request, [user])
     current_group_ids = await allowed_group_ids(db, user) or set()
 
     async def _rerender(errors: list[str], status_code: int) -> Response:
@@ -464,6 +488,8 @@ async def update_user(
                 ],
                 status.HTTP_403_FORBIDDEN,
             )
+
+    await role_grants.require_role(db, request, role, current=user.role_id)
 
     becoming_local = payload.auth_provider == AuthProvider.LOCAL
     losing_local = user.auth_provider == AuthProvider.LOCAL and not becoming_local
@@ -565,6 +591,7 @@ async def grant_temporary_permission_endpoint(
     `User.has_permission`). No confirmation phrase needed: unlike a
     permanent role change, this already carries its own built-in undo."""
     user = await _get_user_or_404(user_id, db)
+    await role_grants.require_accounts(db, request, [user])
 
     def _error_redirect(message: str) -> Response:
         return RedirectResponse(
@@ -583,6 +610,9 @@ async def grant_temporary_permission_endpoint(
     except ValueError:
         return _error_redirect(t(request, "users.error.grant_duration", max=MAX_GRANT_HOURS))
 
+    await role_grants.require_permissions(
+        db, request, [parsed_permission], label=parsed_permission.value
+    )
     grant = await grant_temporary_permission(
         db,
         user_id=user.id,
@@ -620,6 +650,7 @@ async def revoke_temporary_permission_endpoint(
     db: AsyncSession = Depends(get_db),
 ) -> Response:
     user = await _get_user_or_404(user_id, db)
+    await role_grants.require_accounts(db, request, [user])
     grant = await revoke_temporary_grant(db, user_id=user.id, grant_id=grant_id)
     if grant is not None:
         await log_event(
@@ -643,6 +674,7 @@ async def reset_password(
     new_password: str = Form(...),
 ) -> Response:
     user = await _get_user_or_404(user_id, db)
+    await role_grants.require_accounts(db, request, [user])
     if user.auth_provider != AuthProvider.LOCAL:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -679,6 +711,7 @@ async def revoke_user_sessions(
     request: Request, user_id: uuid.UUID, db: AsyncSession = Depends(get_db)
 ) -> Response:
     user = await _get_user_or_404(user_id, db)
+    await role_grants.require_accounts(db, request, [user])
     await revoke_all_sessions_for_user(db, user.id)
     await log_event(
         db,
@@ -704,6 +737,7 @@ async def delete_user(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN, detail="You can't delete your own account."
         )
+    await role_grants.require_accounts(db, request, [user])
     if await _would_remove_last_admin(db, user):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -758,6 +792,7 @@ async def bulk_deactivate_users(
             status_code=status.HTTP_303_SEE_OTHER,
         )
 
+    await role_grants.require_accounts(db, request, users)
     for user in users:
         user.is_active = False
     await db.commit()
@@ -792,6 +827,7 @@ async def bulk_activate_users(
             status_code=status.HTTP_303_SEE_OTHER,
         )
 
+    await role_grants.require_accounts(db, request, users)
     for user in users:
         user.is_active = True
     await db.commit()
@@ -819,6 +855,7 @@ async def bulk_sign_out_users(
             status_code=status.HTTP_303_SEE_OTHER,
         )
 
+    await role_grants.require_accounts(db, request, users)
     for user in users:
         await revoke_all_sessions_for_user(db, user.id)
 
@@ -857,6 +894,8 @@ async def bulk_set_role(
             status_code=status.HTTP_303_SEE_OTHER,
         )
 
+    await role_grants.require_accounts(db, request, users)
+    await role_grants.require_role(db, request, role)
     for user in users:
         user.role_id = role.id
     await db.commit()

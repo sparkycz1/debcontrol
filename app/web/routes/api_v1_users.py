@@ -24,6 +24,7 @@ from app.db.models.temporary_permission_grant import TemporaryPermissionGrant
 from app.db.models.user import AuthProvider, User, role_has_permission
 from app.db.session import get_db
 from app.schemas.user import MIN_PASSWORD_LENGTH, UserCreate, UserUpdate
+from app.services import role_grants
 from app.services.temporary_permissions import (
     MAX_GRANT_HOURS,
     grant_temporary_permission,
@@ -118,6 +119,7 @@ async def create_user_api(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Selected role does not exist.",
         )
+    await role_grants.require_role(db, request, role)
     user = User(
         username=payload.username,
         display_name=payload.display_name,
@@ -162,6 +164,7 @@ async def update_user_api(
     current_user: User = Depends(require_api_permission(Permission.USER_MANAGE)),
 ) -> dict[str, object]:
     user = await _get_user_or_404(user_id, db)
+    await role_grants.require_accounts(db, request, [user])
     role = await db.get(Role, payload.role_id)
     if role is None:
         raise HTTPException(
@@ -180,6 +183,8 @@ async def update_user_api(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="You can't deactivate your own account.",
             )
+
+    await role_grants.require_role(db, request, role, current=user.role_id)
 
     becoming_local = payload.auth_provider == AuthProvider.LOCAL
     losing_local = user.auth_provider == AuthProvider.LOCAL and not becoming_local
@@ -294,6 +299,7 @@ async def bulk_deactivate_users_api(
 ) -> dict[str, object]:
     ids = _bulk_user_ids(payload, current_user)
     users = [u for u in await _get_users_by_ids_api(db, ids) if u.is_active]
+    await role_grants.require_accounts(db, request, users)
     for user in users:
         user.is_active = False
     await db.commit()
@@ -318,6 +324,7 @@ async def bulk_activate_users_api(
 ) -> dict[str, object]:
     ids = _bulk_user_ids(payload, current_user)
     users = [u for u in await _get_users_by_ids_api(db, ids) if not u.is_active]
+    await role_grants.require_accounts(db, request, users)
     for user in users:
         user.is_active = True
     await db.commit()
@@ -340,6 +347,7 @@ async def bulk_revoke_user_sessions_api(
 ) -> dict[str, object]:
     ids = _bulk_user_ids(payload, current_user)
     users = await _get_users_by_ids_api(db, ids)
+    await role_grants.require_accounts(db, request, users)
     for user in users:
         await revoke_all_sessions_for_user(db, user.id)
     await log_event(
@@ -367,6 +375,8 @@ async def bulk_set_role_api(
         )
     ids = _bulk_user_ids(payload, current_user)
     users = await _get_users_by_ids_api(db, ids)
+    await role_grants.require_accounts(db, request, users)
+    await role_grants.require_role(db, request, role)
     for user in users:
         user.role_id = role.id
     await db.commit()
@@ -392,6 +402,7 @@ async def deactivate_user_api(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN, detail="You can't deactivate your own account."
         )
+    await role_grants.require_accounts(db, request, [user])
     if await _would_remove_last_admin(db, user):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -424,6 +435,7 @@ async def reset_password_api(
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, object]:
     user = await _get_user_or_404(user_id, db)
+    await role_grants.require_accounts(db, request, [user])
     if user.auth_provider != AuthProvider.LOCAL:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -450,6 +462,7 @@ async def revoke_user_sessions_api(
     request: Request, user_id: uuid.UUID, db: AsyncSession = Depends(get_db)
 ) -> dict[str, object]:
     user = await _get_user_or_404(user_id, db)
+    await role_grants.require_accounts(db, request, [user])
     await revoke_all_sessions_for_user(db, user.id)
     await log_event(
         db,
@@ -488,6 +501,7 @@ async def delete_user_api(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN, detail="You can't delete your own account."
         )
+    await role_grants.require_accounts(db, request, [user])
     if await _would_remove_last_admin(db, user):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -551,6 +565,10 @@ async def grant_temporary_permission_api(
     expiring on its own after `hours` — see
     `app.services.temporary_permissions` and `User.has_permission`."""
     user = await _get_user_or_404(user_id, db)
+    await role_grants.require_accounts(db, request, [user])
+    await role_grants.require_permissions(
+        db, request, [payload.permission], label=payload.permission.value
+    )
     grant = await grant_temporary_permission(
         db,
         user_id=user.id,
@@ -586,6 +604,7 @@ async def revoke_temporary_permission_api(
     db: AsyncSession = Depends(get_db),
 ) -> Response:
     user = await _get_user_or_404(user_id, db)
+    await role_grants.require_accounts(db, request, [user])
     grant = await revoke_temporary_grant(db, user_id=user.id, grant_id=grant_id)
     if grant is None:
         raise HTTPException(

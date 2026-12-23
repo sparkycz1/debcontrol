@@ -29,10 +29,8 @@ class _RedisLike(Protocol):
         """Redis EXPIRE (`nx`: only when the key has no TTL yet)."""
 
 
-async def check_rate_limit(
-    redis: _RedisLike, key: str, *, limit: int, window_seconds: int
-) -> bool:
-    """Increment `key`'s counter and return whether it's still within `limit`.
+async def count_in_window(redis: _RedisLike, key: str, *, window_seconds: int) -> int:
+    """Increment `key`'s counter and return it.
 
     A fixed-window counter, not a true sliding window — good enough for
     "stop obviously abusive volume" and much cheaper than a sorted-set
@@ -48,4 +46,12 @@ async def check_rate_limit(
         await redis.expire(key, window_seconds)
     else:
         await redis.expire(key, window_seconds, nx=True)
-    return current <= limit
+    return current
+
+
+async def check_rate_limit(
+    redis: _RedisLike, key: str, *, limit: int, window_seconds: int
+) -> bool:
+    """Count one more attempt under `key` and return whether that is still
+    within `limit`."""
+    return await count_in_window(redis, key, window_seconds=window_seconds) <= limit

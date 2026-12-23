@@ -50,7 +50,7 @@
         {% for u in users %}
           <tr>
             <td>
-              {% if u.id != current_user.id %}
+              {% if u.id != current_user.id and u.id not in beyond_ids %}
                 <input type="checkbox" name="user_ids" value="{{ u.id }}" form="bulk-actions-form" aria-label="{{ t(request, 'users.bulk.select_one', name=(u.display_name or u.username)) }}">
               {% endif %}
             </td>
@@ -68,8 +68,12 @@
             </td>
             <td>{{ u.last_login_at | ago if u.last_login_at else t(request, "users.never") }}</td>
             <td>
-              <a href="/users/{{ u.id }}/edit">{{ t(request, "users.edit") }}</a>
-              {% if current_user.has_permission('user.impersonate') and u.id != current_user.id and u.is_active and not u.has_permission('user.impersonate') %}
+              {% if u.id in beyond_ids %}
+                <span class="table-muted">{{ t(request, "users.beyond") }}</span>
+              {% else %}
+                <a href="/users/{{ u.id }}/edit">{{ t(request, "users.edit") }}</a>
+              {% endif %}
+              {% if u.id not in beyond_ids and current_user.has_permission('user.impersonate') and u.id != current_user.id and u.is_active and not u.has_permission('user.impersonate') %}
                 <form method="post" action="/users/{{ u.id }}/impersonate" class="inline-form"
                       data-confirm="{{ t(request, 'users.impersonate.confirm', name=(u.display_name or u.username)) }}">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

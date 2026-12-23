@@ -63,6 +63,12 @@ class RoleImportResult:
         return summary
 
 
+def known_permissions(payload: RoleConfigExport) -> set[Permission]:
+    """Every permission this import would grant to some role."""
+    known = {p.value: p for p in Permission}
+    return {known[v] for role in payload.roles for v in role.permissions if v in known}
+
+
 async def import_role_config(db: AsyncSession, payload: RoleConfigExport) -> RoleImportResult:
     """Create real `Role`/`RolePermission` rows directly from `payload`. A
     permission string this instance doesn't recognize (older debcontrol

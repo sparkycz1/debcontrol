@@ -1,0 +1,13 @@
+{# The tasks icon in the top bar. Refreshes itself only while something is
+   running or waiting: an idle page asks for nothing. #}
+{% set active = nav_counts['/tasks'][0] if '/tasks' in nav_counts else 0 %}
+{% set label = t(request, "nav.count.tasks", count=active) if active else t(request, "tasks.title") %}
+<a href="/tasks" id="tasks-badge" class="tasks-badge{{ ' is-active' if active else '' }}"
+   title="{{ label }}" aria-label="{{ label }}"
+   {% if active %}hx-get="/tasks/badge" hx-trigger="every 15s" hx-swap="outerHTML"{% endif %}>
+  <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor"
+       stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3 5l1.3 1.3L7 3.7M3 10.5l1.3 1.3L7 9.2M10 5h7M10 10.5h7M3.7 16h.6M10 16h7"/>
+  </svg>
+  {% if active %}<span class="tasks-badge-count">{{ active if active < 100 else '99+' }}</span>{% endif %}
+</a>
