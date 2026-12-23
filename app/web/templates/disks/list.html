@@ -64,7 +64,7 @@
                 <td data-sort-value="{{ latest.wear_percent if latest.wear_percent is not none else -1 }}">{{ (latest.wear_percent | round(0) | int ~ ' %') if latest.wear_percent is not none else '—' }}</td>
                 <td>{{ risk_badge(prediction.risk) }}</td>
                 <td data-sort-value="{{ d.event_count }}">{{ d.event_count }}</td>
-                <td data-sort-value="{{ d.last_seen_at.isoformat() if d.last_seen_at else '' }}">{{ d.last_seen_at | local_time }}</td>
+                <td data-sort-value="{{ d.last_seen_at.isoformat() if d.last_seen_at else '' }}">{{ d.last_seen_at | ago }}</td>
               </tr>
             {% endfor %}
           </tbody>

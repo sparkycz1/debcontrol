@@ -432,6 +432,7 @@ async def acknowledge_check(
     db: AsyncSession = Depends(get_db),
     duration: str = Form("until_recovered"),
     note: str = Form(""),
+    origin: str = Form(""),
     current_user: User = Depends(get_current_user),
 ) -> Response:
     check = await _get_check_or_404(check_id, db)
@@ -447,13 +448,15 @@ async def acknowledge_check(
         db,
         request=request,
         action="endpoint_check.acknowledge",
-        summary=f'Acknowledged a problem on check "{check.name}"',
+        summary=f'Snoozed the problem of check "{check.name}"',
         target_type="endpoint_check",
         target_id=check.id,
         target_label=check.name,
         details={"hours": hours, "note": check.acknowledged_note},
     )
-    return RedirectResponse(url=f"/checks/{check.id}", status_code=status.HTTP_303_SEE_OTHER)
+    # Where the "Snooze" button was pressed.
+    back = {"dashboard": "/dashboard", "health": "/health"}.get(origin, f"/checks/{check.id}")
+    return RedirectResponse(url=back, status_code=status.HTTP_303_SEE_OTHER)
 
 
 @router.post("/{check_id}/acknowledge/clear", dependencies=[_manage, Depends(verify_csrf)])
@@ -467,7 +470,7 @@ async def clear_check_acknowledgement(
         db,
         request=request,
         action="endpoint_check.acknowledge.clear",
-        summary=f'Cleared the acknowledgement on check "{check.name}"',
+        summary=f'Ended the snooze of check "{check.name}"',
         target_type="endpoint_check",
         target_id=check.id,
         target_label=check.name,

@@ -31,6 +31,8 @@
   <a class="skip-link" href="#main-content">{{ t(request, "nav.skip_to_content") }}</a>
   {% set current_user = request.state.user %}
   {% set current_path = request.url.path %}
+  {# app.services.nav_counts: href -> (number, level) #}
+  {% set nav_counts = request.state.nav_counts | default({}) %}
   {# The menu: a sidebar in sections, in the order an operator moves
      through the work (what is going on → the machines → what runs against
      them → who may do what). Below the sidebar breakpoint it slides in from
@@ -90,7 +92,7 @@
             <ul>
               {% for href, key, perm, prefix in visible %}
                 {% set is_active = current_path == prefix or current_path.startswith(prefix ~ '/') %}
-                <li><a href="{{ href }}" {% if is_active %}class="active" aria-current="page"{% endif %}>{{ t(request, key) }}</a></li>
+                <li><a href="{{ href }}" {% if is_active %}class="active" aria-current="page"{% endif %}>{{ t(request, key) }}{% if href in nav_counts %}{% set number, level = nav_counts[href] %}<span class="nav-count nav-count-{{ level }}" title="{{ t(request, 'nav.count' ~ href | replace('/', '.'), count=number) }}">{{ number if number < 1000 else '999+' }}</span>{% endif %}</a></li>
               {% endfor %}
             </ul>
           </div>
@@ -186,9 +188,20 @@
   <template id="confirm-dialog" data-confirm="{{ t(request, 'confirm_dialog.confirm') }}"
             data-cancel="{{ t(request, 'common.cancel') }}"></template>
 
+  {# "Snooze" (static/js/snooze.js) and the wording of "5 min ago"
+     (static/js/relative-time.js). #}
+  {% if current_user and current_user.has_permission('machine.manage') %}
+    {% from "partials/_snooze.html" import snooze_dialog with context %}
+    {{ snooze_dialog() }}
+  {% endif %}
+  <template id="relative-time" data-now="{{ t(request, 'time.ago.now') }}" data-minutes="{{ t(request, 'time.ago.minutes') }}"
+            data-hours="{{ t(request, 'time.ago.hours') }}" data-day="{{ t(request, 'time.ago.day') }}" data-days="{{ t(request, 'time.ago.days') }}"></template>
+
   <script src="{{ static_url('js/htmx.min.js') }}" defer></script>
   <script src="{{ static_url('js/htmx-hardening.js') }}" defer></script>
   <script src="{{ static_url('js/confirm.js') }}" defer></script>
+  <script src="{{ static_url('js/snooze.js') }}" defer></script>
+  <script src="{{ static_url('js/relative-time.js') }}" defer></script>
   <script src="{{ static_url('js/keep-state.js') }}" defer></script>
   <script src="{{ static_url('js/command-palette.js') }}" defer></script>
   <script src="{{ static_url('js/ux.js') }}" defer></script>

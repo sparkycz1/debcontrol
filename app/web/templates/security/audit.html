@@ -55,7 +55,7 @@
               <td>{% if c and a.checks %}<span class="{{ 'badge badge-error' if c.failed_checks else '' }}">{{ c.failed_checks }}</span>{% else %}—{% endif %}</td>
               <td>{{ c.warnings if c and a.lynis_version else '—' }}</td>
               <td>{{ c.suggestions if c and a.lynis_version else '—' }}{% if c and c.suppressed %} <span class="table-muted">{{ t(request, "security_audit.n_marked_ok", count=c.suppressed) }}</span>{% endif %}</td>
-              <td>{% if a %}{{ a.finished_at | local_time('%Y-%m-%d %H:%M') }}{% else %}<span class="table-muted">{{ t(request, "security_audit.never") }}</span>{% endif %}</td>
+              <td>{% if a %}{{ a.finished_at | ago }}{% else %}<span class="table-muted">{{ t(request, "security_audit.never") }}</span>{% endif %}</td>
               <td>
                 {% if row.latest and row.latest is not sameas a %}
                   {% set st = display_status(row.latest) %}

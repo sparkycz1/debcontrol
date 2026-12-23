@@ -11,7 +11,7 @@
 
 {% block cells %}
   {% set job = i.job %}
-  <td class="cell-nowrap" data-label="{{ t(request, 'docker.jobs.when') }}"><a href="{{ base }}/jobs/{{ job.id }}">{{ job.created_at | local_time }}</a></td>
+  <td class="cell-nowrap" data-label="{{ t(request, 'docker.jobs.when') }}"><a href="{{ base }}/jobs/{{ job.id }}">{{ job.created_at | ago }}</a></td>
   <td data-label="{{ t(request, 'docker.jobs.what') }}">{{ job_title(request, job) }}</td>
   <td class="cell-nowrap" data-label="{{ t(request, 'docker.jobs.status') }}">{{ job_status(request, job) }}</td>
   <td class="cell-truncate" data-label="{{ t(request, 'docker.jobs.by') }}">{{ job.started_by or '—' }}</td>

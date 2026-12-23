@@ -36,6 +36,15 @@ _DATA_ATTR_ID = "data-live-machine-id"
 _DATA_ATTR_NAME = "data-live-machine-name"
 
 
+# Every machine page's own header, which sets the attributes for it.
+_HEADER_INCLUDE = '{% include "partials/machine_header.html" %}'
+
+
+def _sets_the_attribute(text: str) -> bool:
+    header = (_TEMPLATES_DIR / "partials" / "machine_header.html").read_text(encoding="utf-8")
+    return _DATA_ATTR_ID in text or (_HEADER_INCLUDE in text and _DATA_ATTR_ID in header)
+
+
 def test_live_updates_js_selector_matches_the_data_attribute_every_page_sets():
     assert f'"[{_DATA_ATTR_ID}]"' in _LIVE_UPDATES_JS
     assert f'getAttribute("{_DATA_ATTR_ID}")' in _LIVE_UPDATES_JS
@@ -65,7 +74,7 @@ def test_every_template_that_includes_live_updates_js_sets_the_data_attribute():
         text = template_path.read_text(encoding="utf-8")
         if "live-updates.js" not in text:
             continue
-        if _DATA_ATTR_ID not in text:
+        if not _sets_the_attribute(text):
             offenders.append(str(template_path.relative_to(_REPO_ROOT)))
 
     assert offenders == [], (
@@ -86,7 +95,7 @@ def test_at_least_the_known_machine_pages_wire_up_live_updates():
     ):
         text = (_TEMPLATES_DIR / relative_path).read_text(encoding="utf-8")
         assert "live-updates.js" in text, f"{relative_path} no longer includes live-updates.js"
-        assert _DATA_ATTR_ID in text, f"{relative_path} no longer sets {_DATA_ATTR_ID}"
+        assert _sets_the_attribute(text), f"{relative_path} no longer sets {_DATA_ATTR_ID}"
 
 
 _LIVE_FLEET_JS = (_REPO_ROOT / "app" / "web" / "static" / "js" / "live-fleet.js").read_text(

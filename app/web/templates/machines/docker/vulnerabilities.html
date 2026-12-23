@@ -9,7 +9,7 @@
       <h2>{{ t(request, "docker.vulns.title", image=(scan.image_ref or scan.image_id[7:19])) }}</h2>
       <p class="hint">
         <code>{{ scan.image_id[:19] }}</code> ·
-        {{ t(request, "docker.scan.scanned_at", when=(scan.scanned_at | local_time)) }}
+        {{ t_ago(request, "docker.scan.scanned_at", scan.scanned_at) }}
         {% for name, version in (scan.scanners or {}).items() %} · {{ name }} {{ version }}{% endfor %}
       </p>
     </div>

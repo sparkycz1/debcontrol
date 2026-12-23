@@ -46,7 +46,7 @@
                 {% endif %}
               </td>
               <td class="cell-nowrap">
-                {% if s.deployed_at %}{{ s.deployed_at | local_time }}{% if s.deployed_commit %} · <code>{{ s.deployed_commit[:8] }}</code>{% endif %}
+                {% if s.deployed_at %}{{ s.deployed_at | ago }}{% if s.deployed_commit %} · <code>{{ s.deployed_commit[:8] }}</code>{% endif %}
                 {% else %}<span class="table-muted">{{ t(request, "docker.stacks.never_deployed") }}</span>{% endif %}
               </td>
               <td>

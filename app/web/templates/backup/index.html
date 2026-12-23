@@ -52,7 +52,7 @@
       <p class="hint">
         {{ t(request, "backup.auto.last_run") }}
         {% if app_settings.auto_backup_last_at %}
-          {{ app_settings.auto_backup_last_at | local_time('%Y-%m-%d %H:%M') }}
+          {{ app_settings.auto_backup_last_at | ago }}
           {% if app_settings.auto_backup_last_error %}
             <span class="badge badge-error">{{ t(request, "backup.auto.failed") }}</span>
             {{ app_settings.auto_backup_last_error }}

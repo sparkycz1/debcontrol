@@ -49,7 +49,7 @@
               <td><span class="badge">{{ c.kind | upper }}</span></td>
               <td class="cell-truncate" title="{{ c.target }}">
                 {% if c.kind == 'push' %}
-                  <span class="table-muted">{{ t(request, "checks.push.last", when=(c.last_push_at | local_time('%Y-%m-%d %H:%M'))) if c.last_push_at else t(request, "checks.push.none_yet") }}</span>
+                  <span class="table-muted">{{ t_ago(request, "checks.push.last", c.last_push_at) if c.last_push_at else t(request, "checks.push.none_yet") }}</span>
                 {% else %}<code>{{ c.target }}</code>{% endif %}
                 {% if c.source_machine %}<div class="table-summary">{{ t(request, "checks.from_machine", machine=c.source_machine.name) }}{% if c.auto_key %} <span class="badge badge-tag" title="{{ t(request, 'checks.auto_hint') }}">{{ t(request, "checks.auto") }}</span>{% endif %}</div>{% endif %}
               </td>
@@ -67,7 +67,7 @@
                   </span>
                 {% else %}—{% endif %}
               </td>
-              <td class="table-muted">{{ c.last_checked_at | local_time('%Y-%m-%d %H:%M') if c.last_checked_at else '—' }}</td>
+              <td class="table-muted">{{ c.last_checked_at | ago if c.last_checked_at else '—' }}</td>
               {% if can_manage %}
                 <td class="container-actions">
                   <form method="post" action="/checks/{{ c.id }}/run" class="inline-form">

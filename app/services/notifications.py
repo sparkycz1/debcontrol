@@ -819,10 +819,12 @@ async def _withheld_by(
     event_type: NotificationEventType,
     machine: Machine | None,
     check: EndpointCheck | None,
+    context: dict[str, Any] | None = None,
 ) -> str | None:
     """Why this event must not be sent right now — an active maintenance
-    window covering the machine, or an acknowledgement on the machine or
-    check — as the text the delivery history shows; None when it may go."""
+    window covering the machine, an acknowledgement on the machine or
+    check, or a snooze of the very problem it reports — as the text the
+    delivery history shows; None when it may go."""
     if machine is not None:
         window = await active_window_for(db, machine)
         if window is not None:
@@ -834,6 +836,13 @@ async def _withheld_by(
         and acknowledgements.is_active(subject)
     ):
         return f"acknowledged by {subject.acknowledged_by or 'someone'}"
+    if machine is not None:
+        # Imported here: machine_health notifies through this module.
+        from app.services.machine_health import snoozed_event
+
+        snooze = await snoozed_event(db, machine, event_type, context or {})
+        if snooze is not None:
+            return f"snoozed by {snooze.created_by or 'someone'}"
     return None
 
 
@@ -972,7 +981,7 @@ async def notify(
         # acknowledged: nothing is sent, but each rule that would have
         # fired is recorded as suppressed, so "why didn't this alert go
         # out" has an answer in the history.
-        withheld_by = await _withheld_by(db, event_type, machine, check)
+        withheld_by = await _withheld_by(db, event_type, machine, check, context)
         if withheld_by is not None:
             db.add_all(
                 _delivery_log(

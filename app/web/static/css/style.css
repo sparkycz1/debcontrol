@@ -3332,6 +3332,51 @@ a.calendar-entry:hover { background: var(--color-surface-raised); }
   & .hint { margin: 0; }
 }
 
+/* What needs attention (partials/_attention.html): a row a problem, its
+   buttons on the right, under it on a narrow page. */
+.attention-list,
+.attention-targets { list-style: none; margin: 0; padding: 0; }
+.attention-item {
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid var(--color-warn);
+  border-bottom: 1px solid var(--color-border);
+  &:last-child { border-bottom: 0; }
+}
+.attention-critical { border-left-color: var(--color-danger); }
+.attention-what {
+  align-self: center;
+  overflow-wrap: anywhere;
+  & details { border: 0; padding: 0; margin: 0; background: none; }
+  & summary { cursor: pointer; }
+}
+.attention-where { margin-left: var(--space-2); color: var(--color-muted); }
+.attention-targets li { padding: var(--space-1) 0; & .hint { margin: 0 var(--space-2); } }
+.attention-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); & .button { min-height: 2rem; } }
+@container main (max-width: 40rem) {
+  .attention-item { grid-template-columns: minmax(0, 1fr); }
+  .attention-actions { justify-content: flex-start; }
+}
+
+/* The numbers in the menu (app.services.nav_counts). */
+.nav-count {
+  float: right;
+  min-width: 1.4rem;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  line-height: 1.4rem;
+  text-align: center;
+  color: var(--color-warn);
+  border: 1px solid currentColor;
+}
+.nav-count-danger { color: var(--color-danger); }
+
+.machine-actions { align-items: center; margin-left: auto; & .button { min-height: 2.5rem; } }
+
 /* "Ask AI about this machine" (partials/ai_ask_machine.html): a button in
    the machine page header that opens a small question form under it. */
 .ai-ask {
@@ -3668,6 +3713,13 @@ a.calendar-entry:hover { background: var(--color-surface-raised); }
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-md);
 }
+.snooze-dialog {
+  width: min(28rem, calc(100vw - 2rem));
+  & h2 { margin: 0 0 var(--space-2); }
+  & .form { margin: var(--space-4) 0 0; }
+  & .confirm-dialog-actions { margin-top: var(--space-4); }
+}
+.snooze-dialog-what { margin: 0 0 var(--space-2); font-weight: 600; overflow-wrap: anywhere; }
 .confirm-dialog::backdrop { background: rgba(0, 0, 0, 0.5); }
 .confirm-dialog-message { margin: 0 0 var(--space-5); white-space: pre-line; }
 .confirm-dialog-actions {

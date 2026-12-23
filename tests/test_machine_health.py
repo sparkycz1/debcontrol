@@ -287,9 +287,6 @@ async def test_snoozing_an_unknown_problem_fails(db_session_factory: Any) -> Non
         with pytest.raises(ValueError):
             await machine_health.snooze(db, machine, WARN.key, hours=0, by="a")
         assert not await machine_health.unsnooze(db, machine, WARN.key)
-        machine.is_reachable = False
-        with pytest.raises(ValueError):
-            await machine_health.snooze(db, machine, "connection.unreachable", hours=1, by="a")
 
 
 async def test_fleet_health_and_worst_machines(db_session_factory: Any) -> None:
@@ -335,7 +332,8 @@ async def test_web_panel_snooze_and_clear(client: Any, db_session_factory: Any) 
     page = await client.get(f"/machines/{machine_id}")
     assert 'id="health-panel"' in page.text
     assert "/ is 90 % full" in page.text
-    assert f'action="/machines/{machine_id}/health/snooze"' in page.text
+    assert f'data-snooze="/machines/{machine_id}/health/snooze"' in page.text
+    assert 'id="snooze-dialog"' in page.text
     panel = await client.get(f"/machines/{machine_id}/health-panel")
     assert panel.status_code == 200 and "Storage" in panel.text
     csrf = {"csrf_token": client.cookies.get("csrftoken")}
@@ -391,7 +389,7 @@ async def test_web_dashboard_list_filter_and_page(client: Any, db_session_factor
     critical = await client.get("/machines?status=critical")
     assert f"/machines/{machine_id}\"" not in critical.text
     page = await client.get("/health")
-    assert "Machines with problems" in page.text and "/ is 90 % full" in page.text
+    assert "Needs attention" in page.text and "/ is 90 % full" in page.text
 
 
 async def test_restricted_account_sees_only_its_machines(

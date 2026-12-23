@@ -13,3 +13,11 @@ class HealthSnoozeRequest(BaseModel):
     # None = until the problem is gone.
     hours: int | None = Field(default=None, ge=1, le=machine_health.MAX_SNOOZE_HOURS)
     note: str | None = Field(default=None, max_length=500)
+
+
+class HealthGroupSnoozeRequest(BaseModel):
+    # `group` as GET /api/v1/attention lists it ("warning:reboot_required").
+    group: str = Field(min_length=1, max_length=100)
+    # None = until the problem is gone.
+    hours: int | None = Field(default=None, ge=1, le=machine_health.MAX_SNOOZE_HOURS)
+    note: str | None = Field(default=None, max_length=500)

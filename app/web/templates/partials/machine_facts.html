@@ -46,7 +46,7 @@
         —
       {% endif %}
     </dd>
-    <dt>{{ t(request, "machine.facts.last_refreshed") }}</dt><dd>{{ machine.facts_updated_at | local_time('%Y-%m-%d %H:%M %Z') }}</dd>
+    <dt>{{ t(request, "machine.facts.last_refreshed") }}</dt><dd>{{ machine.facts_updated_at | ago }}</dd>
   </dl>
 {% endif %}
 

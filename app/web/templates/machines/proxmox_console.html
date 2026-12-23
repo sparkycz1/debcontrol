@@ -11,9 +11,7 @@
 {% endblock %}
 
 {% block content %}
-  <div class="page-header">
-    <h1>{{ machine.name }}</h1>
-  </div>
+  {% include "partials/machine_header.html" %}
 
   {{ render_tabnav(tabs, active_tab) }}
 

@@ -48,6 +48,7 @@ from app.db.models.user import AuthProvider, User
 from app.db.models.user_machine_group_access import UserMachineGroupAccess
 from app.db.session import get_db
 from app.main import app
+from app.services import nav_counts
 
 ADMIN_USERNAME = "test-admin"
 
@@ -101,9 +102,11 @@ def _fresh_sign_in_policy() -> Iterator[None]:
     from the previous test's settings must never carry over."""
     session_policy.invalidate()
     invalidate_ai_availability()
+    nav_counts.reset()
     yield
     session_policy.invalidate()
     invalidate_ai_availability()
+    nav_counts.reset()
 
 
 @pytest.fixture(autouse=True)

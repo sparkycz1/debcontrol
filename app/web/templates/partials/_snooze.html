@@ -1,0 +1,34 @@
+{# "Snooze": one small button per problem and one dialog a page
+   (base.html), which static/js/snooze.js fills in from the button. The
+   form posts to the button's own URL, so the server decides as before:
+   a machine's problem, a check, or one problem on every machine. #}
+{% macro snooze_button(url, title, key='', group='', origin='', small=false) %}
+  <button type="button" class="{{ 'link-button' if small else 'button button-secondary log-small-button' }}" data-snooze="{{ url }}" data-snooze-title="{{ title }}"
+          {%- if key %} data-snooze-key="{{ key }}"{% endif %}{% if group %} data-snooze-group="{{ group }}"{% endif %}{% if origin %} data-snooze-origin="{{ origin }}"{% endif %}>{{ t(request, "health.panel.snooze") }}</button>
+{% endmacro %}
+
+{% macro snooze_dialog() %}
+  <dialog class="confirm-dialog snooze-dialog" id="snooze-dialog" aria-labelledby="snooze-dialog-title">
+    <h2 id="snooze-dialog-title">{{ t(request, "snooze.title") }}</h2>
+    <p class="snooze-dialog-what" data-snooze-what></p>
+    <p class="hint">{{ t(request, "snooze.hint") }}</p>
+    <form method="post" action="" class="form" autocomplete="off">
+      <input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}">
+      <input type="hidden" name="key">
+      <input type="hidden" name="group">
+      <input type="hidden" name="origin">
+      <label for="snooze-duration">{{ t(request, "ack.duration") }}</label>
+      <select id="snooze-duration" name="duration">
+        {% for choice, _hours in snooze_choices_all %}
+          <option value="{{ choice }}"{% if choice == '24h' %} selected{% endif %}>{{ t(request, "health.snooze." ~ choice) }}</option>
+        {% endfor %}
+      </select>
+      <label for="snooze-note">{{ t(request, "ack.note") }}</label>
+      <input type="text" id="snooze-note" name="note" maxlength="500">
+      <div class="confirm-dialog-actions">
+        <button type="button" class="button button-secondary" data-snooze-cancel>{{ t(request, "common.cancel") }}</button>
+        <button type="submit" class="button">{{ t(request, "health.panel.snooze") }}</button>
+      </div>
+    </form>
+  </dialog>
+{% endmacro %}

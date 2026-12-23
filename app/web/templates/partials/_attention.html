@@ -1,0 +1,66 @@
+{# What needs attention (app.services.attention), one row a problem: its
+   severity, what is wrong and where, the action that deals with it and
+   "Snooze". Shared by the Dashboard and the Health page; `origin` is where
+   an action comes back to. Imported `with context`. #}
+{% from "macros/health.html" import severity_badge with context %}
+{% from "partials/_snooze.html" import snooze_button with context %}
+
+{% macro action_button(entry) %}
+  {% set action = entry.action %}
+  {% if action and action.post %}
+    <form method="post" action="{{ action.url }}" class="inline-form"
+          {% if action.confirm %}data-confirm="{{ t(request, action.confirm, name=entry.targets[0].name) }}"{% endif %}>
+      <input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}">
+      {% for name, value in action.fields %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+      <button type="submit" class="button log-small-button">{{ t(request, action.label) }}</button>
+    </form>
+  {% elif action %}
+    <a class="button button-secondary log-small-button" href="{{ action.url }}">{{ t(request, action.label) }}</a>
+  {% endif %}
+{% endmacro %}
+
+{% macro attention_list(entries, can_manage, origin, max_listed=200) %}
+  <ul class="attention-list">
+    {% for entry in entries %}
+      {% set only = entry.single %}
+      <li class="attention-item attention-{{ entry.severity }}">
+        <div class="attention-state">{{ severity_badge(entry.severity) }}</div>
+        <div class="attention-what">
+          {% if only %}
+            <a href="{{ only.url }}">{{ t(request, only.message, **only.params) }}</a>
+            <span class="attention-where">{% if only.machine_id %}<a href="/machines/{{ only.machine_id }}">{{ only.name }}</a>{% else %}{{ only.name }}{% endif %}</span>
+          {% else %}
+            <details>
+              <summary><strong>{{ t(request, entry.title) }}</strong>
+                <span class="attention-where">{{ t(request, "attention.on_machines", count=entry.machine_count) }}</span></summary>
+              <ul class="attention-targets">
+                {% for target in entry.targets[:max_listed] %}
+                  <li>
+                    <a href="{{ target.url }}">{{ target.name }}</a>
+                    <span class="hint">{{ t(request, target.message, **target.params) }}</span>
+                    {% if can_manage and target.machine_id %}{{ snooze_button("/machines/" ~ target.machine_id ~ "/health/snooze", target.name ~ ": " ~ t(request, target.message, **target.params), key=target.key, origin=origin, small=true) }}{% endif %}
+                  </li>
+                {% endfor %}
+                {% if entry.targets | length > max_listed %}
+                  <li class="hint">{{ t(request, "attention.more_targets", count=entry.targets | length - max_listed) }}</li>
+                {% endif %}
+              </ul>
+            </details>
+          {% endif %}
+        </div>
+        <div class="attention-actions">
+          {{ action_button(entry) }}
+          {% if can_manage and entry.snoozable %}
+            {% if only and only.check_id %}
+              {{ snooze_button("/checks/" ~ only.check_id ~ "/acknowledge", only.name, origin=origin) }}
+            {% elif only %}
+              {{ snooze_button("/machines/" ~ only.machine_id ~ "/health/snooze", only.name ~ ": " ~ t(request, only.message, **only.params), key=only.key, origin=origin) }}
+            {% else %}
+              {{ snooze_button("/health/snooze", t(request, entry.title) ~ " (" ~ t(request, "attention.on_machines", count=entry.machine_count) ~ ")", group=entry.group, origin=origin) }}
+            {% endif %}
+          {% endif %}
+        </div>
+      </li>
+    {% endfor %}
+  </ul>
+{% endmacro %}

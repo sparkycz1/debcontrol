@@ -16,7 +16,7 @@
     {% else %}
       <span class="badge badge-ok">{{ t(request, "machine.services.none_failed") }}</span>
     {% endif %}
-    {{ t(request, "machine.last_refreshed_at", when=(machine.services_updated_at | local_time('%Y-%m-%d %H:%M %Z'))) }}
+    {{ t_ago(request, "machine.last_refreshed_at", machine.services_updated_at) }}
   </p>
 {% endif %}
 <button

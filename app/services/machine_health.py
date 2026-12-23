@@ -46,7 +46,7 @@ from app.db.models.machine_monitoring_sample import MachineMonitoringSample
 from app.db.models.notification_rule import NotificationEventType
 from app.db.models.security_audit import SecurityAudit, SecurityAuditStatus
 from app.i18n import DEFAULT_LOCALE_CODE, get_locale, translate
-from app.services import disk_history, machine_baseline, proxmox_capacity
+from app.services import acknowledgements, disk_history, machine_baseline, proxmox_capacity
 from app.services.disk_history import DEFAULT_THRESHOLDS as DEFAULT_DISK_THRESHOLDS
 from app.services.disk_history import DiskThresholds
 from app.services.machine_baseline import Baseline
@@ -92,12 +92,21 @@ BACKUP_FAILURE_DAYS = 2
 STALE_CONFIG_BACKUP_DAYS = 8
 STALE_GUEST_BACKUP_DAYS = 7
 
-# Snooze choices offered on the page; the API takes any number of hours.
+# Snooze choices offered in the dialog; the API takes any number of hours.
+# The same lengths as `acknowledgements.DURATION_CHOICES`: putting off a
+# health problem, an unreachable machine and a failing check is one action
+# to the person doing it.
 SNOOZE_CHOICES: tuple[tuple[str, int | None], ...] = (
+    ("1h", 1),
+    ("8h", 8),
     ("24h", 24),
+    ("3d", 24 * 3),
     ("7d", 24 * 7),
     ("gone", None),
 )
+# The problem that is the machine's own acknowledgement when snoozed: it
+# also withholds every other notification about the machine.
+UNREACHABLE_KEY = "connection.unreachable"
 MAX_SNOOZE_HOURS = 24 * 366
 
 
@@ -106,6 +115,8 @@ def rank(status: str | None) -> int:
 
 
 def snooze_hours_for(choice: str) -> int | None:
+    if choice == "until_recovered":  # what a check's form calls it
+        return None
     for key, hours in SNOOZE_CHOICES:
         if key == choice:
             return hours
@@ -812,9 +823,27 @@ def effective_findings(machine: Machine) -> list[Finding]:
     findings = stored_findings(machine)
     if machine.is_reachable is False:
         findings = [f for f in findings if f.key != "connection.ssh"]
-        findings.insert(0, Finding("connection.unreachable", "connection", "critical",
+        findings.insert(0, Finding(UNREACHABLE_KEY, "connection", "critical",
                                    "unreachable", {}, None))
     return findings
+
+
+def acknowledgement_as_snooze(machine: Machine) -> MachineHealthSnooze | None:
+    """An acknowledged machine as the snooze of its "unreachable" problem —
+    never stored (the acknowledgement on the machine is what counts), only
+    shaped like one so both are shown and counted alike."""
+    if not acknowledgements.is_active(machine):
+        return None
+    return MachineHealthSnooze(
+        id=machine.id,
+        machine_id=machine.id,
+        finding_key=UNREACHABLE_KEY,
+        severity="critical",
+        until=machine.acknowledged_until,
+        note=machine.acknowledged_note,
+        created_by=machine.acknowledged_by,
+        created_at=machine.acknowledged_at,
+    )
 
 
 def snooze_active(
@@ -869,6 +898,10 @@ class HealthView:
         }
 
 
+def _aware(value: datetime) -> datetime:
+    return value if value.tzinfo else value.replace(tzinfo=UTC)
+
+
 def _evaluated_at(machine: Machine) -> datetime | None:
     raw = (machine.health or {}).get("at")
     try:
@@ -882,6 +915,8 @@ def build_view(
 ) -> HealthView:
     now = now or datetime.now(UTC)
     by_key = {s.finding_key: s for s in snoozes}
+    if (acknowledged := acknowledgement_as_snooze(machine)) is not None:
+        by_key[UNREACHABLE_KEY] = acknowledged
     active: list[Finding] = []
     snoozed: list[tuple[Finding, MachineHealthSnooze]] = []
     findings = effective_findings(machine)
@@ -1117,7 +1152,7 @@ def _basis(view: HealthView) -> str | None:
         return None
     worst: Status = "ok"
     for finding in view.active:
-        if finding.key != "connection.unreachable" and rank(finding.severity) > rank(worst):
+        if finding.key != UNREACHABLE_KEY and rank(finding.severity) > rank(worst):
             worst = finding.severity
     return worst
 
@@ -1161,7 +1196,7 @@ async def _notify_change(
     else:
         return
     problems = [
-        f for f in view.active if f.severity != "info" and f.key != "connection.unreachable"
+        f for f in view.active if f.severity != "info" and f.key != UNREACHABLE_KEY
     ]
     await notify(
         db,
@@ -1210,9 +1245,11 @@ async def snooze(
     finding = next((f for f in effective_findings(machine) if f.key == key), None)
     if finding is None:
         raise UnknownFindingError(key)
-    if key == "connection.unreachable":
-        # That is what acknowledging the machine is for.
-        raise ValueError("Being unreachable cannot be snoozed; acknowledge the machine instead.")
+    if key == UNREACHABLE_KEY:
+        await acknowledge(db, machine, by=by or "", note=note, hours=hours)
+        row = acknowledgement_as_snooze(machine)
+        assert row is not None
+        return row
     if hours is not None and not 1 <= hours <= MAX_SNOOZE_HOURS:
         raise ValueError(f"hours must be between 1 and {MAX_SNOOZE_HOURS}")
     await db.execute(
@@ -1236,9 +1273,27 @@ async def snooze(
     return row
 
 
+async def acknowledge(
+    db: AsyncSession, machine: Machine, *, by: str, note: str | None, hours: int | None
+) -> None:
+    """Acknowledge the machine (`app.services.acknowledgements`) and stop
+    counting its being unreachable. The caller commits."""
+    acknowledgements.acknowledge(machine, by=by, note=note, hours=hours)
+    await apply_status(db, machine)
+
+
+async def clear_acknowledgement(db: AsyncSession, machine: Machine) -> None:
+    acknowledgements.clear(machine)
+    await apply_status(db, machine)
+
+
 async def unsnooze(db: AsyncSession, machine: Machine, key: str) -> bool:
     """End the snooze of `key`. False when there was none. The caller
     commits."""
+    if key == UNREACHABLE_KEY:
+        was_active = acknowledgements.is_active(machine)
+        await clear_acknowledgement(db, machine)
+        return was_active
     result = await db.execute(
         delete(MachineHealthSnooze).where(
             MachineHealthSnooze.machine_id == machine.id, MachineHealthSnooze.finding_key == key
@@ -1246,6 +1301,56 @@ async def unsnooze(db: AsyncSession, machine: Machine, key: str) -> bool:
     )
     _remember_notified(machine, _basis(await apply_status(db, machine)))
     return bool(getattr(result, "rowcount", 0))
+
+
+# Which problem each notification event is about, and where its context
+# names the affected items ("" = the problem has none). A snoozed problem
+# withholds its own notification too; the events not listed here
+# (a new disk event, a crash, an update result) report something new.
+_EVENT_PROBLEMS: dict[NotificationEventType, tuple[str, str]] = {
+    NotificationEventType.REBOOT_REQUIRED: ("updates.reboot", ""),
+    NotificationEventType.SECURITY_UPDATES_AVAILABLE: ("updates.security", ""),
+    NotificationEventType.SMART_FAILED: ("disks.smart", "devices"),
+    NotificationEventType.SERVICE_FAILED: ("services.unit", "units"),
+    NotificationEventType.DISK_FULL_PREDICTED: ("storage.forecast", "mount"),
+    NotificationEventType.ZFS_POOL_UNHEALTHY: ("disks.zfs", "pools"),
+    NotificationEventType.MAIL_QUEUE_BACKLOG: ("services.mail_queue", ""),
+    NotificationEventType.CLUSTER_QUORUM_LOST: ("services.quorum", ""),
+    NotificationEventType.UPS_ON_BATTERY: ("hardware.ups", "ups"),
+    NotificationEventType.CONFIG_BACKUP_FAILED: ("backups.config_failed", ""),
+    NotificationEventType.DOCKER_CONTAINER_UNHEALTHY: ("docker.container", "containers"),
+    NotificationEventType.DOCKER_CONTAINER_RESTART_LOOP: ("docker.container", "containers"),
+}
+
+
+async def snoozed_event(
+    db: AsyncSession,
+    machine: Machine,
+    event_type: NotificationEventType,
+    context: dict[str, Any],
+) -> MachineHealthSnooze | None:
+    """The snooze that keeps this event from being sent: every item it
+    names has to be snoozed (one failed unit out of two is still news)."""
+    problem = _EVENT_PROBLEMS.get(event_type)
+    if problem is None:
+        return None
+    prefix, field_name = problem
+    if field_name:
+        names = [n.strip() for n in str(context.get(field_name) or "").split(",") if n.strip()]
+        wanted = {f"{prefix}:{name}" for name in names}
+    else:
+        wanted = {prefix}
+    if not wanted:
+        return None
+    now = datetime.now(UTC)
+    active = {
+        row.finding_key: row
+        for row in await snoozes_for(db, machine.id)
+        if snooze_active(row, None, now)
+    }
+    if not wanted <= active.keys():
+        return None
+    return active[min(wanted)]
 
 
 # --- The fleet --------------------------------------------------------------
@@ -1349,4 +1454,20 @@ async def all_snoozes(
         if snooze_row.until is not None and not snooze_active(snooze_row, None, now):
             continue
         result.append((machine, snooze_row, finding))
+    # The acknowledged machines, in the same list.
+    acknowledged = (
+        select(Machine)
+        .options(*without_details(Machine.health))
+        .where(Machine.is_active, Machine.acknowledged_at.is_not(None))
+    )
+    if group_ids is not None:
+        acknowledged = acknowledged.where(Machine.group_id.in_(group_ids))
+    for machine in (await db.execute(acknowledged)).scalars():
+        row = acknowledgement_as_snooze(machine)
+        if row is not None:
+            finding = next(
+                (f for f in effective_findings(machine) if f.key == UNREACHABLE_KEY), None
+            )
+            result.append((machine, row, finding))
+    result.sort(key=lambda item: _aware(item[1].created_at), reverse=True)
     return result

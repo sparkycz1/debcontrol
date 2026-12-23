@@ -24,18 +24,18 @@
   </p>
 {% elif machine.upgradable_count is none %}
   <p class="hint">
-    {{ t(request, "machine.availability.last_check_failed", when=(machine.updates_checked_at | local_time('%Y-%m-%d %H:%M %Z'))) }}
+    {{ t_ago(request, "machine.availability.last_check_failed", machine.updates_checked_at) }}
   </p>
 {% elif machine.upgradable_count == 0 and other_count == 0 %}
   <p><span class="badge badge-ok">{{ t(request, "machine.up_to_date") }}</span>
-    <span class="hint">{{ t(request, "machine.checked_at", when=(machine.updates_checked_at | local_time('%Y-%m-%d %H:%M %Z'))) }}</span></p>
+    <span class="hint">{{ t_ago(request, "machine.checked_at", machine.updates_checked_at) }}</span></p>
 {% else %}
   <p>
     <span class="badge badge-warn">
       {{ t(request, "machine.availability.apt_update_singular" if machine.upgradable_count == 1 else "machine.availability.apt_update_plural", count=machine.upgradable_count) }}
       {%- if machine.security_upgradable_count %}, {{ t(request, "machine.availability.security_count", count=machine.security_upgradable_count) }}{% endif %}
     </span>
-    <span class="hint">{{ t(request, "machine.checked_at", when=(machine.updates_checked_at | local_time('%Y-%m-%d %H:%M %Z'))) }}</span>
+    <span class="hint">{{ t_ago(request, "machine.checked_at", machine.updates_checked_at) }}</span>
   </p>
   {% set reboot_pkgs, pve_pkgs = reboot_hint_packages(machine.apt_upgradable_packages) %}
   {% if reboot_pkgs %}

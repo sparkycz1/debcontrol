@@ -15,6 +15,6 @@
     <span class="badge badge-error" title="{{ t(request, 'host_key_changed.badge_hint') }}">{{ t(request, "host_key_changed.badge") }}</span>
   {% endif %}
   {% if machine.last_ping_at %}
-    <span class="hint">{{ t(request, "machine.checked_at", when=(machine.last_ping_at | local_time('%Y-%m-%d %H:%M %Z'))) }}</span>
+    <span class="hint">{{ t_ago(request, "machine.checked_at", machine.last_ping_at) }}</span>
   {% endif %}
 </span>

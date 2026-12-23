@@ -9,7 +9,7 @@
       <h2>{{ t(request, "docker.host.title") }}</h2>
       <p class="hint">
         {{ t(request, "docker.host.hint") }}
-        {% if checked_at %}— {{ t(request, "docker.host.checked_at", when=(checked_at | local_time('%Y-%m-%d %H:%M'))) }}{% endif %}
+        {% if checked_at %}— {{ t_ago(request, "docker.host.checked_at", checked_at) }}{% endif %}
       </p>
     </div>
     {% if can_manage and machine.host_key_fingerprint %}

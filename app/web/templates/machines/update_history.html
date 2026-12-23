@@ -7,9 +7,7 @@
 {% block content %}
   {% from "partials/_js_i18n.html" import js_i18n with context %}
   {{ js_i18n(["live.notify.enable", "live.notify.enable_title", "live.notify.on", "live.notify.on_title", "live.notify.this_machine", "live.kind.status", "live.kind.facts", "live.kind.packages", "live.kind.services", "live.kind.updates", "live.kind.update_run", "live.kind.audit", "live.kind.other"]) }}
-  <div class="page-header" data-live-machine-id="{{ machine.id }}" data-live-machine-name="{{ machine.name }}">
-    <h1>{{ machine.name }}</h1>
-  </div>
+  {% include "partials/machine_header.html" %}
 
   {{ render_tabnav(tabs, active_tab) }}
 
@@ -91,7 +89,7 @@
       <tbody>
         {% for run in runs %}
           <tr>
-            <td>{{ run.created_at | local_time('%Y-%m-%d %H:%M:%S %Z') }}</td>
+            <td>{{ run.created_at | ago }}</td>
             <td>
               {{ strategy_label(request, run.strategy.value) }}
               {% if run.rollback_of_run_id %}<span class="badge">{{ t(request, "machine.update_run.rollback_badge") }}</span>{% endif %}

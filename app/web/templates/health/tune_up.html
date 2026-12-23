@@ -70,7 +70,7 @@
         <tbody>
           {% for view in batches %}
             <tr>
-              <td>{{ view.created_at | local_time('%Y-%m-%d %H:%M %Z') if view.created_at else '—' }}</td>
+              <td>{{ view.created_at | ago if view.created_at else '—' }}</td>
               <td>{% if view.runs | length == 1 %}{{ view.runs[0].machine_name }}{% else %}{{ t(request, "tune_up.machine_count", count=view.runs | length) }}{% endif %}</td>
               <td>{{ view.started_by or '—' }}</td>
               <td>{{ batch_status(view) }}</td>

@@ -62,7 +62,7 @@
         <tbody>
           {% for batch in batches %}
             <tr>
-              <td><a href="/runbooks/runs/{{ batch.batch_id }}">{{ batch.started_at | local_time('%Y-%m-%d %H:%M') }}</a></td>
+              <td><a href="/runbooks/runs/{{ batch.batch_id }}">{{ batch.started_at | ago }}</a></td>
               <td>{{ batch.runbook_name }}</td>
               <td>{{ batch.started_by or '—' }}</td>
               <td>

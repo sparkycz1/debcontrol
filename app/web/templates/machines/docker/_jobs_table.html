@@ -12,7 +12,7 @@
     <tbody>
       {% for job in jobs %}
         <tr>
-          <td class="cell-nowrap"><a href="{{ docker_base }}/jobs/{{ job.id }}">{{ job.created_at | local_time }}</a></td>
+          <td class="cell-nowrap"><a href="{{ docker_base }}/jobs/{{ job.id }}">{{ job.created_at | ago }}</a></td>
           <td>{{ job_title(request, job) }}</td>
           <td class="cell-nowrap">{{ job_status(request, job) }}</td>
           <td class="cell-truncate">{{ job.started_by or '—' }}</td>

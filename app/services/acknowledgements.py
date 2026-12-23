@@ -73,6 +73,8 @@ def is_active(target: Acknowledgeable, now: datetime | None = None) -> bool:
 def hours_for(choice: str) -> int | None:
     """The form's duration choice as hours (None = until it recovers).
     Raises ValueError for anything not offered."""
+    if choice == "gone":  # what the snooze dialog calls it
+        return None
     for key, hours in DURATION_CHOICES:
         if key == choice:
             return hours
