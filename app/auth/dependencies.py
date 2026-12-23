@@ -43,6 +43,16 @@ _READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
 
 async def get_api_token_user(request: Request, db: AsyncSession = Depends(get_db)) -> User:
+    return await _token_user(request, db, only_reads=request.method in _READ_METHODS)
+
+
+async def get_reading_token_user(request: Request, db: AsyncSession = Depends(get_db)) -> User:
+    """`get_api_token_user` for a route that only ever reads although it is
+    asked with POST (`app.web.routes.mcp`): a read-only token may use it."""
+    return await _token_user(request, db, only_reads=True)
+
+
+async def _token_user(request: Request, db: AsyncSession, *, only_reads: bool) -> User:
     """Like `get_current_user`, but for routes under `/api/` — those are on
     `app.auth.middleware`'s public-prefix allowlist (no session cookie), so
     they authenticate with a bearer API token instead (see
@@ -58,7 +68,7 @@ async def get_api_token_user(request: Request, db: AsyncSession = Depends(get_db
         )
     user = token.user
     # The token's own limits, on top of what the account may do.
-    if token.read_only and request.method not in _READ_METHODS:
+    if token.read_only and not only_reads:
         raise HTTPException(
             status.HTTP_403_FORBIDDEN,
             detail="This API token is read-only.",

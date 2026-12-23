@@ -161,3 +161,27 @@
       </p>
     {% endif %}
   </section>
+
+  <section class="panel" id="external-ai">
+    <h2>{{ t(request, "settings.mcp.heading") }}</h2>
+    <p class="hint">{{ t(request, "settings.mcp.intro") }}</p>
+    <form method="post" action="/settings/external-ai" class="form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label>
+        <input type="checkbox" id="mcp_enabled" name="mcp_enabled" value="1" {% if app_settings.mcp_enabled %}checked{% endif %}>
+        {{ t(request, "settings.mcp.enabled") }}
+      </label>
+      <p class="hint">{{ t(request, "settings.mcp.enabled_hint") }}</p>
+      <button type="submit" class="button">{{ t(request, "common.save") }}</button>
+    </form>
+    {% if app_settings.mcp_enabled %}
+      <h3>{{ t(request, "settings.mcp.connect") }}</h3>
+      <ol>
+        <li>{{ t(request, "settings.mcp.step_token") }} <a href="/account">{{ t(request, "account.title") }}</a></li>
+        <li>{{ t(request, "settings.mcp.step_client") }} <code>{{ mcp_url }}</code></li>
+        <li>{{ t(request, "settings.mcp.step_claude_code") }}
+          <pre><code>claude mcp add --transport http debcontrol {{ mcp_url }} --header "Authorization: Bearer TOKEN"</code></pre></li>
+      </ol>
+      <p class="hint">{{ t(request, "settings.mcp.privacy") }}</p>
+    {% endif %}
+  </section>

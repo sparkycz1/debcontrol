@@ -294,6 +294,10 @@ async def delete_machine_view(
     return RedirectResponse(url="/machines", status_code=status.HTTP_303_SEE_OTHER)
 
 
+def _port_from(text: str) -> int | None:
+    return int(text) if text.isascii() and text.isdecimal() and 0 < int(text) < 65536 else None
+
+
 @router.get("/new")
 async def new_machine_form(
     request: Request,
@@ -312,6 +316,7 @@ async def new_machine_form(
             "form": {
                 "name": request.query_params.get("name", ""),
                 "ip_address": request.query_params.get("ip_address", ""),
+                "port": _port_from(request.query_params.get("port", "")),
             },
             "csrf_token": csrf_token,
         },

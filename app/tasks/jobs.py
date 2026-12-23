@@ -90,6 +90,7 @@ from app.services import (
     image_versions,
     machine_health,
     platform_expectations,
+    power_costs,
     security_audit,
     update_health_gate,
     update_snapshots,
@@ -2215,14 +2216,15 @@ async def _take_monitoring_sample(machine_id: str) -> dict[str, Any]:
             machine.host_key_changed_at = None
 
         now = datetime.now(UTC)
-        previous_smart = (
+        previous_sample = (
             await session.execute(
-                select(MachineMonitoringSample.smart_disks)
+                select(MachineMonitoringSample)
                 .where(MachineMonitoringSample.machine_id == machine.id)
                 .order_by(MachineMonitoringSample.sampled_at.desc())
                 .limit(1)
             )
         ).scalar_one_or_none()
+        previous_smart = previous_sample.smart_disks if previous_sample else None
         previous_failed_units = machine.failed_units
         # Units that fail in every container (a failed /sys/kernel mount)
         # are not problems there (app.services.platform_expectations).
@@ -2283,6 +2285,13 @@ async def _take_monitoring_sample(machine_id: str) -> dict[str, Any]:
         )
         session.add(new_sample)
         vanished_series.note(machine, new_sample, now)
+        await power_costs.add_sample(
+            session,
+            machine,
+            previous_sample,
+            new_sample,
+            machine.monitoring_interval_seconds or app_settings.monitoring_interval_seconds,
+        )
         machine.docker_status = sample["docker_status"]
         machine.network_links = sample.get("network_links") or None
         machine.default_gateway = reached.get("gateway")
@@ -2814,6 +2823,8 @@ async def _purge_old_monitoring_samples() -> None:
         rows = [(row[0], row[1]) for row in result.all()]
 
         now = datetime.now(UTC)
+        await power_costs.purge(session, now.date())
+        await session.commit()
         chunks_dropped = 0
         on_timescale = await timescale.enabled(session)
         if on_timescale:

@@ -210,7 +210,9 @@ def build_journal_command(
         parts += ["--until", shlex.quote(until.strip())]
     if not structured:
         return " ".join(parts)
-    parts += ["-o", "json", f"--output-fields={','.join(JOURNAL_FIELDS)}"]
+    # Said out loud: together with `--since`, older systemd versions count the
+    # lines from the start of the period. `parse_journal_json` turns them back.
+    parts += ["--reverse", "-o", "json", f"--output-fields={','.join(JOURNAL_FIELDS)}"]
     return f'echo "{SELF_MARKER} $(id -u) ${{SSH_CONNECTION%% *}}"; ' + " ".join(parts)
 
 
@@ -244,8 +246,8 @@ def _field_text(value: Any) -> str:
 
 def parse_journal_json(raw: str) -> tuple[list[JournalEntry], str | None, str | None]:
     """`(entries, own_uid, own_address)` from `build_journal_command(...,
-    structured=True)`'s output. A line that isn't valid JSON is skipped —
-    never fails the whole view."""
+    structured=True)`'s output, the oldest entry first. A line that isn't
+    valid JSON is skipped — never fails the whole view."""
     entries: list[JournalEntry] = []
     own_uid: str | None = None
     own_address: str | None = None
@@ -278,6 +280,9 @@ def parse_journal_json(raw: str) -> tuple[list[JournalEntry], str | None, str | 
                 fields=texts,
             )
         )
+    # They come newest first; entries of the same microsecond keep their order.
+    entries.reverse()
+    entries.sort(key=lambda entry: entry.timestamp_us or 0)
     return entries, own_uid, own_address
 
 

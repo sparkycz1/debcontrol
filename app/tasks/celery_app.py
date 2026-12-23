@@ -250,6 +250,8 @@ celery_app = Celery(
         "app.tasks.baselines",
         "app.tasks.access",
         "app.tasks.disk_tests",
+        "app.tasks.log_search",
+        "app.tasks.network_scan",
         "app.scheduling.jobs",
     ],
 )

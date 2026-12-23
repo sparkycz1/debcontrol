@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% from "partials/_tabnav.html" import render as render_tabnav %}
+
+{% block title %}{{ t(request, "power.title") }} — debcontrol{% endblock %}
+{% block main_class %}container-wide{% endblock %}
+
+{% block content %}
+  <div class="page-header">
+    <h1>{{ t(request, "health.title") }}</h1>
+  </div>
+  {{ render_tabnav(tabs, active_tab) }}
+  <p class="hint">{{ t(request, "power.intro", days=window_days) }}</p>
+
+  {% set priced = overview.price is not none %}
+  {% if overview.machines %}
+    <div class="fleet-summary">
+      <div class="fleet-stat">
+        <span class="fleet-stat-value">{{ overview.average_watts | amount }} W</span>
+        <span class="fleet-stat-label">{{ t(request, "power.average") }}</span>
+      </div>
+      <div class="fleet-stat">
+        <span class="fleet-stat-value">{{ overview.monthly_kwh | amount }} kWh</span>
+        <span class="fleet-stat-label">{{ t(request, "power.monthly_kwh") }}</span>
+      </div>
+      {% if priced %}
+        <div class="fleet-stat">
+          <span class="fleet-stat-value">{{ overview.monthly_cost | amount(2) }} {{ overview.currency }}</span>
+          <span class="fleet-stat-label">{{ t(request, "power.monthly_cost") }}</span>
+        </div>
+      {% endif %}
+    </div>
+    <p class="hint">
+      {% if priced %}{{ t(request, "power.price_is") }} {{ overview.price | amount(2) }} {{ overview.currency }}/kWh.
+      {% else %}{{ t(request, "power.no_price") }}{% endif %}
+      {% if request.state.user.has_permission('settings.view') %}<a href="/settings?tab=checks#electricity">{{ t(request, "power.change_price" if priced else "power.set_price") }}</a>{% endif %}
+    </p>
+
+    <div class="monitoring-table-wrap table-cards-wrap">
+      <table class="data-table table-cards" id="power-costs">
+        <thead>
+          <tr>
+            <th data-sort="text">{{ t(request, "access.machine") }}</th>
+            <th data-sort="number">{{ t(request, "power.average") }}</th>
+            <th data-sort="number">{{ t(request, "power.used") }}</th>
+            <th data-sort="number">{{ t(request, "power.monthly_kwh") }}</th>
+            {% if priced %}<th data-sort="number">{{ t(request, "power.monthly_cost") }}</th>{% endif %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in overview.machines %}
+            {% set u = row.usage %}
+            <tr>
+              <td data-label="{{ t(request, 'access.machine') }}">
+                <a href="/machines/{{ row.machine_id }}/monitoring">{{ row.name }}</a>
+                {% if row.measured %}<span class="badge badge-ok" title="{{ t(request, 'power.measured_hint') }}">{{ t(request, "power.measured") }}</span>{% endif %}
+              </td>
+              {% if u %}
+                <td data-label="{{ t(request, 'power.average') }}" data-sort-value="{{ u.average_watts }}">{{ u.average_watts | amount }} W</td>
+                <td data-label="{{ t(request, 'power.used') }}" data-sort-value="{{ u.kwh }}">{{ u.kwh | amount(1) }} kWh
+                  <div class="table-muted">{{ t(request, "power.over_days", days=(u.days | amount(1))) }}</div></td>
+                <td data-label="{{ t(request, 'power.monthly_kwh') }}" data-sort-value="{{ u.monthly_kwh }}">{{ u.monthly_kwh | amount(1) }} kWh</td>
+                {% if priced %}<td data-label="{{ t(request, 'power.monthly_cost') }}" data-sort-value="{{ u.monthly_cost }}">{{ u.monthly_cost | amount(2) }} {{ overview.currency }}</td>{% endif %}
+              {% else %}
+                <td data-label="{{ t(request, 'power.average') }}" data-sort-value="-1" class="table-muted">{{ t(request, "power.not_yet") }}</td>
+                <td data-label="{{ t(request, 'power.used') }}" data-sort-value="-1">—</td>
+                <td data-label="{{ t(request, 'power.monthly_kwh') }}" data-sort-value="-1">—</td>
+                {% if priced %}<td data-label="{{ t(request, 'power.monthly_cost') }}" data-sort-value="-1">—</td>{% endif %}
+              {% endif %}
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty-state"><p>{{ t(request, "power.none") }}</p></div>
+  {% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+  <script src="{{ static_url('js/monitoring-chart.js') }}" defer></script>
+{% endblock %}

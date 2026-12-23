@@ -51,6 +51,7 @@ def health_tabs(request: Request) -> list[tuple[str, str, str]]:
         ("health", t(request, "health.title"), "/health"),
         ("tune_up", t(request, "tune_up.title"), "/health/tune-up"),
         ("jobs", t(request, "access.jobs.tab"), "/health/jobs"),
+        ("power", t(request, "power.title"), "/health/power"),
         ("problems", t(request, "background_problems.title"), "/health/problems"),
     ]
 

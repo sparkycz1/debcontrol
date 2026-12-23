@@ -143,6 +143,11 @@ _DEFAULT_TEMPLATES: dict[str, dict[NotificationEventType, tuple[str, str]]] = {
             "The TLS certificate checked by \"{endpoint_name}\" ({endpoint_target}) "
             "expires on {expires_at} ({days} days left).",
         ),
+        NotificationEventType.DOMAIN_EXPIRING: (
+            "debcontrol: domain {endpoint_target} expires in {days} days",
+            "The registration of {endpoint_target} (check \"{endpoint_name}\") runs out on "
+            "{expires_at} ({days} days left). Renew it with your registrar.",
+        ),
         NotificationEventType.MACHINE_CONFIG_CHANGED: (
             "debcontrol: configuration of {machine_name} changed",
             "debcontrol noticed these changes on {machine_name} ({machine_ip}) at "
@@ -343,6 +348,11 @@ _DEFAULT_TEMPLATES: dict[str, dict[NotificationEventType, tuple[str, str]]] = {
             "debcontrol: certifikát pro {endpoint_name} vyprší za {days} dní",
             "TLS certifikát kontrolovaný \"{endpoint_name}\" ({endpoint_target}) "
             "vyprší {expires_at} (zbývá {days} dní).",
+        ),
+        NotificationEventType.DOMAIN_EXPIRING: (
+            "debcontrol: doména {endpoint_target} vyprší za {days} dní",
+            "Registrace domény {endpoint_target} (kontrola \"{endpoint_name}\") končí "
+            "{expires_at} (zbývá {days} dní). Prodlužte ji u svého registrátora.",
         ),
         NotificationEventType.MACHINE_CONFIG_CHANGED: (
             "debcontrol: konfigurace {machine_name} se změnila",

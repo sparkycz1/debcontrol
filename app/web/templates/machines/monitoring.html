@@ -243,6 +243,10 @@
                  psu_loss=(power.latest.psu_loss | chart_value('watts')))) %}
           {% endif %}
           {% if power.measured_watts is not none %}{% set _ = power_footer.append(t(request, "monitoring.power.measured", watts=(power.measured_watts | chart_value('watts')))) %}{% endif %}
+          {% if power_usage %}
+            {% set _ = power_footer.append(t(request, "monitoring.power.month", kwh=(power_usage.monthly_kwh | amount(1)))
+                 ~ (" (" ~ ((power_usage.monthly_cost | amount(2)) ~ " " ~ app_settings.electricity_currency) | trim ~ ")" if power_usage.monthly_cost is not none else "")) %}
+          {% endif %}
           {{ chart_card(t(request, "monitoring.card.total_power"),
                         t(request, "monitoring.card.total_power_hint_cpu_guess" if power.cpu_estimated else "monitoring.card.total_power_hint"),
                         chart(power_series, ts, fmt='watts', time_format=tf, stacked=true),

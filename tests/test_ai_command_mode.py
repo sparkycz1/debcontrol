@@ -135,6 +135,8 @@ async def test_deny_offers_no_mutating_tool_and_refuses_one(
         "get_pending_updates",
         "get_security_audit",
         "get_service_logs",
+        "get_problems",
+        "search_logs",
     }
     _mid, actions = await pending_actions_of(db_session_factory, conversation_id)
     assert actions[0]["status"] == "denied" and "AI command setting" in actions[0]["reason"]

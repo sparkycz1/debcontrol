@@ -1,7 +1,6 @@
 """One endpoint check (HTTP, TLS certificate, ping, TCP, DNS, SMTP, SSH,
-or a push heartbeat), run from
-the debcontrol server itself or, with `source_machine_id`, from a managed
-machine — see
+a domain name's registration, or a push heartbeat), run from the debcontrol
+server itself or, with `source_machine_id`, from a managed machine — see
 `app.services.endpoint_checks` for the probes and the notification
 transitions, `app.tasks.jobs.run_due_endpoint_checks` for scheduling.
 
@@ -13,18 +12,19 @@ kept as an `EndpointCheckResult` row (uptime/latency history).
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
-from sqlalchemy import Boolean, Float, ForeignKey, Index, Integer, String, func
+from sqlalchemy import Boolean, Date, Float, ForeignKey, Index, Integer, String, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
 from app.db.models.machine import Machine
 
-CHECK_KINDS = ("http", "tls", "ping", "tcp", "dns", "smtp", "ssh", "push")
+CHECK_KINDS = ("http", "tls", "ping", "tcp", "dns", "smtp", "ssh", "domain", "push")
 # Kinds that cannot be run from a managed machine (`source_machine_id`):
-# SMTP talks the protocol itself, and a push check is not probed at all.
-SERVER_ONLY_KINDS = ("smtp", "push")
+# SMTP talks the protocol itself, a domain's registry is asked over the
+# internet, and a push check is not probed at all.
+SERVER_ONLY_KINDS = ("smtp", "domain", "push")
 
 
 class EndpointCheck(Base):
@@ -44,6 +44,8 @@ class EndpointCheck(Base):
     # 465 = implicit TLS) — the greeting, EHLO and STARTTLS, reporting the
     # certificate's expiry like "tls". "ssh" (`host[:port]`, 22 by default)
     # — the server's `SSH-` banner, `expected_body` = text it must contain.
+    # "domain" (`example.com`) — when the name's registration runs out, asked
+    # once a day (app.services.domain_expiry).
     # "push" (no target) — a heartbeat: something else calls
     # `/push/<push_token>` at least every `interval_seconds`, and the check
     # is down when it doesn't (see `app.services.endpoint_checks.push_overdue`).
@@ -83,7 +85,7 @@ class EndpointCheck(Base):
     source_machine: Mapped[Machine | None] = relationship(lazy="selectin")
     interval_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=300)
     timeout_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=10)
-    # Warn this many days before the certificate expires.
+    # Warn this many days before the certificate (or the domain) expires.
     cert_warn_days: Mapped[int] = mapped_column(Integer, nullable=False, default=14)
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     # Push checks only: the secret in the address that reports a heartbeat
@@ -99,13 +101,17 @@ class EndpointCheck(Base):
     last_status_code: Mapped[int | None] = mapped_column(Integer, nullable=True)
     last_latency_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
     cert_expires_at: Mapped[datetime | None] = mapped_column(nullable=True)
+    # Domain checks only: when the registration runs out, and the date typed
+    # in by hand for a registry that doesn't publish it.
+    domain_expires_at: Mapped[datetime | None] = mapped_column(nullable=True)
+    domain_expires_on: Mapped[date | None] = mapped_column(Date, nullable=True)
     # --- Notification state ---
     consecutive_failures: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     # Whether a "down" notification went out for the current outage, so
     # recovery is announced only after an announced outage.
     down_notified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    # The `cert_expires_at` value an "expiring" notification was already
-    # sent for — one warning per certificate, a renewed one warns again.
+    # The `cert_expires_at` (or `domain_expires_at`) value an "expiring"
+    # notification was already sent for — one warning per certificate, a renewed one warns again.
     cert_warned_for: Mapped[datetime | None] = mapped_column(nullable=True)
 
     # --- Acknowledged problem (app.services.acknowledgements) ---
