@@ -64,7 +64,7 @@ from app.db.models.ai_provider import AiProviderConfig, AiProviderKind
 
 # The three SDKs are imported on first use (see app.core.lazy_import): they
 # cost about 110 MB per process, and every Celery worker child imports this
-# module through app.tasks.jobs whether or not an AI provider is configured.
+# module through app.tasks whether or not an AI provider is configured.
 if TYPE_CHECKING:
     import anthropic
     import openai

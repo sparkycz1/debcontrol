@@ -1,4 +1,4 @@
-"""`app.tasks.jobs._due_machines` — the pure filtering logic behind both
+"""`app.tasks.common.due_machines` — the pure filtering logic behind both
 periodic sweeps (`_ping_all_machines`/`_refresh_all_machine_facts`) that
 lets a machine's own `reachability_check_interval_seconds`/
 `facts_refresh_interval_seconds` override raise its effective check
@@ -12,7 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from app.tasks.jobs import _due_machines
+from app.tasks.common import due_machines
 
 NOW = datetime(2026, 9, 1, 12, 0, 0, tzinfo=UTC)
 
@@ -27,7 +27,7 @@ class _FakeMachine:
 def test_never_checked_machine_is_always_due():
     machine = _FakeMachine(name="new", last_checked_at=None)
 
-    due = _due_machines(
+    due = due_machines(
         [machine],
         last_checked_at=lambda m: m.last_checked_at,
         override_seconds=lambda m: m.override_seconds,
@@ -42,7 +42,7 @@ def test_machine_without_override_uses_global_default():
     stale = _FakeMachine(name="stale", last_checked_at=NOW - timedelta(seconds=61))
     fresh = _FakeMachine(name="fresh", last_checked_at=NOW - timedelta(seconds=30))
 
-    due = _due_machines(
+    due = due_machines(
         [stale, fresh],
         last_checked_at=lambda m: m.last_checked_at,
         override_seconds=lambda m: m.override_seconds,
@@ -60,7 +60,7 @@ def test_override_raises_the_effective_interval():
         name="quiet", last_checked_at=NOW - timedelta(seconds=120), override_seconds=3600
     )
 
-    due = _due_machines(
+    due = due_machines(
         [machine],
         last_checked_at=lambda m: m.last_checked_at,
         override_seconds=lambda m: m.override_seconds,
@@ -78,7 +78,7 @@ def test_override_cannot_lower_below_the_sweep_tick_rate():
         name="eager", last_checked_at=NOW - timedelta(seconds=30), override_seconds=10
     )
 
-    due = _due_machines(
+    due = due_machines(
         [machine],
         last_checked_at=lambda m: m.last_checked_at,
         override_seconds=lambda m: m.override_seconds,

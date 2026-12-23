@@ -4,7 +4,7 @@ was before?
 With the gate on (`MachineUpdateRun.health_gate`), the update task takes a
 picture right before the upgrade starts (`capture`, stored in
 `health_before`) and another once the update — and a reboot it needed —
-is over (`health_after`, in `app.tasks.jobs._finish_update_run`). The
+is over (`health_after`, in `app.tasks.update_run_jobs._finish_update_run`). The
 picture holds:
 
 - the systemd units in the failed state,

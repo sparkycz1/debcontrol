@@ -46,7 +46,7 @@ async def dashboard_trends_api(
     user: User = Depends(get_api_token_user),
 ) -> dict[str, object]:
     """Every retained daily snapshot, oldest first — whatever the retention
-    purge (`app.tasks.jobs.purge_old_fleet_snapshots`) has left in the
+    purge (`app.tasks.retention_jobs.purge_old_fleet_snapshots`) has left in the
     table, with no further filtering here (mirrors the web Dashboard, which
     shows the same unfiltered set once there are at least two).
 

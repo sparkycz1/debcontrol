@@ -104,7 +104,7 @@ class AppSettings(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
 
     # How many days of audit_log_entries to keep before the daily purge job
-    # (app.tasks.jobs.purge_old_audit_log_entries) deletes them. NULL still
+    # (app.tasks.retention_jobs.purge_old_audit_log_entries) deletes them. NULL still
     # means "keep forever" if an operator wants that — but the default is a
     # bounded 90 days, same as the operational-data retention settings below,
     # rather than unbounded: a real fleet's audit trail otherwise grows
@@ -139,8 +139,8 @@ class AppSettings(Base):
     login_allowed_networks: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     # Same idea, for the daily fleet_snapshots row written by
-    # app.tasks.jobs.record_fleet_snapshot and purged by
-    # app.tasks.jobs.purge_old_fleet_snapshots. Unlike the audit log, this
+    # app.tasks.app_jobs.record_fleet_snapshot and purged by
+    # app.tasks.retention_jobs.purge_old_fleet_snapshots. Unlike the audit log, this
     # defaults to a bounded window (90 days) rather than "keep forever" —
     # it's a lightweight, purely-derived trend for the Dashboard chart, not
     # a compliance/audit record, so there's no reason to accumulate it
@@ -150,9 +150,9 @@ class AppSettings(Base):
         Integer, nullable=True, default=90
     )
 
-    # Same idea again, for `MachineUpdateRun` rows (app.tasks.jobs.
+    # Same idea again, for `MachineUpdateRun` rows (app.tasks.retention_jobs.
     # purge_old_machine_update_runs) — each one can hold up to ~200KB of apt
-    # output (see _MAX_STORED_OUTPUT_CHARS in app.tasks.jobs), and a fleet
+    # output (see MAX_STORED_OUTPUT_CHARS in app.tasks.common), and a fleet
     # running recurring scheduled updates (see Scheduling) on hundreds/
     # thousands of machines accumulates these forever with nothing else to
     # bound the table. The actual audit-worthy fact — *that* an update was
@@ -201,7 +201,7 @@ class AppSettings(Base):
     # 22:00-23:00"); None = none.
     status_page_message: Mapped[str | None] = mapped_column(String(500), nullable=True)
 
-    # Same idea again, for `NotificationLog` rows (app.tasks.jobs.
+    # Same idea again, for `NotificationLog` rows (app.tasks.retention_jobs.
     # purge_old_notification_logs) — one row per actual send attempt (per
     # recipient for email, per rule for webhook), which on a large fleet
     # with frequent condition-based rules can accumulate quickly. This is
@@ -222,7 +222,7 @@ class AppSettings(Base):
     #
     # How long (seconds) a single SSH connection attempt is given before
     # giving up — see app.ssh.connection. Read fresh from this table on
-    # every task run (app.tasks.jobs), so a change here takes effect on the
+    # every task run (app.tasks), so a change here takes effect on the
     # very next scheduled check, no restart needed.
     ssh_connect_timeout: Mapped[int] = mapped_column(Integer, default=10, nullable=False)
     # How long (minutes) a background worker keeps an idle SSH connection
@@ -235,7 +235,7 @@ class AppSettings(Base):
     # from ssh_connect_timeout, which only bounds establishing the
     # connection itself). Celery's own hard per-task time limit for the
     # update-run tasks is a separate, generous, code-level constant (see
-    # app.tasks.jobs._UPDATE_TASK_TIME_LIMIT_SECONDS) sized to comfortably
+    # app.tasks.common.UPDATE_TASK_TIME_LIMIT_SECONDS) sized to comfortably
     # exceed any value this field can be set to — that constant is a Celery
     # process-safety ceiling, not something an operator tunes; this field is
     # the actual, meaningful timeout.
@@ -259,13 +259,13 @@ class AppSettings(Base):
     )
     # How many machines the reachability sweep checks concurrently — a
     # semaphore, not a thread/process count. Read fresh from this table on
-    # every sweep (app.tasks.jobs._ping_all_machines), so this one *does*
+    # every sweep (app.tasks.reachability_jobs._ping_all_machines), so this one *does*
     # take effect immediately, unlike the three interval fields above.
     reachability_check_concurrency: Mapped[int] = mapped_column(
         Integer, default=20, nullable=False
     )
 
-    # Same idea again, for `MachineMonitoringSample` rows (app.tasks.jobs.
+    # Same idea again, for `MachineMonitoringSample` rows (app.tasks.retention_jobs.
     # purge_old_monitoring_samples) — a row is taken every
     # `MONITORING_INTERVAL_SECONDS` (2 minutes by default) for every
     # machine, so this is the one retention setting most likely to matter
@@ -281,7 +281,7 @@ class AppSettings(Base):
     # Thins out `MachineMonitoringSample` rows older than this many days,
     # keeping only the first sample in each `monitoring_downsample_interval_
     # minutes`-wide bucket per machine and deleting the rest — see
-    # `app.tasks.jobs.downsample_old_monitoring_samples`. A chart's own
+    # `app.tasks.retention_jobs.downsample_old_monitoring_samples`. A chart's own
     # display-side bucketing already coarsens old data down to a handful of
     # points before it's ever drawn (`app.services.monitoring_history.
     # _bucket_average`), so keeping every raw sample from months ago costs
@@ -341,7 +341,7 @@ class AppSettings(Base):
     )
 
     # How often (hours) each machine's running Docker images are compared
-    # with their registry (app.tasks.jobs.check_all_machine_image_updates,
+    # with their registry (app.tasks.container_jobs.check_all_machine_image_updates,
     # which runs hourly and picks the machines due). Each check costs one
     # Docker Hub request per image, counted against Hub's rate limit.
     docker_image_check_interval_hours: Mapped[int] = mapped_column(

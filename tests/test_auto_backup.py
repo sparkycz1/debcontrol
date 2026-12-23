@@ -18,7 +18,7 @@ from app.db.models.app_settings import AppSettings
 from app.db.models.audit_log import AuditLogEntry
 from app.db.models.role import Permission
 from app.services import auto_backup, full_backup
-from app.tasks import jobs
+from app.tasks import app_jobs
 from tests.test_api_v1_extended import _api_token
 
 PASSPHRASE = "correct horse battery"
@@ -87,7 +87,7 @@ async def test_due_backup_is_written_restorable_and_old_ones_pruned(
     await _enable(db_session_factory, auto_backup_keep=2)
     _seed_old_backups(_backup_dir)
 
-    result = await jobs._run_due_app_backup()
+    result = await app_jobs._run_due_app_backup()
     assert result["ok"] and result["file"]
 
     names = [b.name for b in auto_backup.list_backups()]
@@ -106,11 +106,11 @@ async def test_due_backup_is_written_restorable_and_old_ones_pruned(
     assert "backup.auto.run" in actions
 
     # Not due again right away.
-    assert (await jobs._run_due_app_backup()) == {"ok": True, "skipped": True}
+    assert (await app_jobs._run_due_app_backup()) == {"ok": True, "skipped": True}
 
 
 async def test_nothing_runs_while_switched_off(db_session_factory: Any, _backup_dir: Path) -> None:
-    assert (await jobs._run_due_app_backup()) == {"ok": True, "skipped": True}
+    assert (await app_jobs._run_due_app_backup()) == {"ok": True, "skipped": True}
     assert auto_backup.list_backups() == []
 
 
@@ -127,9 +127,9 @@ async def test_a_failed_backup_is_recorded_and_notified(
         notified.append((event_type.value, kwargs["context"]["details"]))
 
     monkeypatch.setattr(full_backup, "write_backup", _boom)
-    monkeypatch.setattr(jobs, "notify", _notify)
+    monkeypatch.setattr(app_jobs, "notify", _notify)
 
-    result = await jobs._run_due_app_backup()
+    result = await app_jobs._run_due_app_backup()
 
     assert result == {"ok": False, "error": "disk full", "file": None}
     assert notified == [("app.backup_failed", "disk full")]
@@ -143,7 +143,7 @@ async def test_web_settings_list_download_and_delete(
     client: Any, db_session_factory: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     queued: list[bool] = []
-    monkeypatch.setattr(jobs.run_due_app_backup, "delay", lambda force: queued.append(force))
+    monkeypatch.setattr(app_jobs.run_due_app_backup, "delay", lambda force: queued.append(force))
 
     page = await client.get("/backup")
     assert 'action="/backup/auto"' in page.text
@@ -172,7 +172,7 @@ async def test_web_settings_list_download_and_delete(
     started = await client.post("/backup/auto/run", data=csrf, follow_redirects=False)
     assert started.status_code == 303 and queued == [True]
 
-    await jobs._run_due_app_backup(force=True)
+    await app_jobs._run_due_app_backup(force=True)
     name = auto_backup.list_backups()[0].name
     assert name in (await client.get("/backup")).text
 
@@ -203,7 +203,7 @@ async def test_api_auto_backup(
     client: Any, db_session_factory: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     queued: list[bool] = []
-    monkeypatch.setattr(jobs.run_due_app_backup, "delay", lambda force: queued.append(force))
+    monkeypatch.setattr(app_jobs.run_due_app_backup, "delay", lambda force: queued.append(force))
     headers = await _api_token(client)
 
     initial = (await client.get("/api/v1/backup/auto", headers=headers)).json()
@@ -221,7 +221,7 @@ async def test_api_auto_backup(
     run = await client.post("/api/v1/backup/auto/run", headers=headers)
     assert run.status_code == 202 and queued == [True]
 
-    await jobs._run_due_app_backup(force=True)
+    await app_jobs._run_due_app_backup(force=True)
     listed = (await client.get("/api/v1/backup/auto", headers=headers)).json()
     name = listed["backups"][0]["name"]
     file = await client.get(f"/api/v1/backup/auto/files/{name}", headers=headers)

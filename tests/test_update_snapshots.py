@@ -19,7 +19,7 @@ from app.db.models.machine_update_run import MachineUpdateRun, UpdateRunStatus, 
 from app.scheduling.builtin_actions import _run_system_update
 from app.services import update_snapshots
 from app.ssh import detached_updates, proxmox, proxmox_snapshots
-from app.tasks import jobs
+from app.tasks import inventory_jobs, update_run_jobs
 from tests.test_homelab_round import _add_machine
 from tests.test_update_history import _api_token
 
@@ -112,7 +112,7 @@ async def _run_update(
 
     monkeypatch.setattr(detached_updates, "start", fake_start)
     monkeypatch.setattr(detached_updates, "follow", fake_follow)
-    monkeypatch.setattr(jobs, "capture_package_snapshot", fake_packages)
+    monkeypatch.setattr(update_run_jobs, "capture_package_snapshot", fake_packages)
     monkeypatch.setattr(proxmox_snapshots, "create_snapshot", fake_create)
     async with db_session_factory() as db:
         run = MachineUpdateRun(
@@ -121,7 +121,7 @@ async def _run_update(
         db.add(run)
         await db.commit()
         run_id = run.id
-    await jobs._run_machine_update(str(run_id))
+    await update_run_jobs._run_machine_update(str(run_id))
     async with db_session_factory() as db:
         stored = await db.get(MachineUpdateRun, run_id)
         assert stored is not None
@@ -276,8 +276,8 @@ async def test_rollback_job_marks_the_run_and_reports_failure(
 
     monkeypatch.setattr(proxmox_snapshots, "rollback_snapshot", fake_rollback)
 
-    first = await jobs._rollback_to_snapshot(str(run_id))
-    second = await jobs._rollback_to_snapshot(str(run_id))
+    first = await update_run_jobs._rollback_to_snapshot(str(run_id))
+    second = await update_run_jobs._rollback_to_snapshot(str(run_id))
 
     assert first == {"ok": True}
     assert second["ok"] is False and "snapshot does not exist" in second["error"]
@@ -311,7 +311,7 @@ async def test_old_snapshots_are_listed_and_forgotten_once_removed(
         return {("qemu", 111): [fresh]}
 
     monkeypatch.setattr(proxmox_snapshots, "list_snapshots", fake_list)
-    left = await jobs._check_debcontrol_snapshots(str(host_id))
+    left = await inventory_jobs._check_debcontrol_snapshots(str(host_id))
     after = await client.get(f"/machines/{host_id}/proxmox")
 
     assert "Snapshots left from updates" in page.text

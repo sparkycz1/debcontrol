@@ -24,7 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.endpoint_check import EndpointCheck
 from app.db.session import get_db
-from app.tasks import jobs as tasks
+from app.tasks import endpoint_check_jobs
 
 router = APIRouter(prefix="/push")
 
@@ -52,7 +52,9 @@ async def _push(db: AsyncSession, token: str, state: str, msg: str) -> Response:
         < timedelta(seconds=MIN_SECONDS_BETWEEN_RECORDS)
     ):
         return PlainTextResponse("OK\n", headers=_HEADERS)
-    tasks.receive_endpoint_push.delay(str(check.id), ok, msg[:200] or None, now.isoformat())
+    endpoint_check_jobs.receive_endpoint_push.delay(
+        str(check.id), ok, msg[:200] or None, now.isoformat()
+    )
     return PlainTextResponse("OK\n", headers=_HEADERS)
 
 

@@ -31,7 +31,7 @@ from app.db.models.role import Permission
 from app.db.models.user import User
 from app.db.session import get_db
 from app.services import auto_backup, full_backup
-from app.tasks import jobs as tasks
+from app.tasks import app_jobs
 from app.web.flash import sign_flash
 from app.web.templating import t, templates
 
@@ -305,7 +305,7 @@ async def run_auto_backup_now(
         return await _render(
             request, db, user, errors=[t(request, "backup.auto.passphrase_needed")], status_code=422
         )
-    tasks.run_due_app_backup.delay(True)
+    app_jobs.run_due_app_backup.delay(True)
     return RedirectResponse(url="/backup?notice=started", status_code=303)
 
 

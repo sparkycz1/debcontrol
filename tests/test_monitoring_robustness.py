@@ -144,7 +144,7 @@ def test_finished_one_shot_containers_leave_the_stack_running() -> None:
 async def test_the_job_keeps_a_slow_machine_reachable(
     db_session_factory: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from app.tasks import jobs
+    from app.tasks import monitoring_jobs
     from tests.test_homelab_round import _add_machine
 
     monkeypatch.setattr("app.db.session.AsyncSessionLocal", db_session_factory)
@@ -153,9 +153,9 @@ async def test_the_job_keeps_a_slow_machine_reachable(
     async def slow(*args: object, **kwargs: object) -> dict[str, Any]:
         raise CommandTimeoutError("did not finish in time (it was at DOCKER).", section="DOCKER")
 
-    monkeypatch.setattr(jobs, "gather_monitoring_sample", slow)
+    monkeypatch.setattr(monitoring_jobs, "gather_monitoring_sample", slow)
     for _ in range(3):
-        await jobs._sample_machine_monitoring(str(machine_id))
+        await monitoring_jobs._sample_machine_monitoring(str(machine_id))
     async with db_session_factory() as db:
         machine = await db.get(Machine, machine_id)
         assert machine is not None and machine.health is not None
@@ -171,7 +171,7 @@ async def test_monitoring_sample_retries_once_after_a_deadlock(
     on TimescaleDB at midnight UTC): it is taken once more, not reported."""
     from sqlalchemy.exc import DBAPIError
 
-    import app.tasks.jobs as jobs_module
+    from app.tasks import monitoring_jobs
 
     calls = 0
 
@@ -185,9 +185,9 @@ async def test_monitoring_sample_retries_once_after_a_deadlock(
     async def no_sleep(seconds: float) -> None:
         return None
 
-    monkeypatch.setattr(jobs_module, "_take_monitoring_sample", flaky)
+    monkeypatch.setattr(monitoring_jobs, "_take_monitoring_sample", flaky)
     monkeypatch.setattr("asyncio.sleep", no_sleep)
-    assert await jobs_module._sample_machine_monitoring("m1") == {"status": "ok"}
+    assert await monitoring_jobs._sample_machine_monitoring("m1") == {"status": "ok"}
     assert calls == 2
 
 
@@ -196,7 +196,7 @@ async def test_monitoring_sample_other_database_errors_are_not_retried(
 ) -> None:
     from sqlalchemy.exc import DBAPIError
 
-    import app.tasks.jobs as jobs_module
+    from app.tasks import monitoring_jobs
 
     calls = 0
 
@@ -205,7 +205,7 @@ async def test_monitoring_sample_other_database_errors_are_not_retried(
         calls += 1
         raise DBAPIError("INSERT ...", {}, Exception("disk full"))
 
-    monkeypatch.setattr(jobs_module, "_take_monitoring_sample", broken)
+    monkeypatch.setattr(monitoring_jobs, "_take_monitoring_sample", broken)
     with pytest.raises(DBAPIError):
-        await jobs_module._sample_machine_monitoring("m1")
+        await monitoring_jobs._sample_machine_monitoring("m1")
     assert calls == 1

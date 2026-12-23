@@ -2,13 +2,13 @@
 check's detail page (uptime %, latency chart, recent failures) and
 `GET /api/v1/checks/{id}/history`.
 
-Written by `app.tasks.jobs._run_endpoint_check` for every probe, up or
+Written by `app.tasks.endpoint_check_jobs._run_endpoint_check` for every probe, up or
 down (an outage is exactly what a history has to capture), alongside the
 `last_*` columns on the check itself, which stay the fast "right now"
 answer for the list page. Purged together with the machines' monitoring
 history, by the same retention setting
 (`AppSettings.monitoring_history_retention_days`; see
-`app.tasks.jobs._purge_old_monitoring_samples`).
+`app.tasks.retention_jobs._purge_old_monitoring_samples`).
 """
 
 from __future__ import annotations

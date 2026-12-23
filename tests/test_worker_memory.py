@@ -1,5 +1,5 @@
 """The Celery worker's memory guards (0.137.0): every forked child used to
-import all the AI SDKs (~110 MB each) through app.tasks.jobs, and nothing
+import all the AI SDKs (~110 MB each) through app.tasks, and nothing
 kept a long-running child from growing."""
 
 from __future__ import annotations

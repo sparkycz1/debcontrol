@@ -63,7 +63,7 @@ class Machine(Base):
     (apt/flatpak/snap, with versions) doesn't live on this model — it's a
     separate `MachinePackage` row per package, refreshed on the same
     schedule (`packages_updated_at`) and additionally right after a
-    machine's own update run finishes — see `app.tasks.jobs`.
+    machine's own update run finishes — see `app.tasks.update_run_jobs`.
     """
 
     __tablename__ = "machines"
@@ -331,7 +331,7 @@ class Machine(Base):
         JSON, nullable=True
     )
     docker_images_checked_at: Mapped[datetime | None] = mapped_column(nullable=True)
-    # The last image update check, successful or not (app.tasks.jobs.
+    # The last image update check, successful or not (app.tasks.container_jobs.
     # _check_machine_image_updates): {"at", "ok", "error", "reasons":
     # {image: why it is "unknown"}, "rate_limited": images Docker Hub (or
     # another registry) refused for its rate limit, "hub_requests": the
@@ -392,7 +392,7 @@ class Machine(Base):
     # global interval (Celery Beat's schedule is one fixed cadence, not
     # per-machine); a machine with a *larger* effective interval than the
     # global one is simply skipped on ticks that come too soon after its
-    # last check — see app.tasks.jobs._due_machines. A machine can't be
+    # last check — see app.tasks.common.due_machines. A machine can't be
     # checked *more* often than the global tick rate this way, only less.
     reachability_check_interval_seconds: Mapped[int | None] = mapped_column(
         Integer, nullable=True
@@ -433,7 +433,7 @@ class Machine(Base):
     snap_upgradable_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # Set when the machine last answered with a different key than the
     # pinned one (the monitoring sample notices, see
-    # `app.tasks.jobs._sample_machine_monitoring`): what it presented and
+    # `app.tasks.monitoring_jobs._sample_machine_monitoring`): what it presented and
     # since when. Connections stay refused either way — this only makes
     # the refusal visible, and lets an operator who verified the new key
     # accept it. Cleared once a connection succeeds again or a key is

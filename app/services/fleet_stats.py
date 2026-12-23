@@ -1,6 +1,6 @@
 """Fleet-wide machine counts — the exact queries the Dashboard shows live
 (`app.web.routes.dashboard`), factored out so the daily snapshot job
-(`app.tasks.jobs.record_fleet_snapshot`) records precisely the same
+(`app.tasks.app_jobs.record_fleet_snapshot`) records precisely the same
 definitions rather than a second, potentially-drifting copy of them.
 
 `group_ids` narrows every count to machines in those groups, for the live

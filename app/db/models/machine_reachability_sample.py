@@ -1,7 +1,7 @@
 """One TCP-reachability check result for a managed machine, historized —
 the "Availability" category on the Monitoring tab.
 
-A row is written every time `app.tasks.jobs._ping_all_machines`' per-minute
+A row is written every time `app.tasks.reachability_jobs._ping_all_machines`' per-minute
 sweep actually checks a given machine (same cadence as the existing
 `Machine.is_reachable`/`last_ping_at` update this sweep already does — see
 `app.ssh.reachability`'s module docstring for why that's a plain TCP
@@ -18,7 +18,7 @@ history is that it must capture an outage, and a monitoring sample is
 never even attempted when the machine's SSH port doesn't answer (SSH
 auth would fail before there's anything to sample).
 
-Purged by `app.tasks.jobs.purge_old_monitoring_samples`, alongside
+Purged by `app.tasks.retention_jobs.purge_old_monitoring_samples`, alongside
 `MachineMonitoringSample`, using the same
 `AppSettings.monitoring_history_retention_days` (and its per-machine
 override) — one retention setting for "how long does this fleet's own

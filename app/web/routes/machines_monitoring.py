@@ -29,7 +29,7 @@ from app.services import (
     power_estimate,
 )
 from app.services.notifications import condition_thresholds_for_machine
-from app.tasks import jobs as tasks
+from app.tasks import inventory_jobs, monitoring_jobs, reachability_jobs
 from app.tasks.wait import task_answer
 from app.web.messages import LocalizedText
 from app.web.routes.machines_common import (
@@ -149,10 +149,10 @@ async def refresh_machine_monitoring_endpoint(
     machine = await _get_machine_or_404(machine_id, db, current_user)
     app_settings = await get_or_create_app_settings(db)
 
-    monitoring_result = tasks.sample_machine_monitoring.delay(str(machine.id))
-    reachability_result = tasks.check_machine_reachability_now.delay(str(machine.id))
+    monitoring_result = monitoring_jobs.sample_machine_monitoring.delay(str(machine.id))
+    reachability_result = reachability_jobs.check_machine_reachability_now.delay(str(machine.id))
     # The services table (with per-service CPU/memory) lives on this tab too.
-    services_result = tasks.refresh_machine_services.delay(str(machine.id))
+    services_result = inventory_jobs.refresh_machine_services.delay(str(machine.id))
     error: str | None = None
     try:
         results = await asyncio.gather(

@@ -15,7 +15,7 @@ out of sync with what a fresh fetch would show.
 Called from two different worlds: the FastAPI process (which has a
 long-lived `app.state.redis`) and Celery worker processes (separate OS
 processes entirely, each running these jobs' `asyncio.run(...)` wrapper —
-see `app.tasks.jobs`'s module docstring). Rather than plumb `app.state`
+see `app.tasks.common`'s module docstring). Rather than plumb `app.state`
 through to worker code that has no `app` object, this opens its own
 short-lived Redis connection per publish. That's more round trips than
 reusing a shared connection, but publishes happen at most a few times per

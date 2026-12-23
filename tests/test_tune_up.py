@@ -20,7 +20,16 @@ from app.db.models.role import Permission
 from app.db.models.security_audit import SecurityAudit, SecurityAuditStatus
 from app.db.models.tune_up import TuneUpRun
 from app.services import tune_up
-from app.tasks import jobs
+from app.tasks import (
+    command_jobs,
+    container_jobs,
+    inventory_jobs,
+    monitoring_jobs,
+    onboarding_jobs,
+    security_audit_jobs,
+    update_check_jobs,
+    update_run_jobs,
+)
 from app.tasks import tune_up as task
 from tests.test_update_history import _api_token
 
@@ -173,17 +182,19 @@ def _fake_jobs(monkeypatch: pytest.MonkeyPatch, calls: list[str], **fail: str) -
 
         return _run
 
-    for name in (
-        "_refresh_machine_facts",
-        "_refresh_machine_packages",
-        "_refresh_machine_services",
-        "_check_machine_readiness",
-        "_check_machine_updates",
-        "_sample_machine_monitoring",
-        "_send_machine_power_command",
+    for module, name in (
+        (inventory_jobs, "_refresh_machine_facts"),
+        (inventory_jobs, "_refresh_machine_packages"),
+        (inventory_jobs, "_refresh_machine_services"),
+        (onboarding_jobs, "_check_machine_readiness"),
+        (update_check_jobs, "_check_machine_updates"),
+        (monitoring_jobs, "_sample_machine_monitoring"),
+        (command_jobs, "_send_machine_power_command"),
     ):
-        monkeypatch.setattr(jobs, name, fake(name))
-    monkeypatch.setattr(jobs, "_check_machine_image_updates", fake("images", {"updates": 2}))
+        monkeypatch.setattr(module, name, fake(name))
+    monkeypatch.setattr(
+        container_jobs, "_check_machine_image_updates", fake("images", {"updates": 2})
+    )
 
 
 async def _one_run(db_session_factory: Any, machine_id: uuid.UUID, options: Any) -> uuid.UUID:
@@ -219,8 +230,8 @@ async def test_run_walks_every_step(
             audit.warnings = [{"id": "X"}]
             await db.commit()
 
-    monkeypatch.setattr(jobs, "_run_machine_update", fake_update)
-    monkeypatch.setattr(jobs, "_run_security_audit", fake_audit)
+    monkeypatch.setattr(update_run_jobs, "_run_machine_update", fake_update)
+    monkeypatch.setattr(security_audit_jobs, "_run_security_audit", fake_audit)
     machine_id = await _machine(db_session_factory, "walker", reboot_required=True)
     run_id = await _one_run(
         db_session_factory, machine_id, tune_up.Options(reboot=True)
@@ -280,12 +291,12 @@ async def test_cancel_between_steps(
             await tune_up.cancel_batch(
                 db, (await db.get(TuneUpRun, run_id)).batch_id, None, actor="admin"
             )
-        raise jobs._TryLaterError("busy")
+        raise update_run_jobs._TryLaterError("busy")
 
     async def done_at_once(*_args: Any) -> bool:
         return True
 
-    monkeypatch.setattr(jobs, "_run_machine_update", update_then_cancel)
+    monkeypatch.setattr(update_run_jobs, "_run_machine_update", update_then_cancel)
     monkeypatch.setattr(task, "_wait", done_at_once)
 
     await task._run_tune_up(str(run_id))
@@ -310,7 +321,7 @@ async def test_resumed_run_does_not_start_the_update_twice(
     async def no_second_update(run_id: str) -> None:
         started.append(run_id)
 
-    monkeypatch.setattr(jobs, "_run_machine_update", no_second_update)
+    monkeypatch.setattr(update_run_jobs, "_run_machine_update", no_second_update)
     options = tune_up.Options(
         docker_update=False, docker_prune=False, image_scan=False, security_audit=False
     )

@@ -335,7 +335,7 @@ def evaluate_condition(
     matches it against `raw_value`. Unknown field/operator or an unparsable
     stored value never matches (never raises) — a bad/legacy condition row
     should silently never fire, not break the whole sweep for every other
-    rule/machine (see `app.tasks.jobs.evaluate_notification_conditions`)."""
+    rule/machine (see `app.tasks.notification_jobs.evaluate_notification_conditions`)."""
     condition_field = CONDITION_FIELDS.get(field_key)
     if condition_field is None:
         return False

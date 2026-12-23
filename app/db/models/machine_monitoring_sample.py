@@ -1,10 +1,10 @@
 """One CPU/load/RAM/network/disk-I/O/filesystem-usage sample for a managed
 machine, taken on the Monitoring tab's own cadence (`MONITORING_INTERVAL_SECONDS`, see
-`app.ssh.monitoring` and `app.tasks.jobs._sample_machine_monitoring`).
+`app.ssh.monitoring` and `app.tasks.monitoring_jobs._sample_machine_monitoring`).
 
 Unlike `MachinePackage`/`MachineService`, this genuinely is a history, not
 a replaced snapshot — the whole point is trend graphs over a time range.
-Purged by `app.tasks.jobs.purge_old_monitoring_samples` per
+Purged by `app.tasks.retention_jobs.purge_old_monitoring_samples` per
 `AppSettings.monitoring_history_retention_days` (overridable per machine —
 see `Machine.monitoring_history_retention_days`).
 """

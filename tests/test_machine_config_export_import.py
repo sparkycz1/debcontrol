@@ -1,7 +1,7 @@
 """Export/import of machine & group configuration (Task 1) — see
 `app/services/machine_config.py` for the design (what's excluded, and the
 conflict-handling policy) and `app/web/routes/machines.py` /
-`app/web/routes/api_v1.py` for the web/API routes.
+`app/web/routes/api_v1_machines.py` for the web/API routes.
 """
 
 from __future__ import annotations

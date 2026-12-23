@@ -2,7 +2,7 @@
 counts (`app.services.fleet_stats.compute_fleet_stats`) — six `COUNT`
 queries against `Machine`, cheap individually but re-run in full on every
 single dashboard load. `compute_fleet_stats` itself stays pure/uncached —
-the daily snapshot job (`app.tasks.jobs.record_fleet_snapshot`) calls it
+the daily snapshot job (`app.tasks.app_jobs.record_fleet_snapshot`) calls it
 directly with no Redis instance to reuse and no reason to want a stale
 count for a once-a-day permanent record.
 

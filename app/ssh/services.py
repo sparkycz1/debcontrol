@@ -25,7 +25,7 @@ from app.ssh.shell import with_root_shim
 # (`systemctl show`, one `Key=value` block per unit, blank-line separated)
 # — cumulative CPU time, current memory and (systemd 255+) peak memory. No
 # root needed. CPU time is a counter, so a percentage needs the previous
-# snapshot's reading — see `app.tasks.jobs._refresh_machine_services`;
+# snapshot's reading — see `app.tasks.inventory_jobs._refresh_machine_services`;
 # `ActiveEnterTimestampMonotonic` tells a restarted service (counter reset,
 # peak no longer meaningful) apart from one that's kept running.
 # The failed service units that still exist, one name per line. A unit

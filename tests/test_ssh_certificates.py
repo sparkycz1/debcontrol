@@ -21,7 +21,7 @@ from app.ssh.client import _build_connect_kwargs, open_connection
 from app.ssh.exceptions import SSHConnectionError
 from app.ssh.exec import CommandResult
 from app.ssh.identity import get_or_create_identity
-from app.tasks import jobs
+from app.tasks import ssh_access_jobs
 from tests.conftest import RecordedCeleryCalls
 from tests.test_docker_web_support import audit_entries
 from tests.test_update_history import _api_token
@@ -231,7 +231,7 @@ def _fake_setup(monkeypatch: pytest.MonkeyPatch, output: str, exit_status: int =
         ran.append(command)
         return CommandResult(output=output, exit_status=exit_status)
 
-    monkeypatch.setattr(jobs, "run_command", fake_run_command)
+    monkeypatch.setattr(ssh_access_jobs, "run_command", fake_run_command)
     return ran
 
 
@@ -249,9 +249,9 @@ async def test_enable_sets_up_checks_with_a_certificate_and_switches(
         opened.append(certificate_only)
         return _Conn()
 
-    monkeypatch.setattr(jobs, "open_connection", fake_open)
+    monkeypatch.setattr(ssh_access_jobs, "open_connection", fake_open)
 
-    result = await jobs._enable_ssh_certificate(str(machine_id))
+    result = await ssh_access_jobs._enable_ssh_certificate(str(machine_id))
 
     assert result["ok"] is True
     assert len(ran) == 1 and certificates.CA_PATH in ran[0]
@@ -271,8 +271,8 @@ async def test_enable_without_setup_only_checks(
     async def fake_open(*_: Any, **__: Any) -> _Conn:
         return _Conn()
 
-    monkeypatch.setattr(jobs, "open_connection", fake_open)
-    result = await jobs._enable_ssh_certificate(str(machine_id), setup=False)
+    monkeypatch.setattr(ssh_access_jobs, "open_connection", fake_open)
+    result = await ssh_access_jobs._enable_ssh_certificate(str(machine_id), setup=False)
     assert result["ok"] is True
     assert ran == []
 
@@ -284,7 +284,7 @@ async def test_enable_leaves_a_machine_that_trusts_another_ca_alone(
     machine_id = await _machine_with_ca(db_session_factory)
     _fake_setup(monkeypatch, "@@OTHER_CA /etc/ssh/company_ca.pub\n", exit_status=3)
 
-    result = await jobs._enable_ssh_certificate(str(machine_id))
+    result = await ssh_access_jobs._enable_ssh_certificate(str(machine_id))
 
     assert result == {"ok": False, "error": "other_ca", "path": "/etc/ssh/company_ca.pub"}
     async with db_session_factory() as session:
@@ -302,8 +302,8 @@ async def test_enable_does_not_switch_when_the_certificate_is_refused(
     async def refused(*_: Any, **__: Any) -> _Conn:
         raise SSHConnectionError("Permission denied (publickey).")
 
-    monkeypatch.setattr(jobs, "open_connection", refused)
-    result = await jobs._enable_ssh_certificate(str(machine_id))
+    monkeypatch.setattr(ssh_access_jobs, "open_connection", refused)
+    result = await ssh_access_jobs._enable_ssh_certificate(str(machine_id))
     assert result["ok"] is False
     assert "Permission denied" in result["error"]
     async with db_session_factory() as session:
@@ -324,7 +324,7 @@ async def test_enable_refuses_machines_it_cannot_switch(
 ) -> None:
     monkeypatch.setattr("app.db.session.AsyncSessionLocal", db_session_factory)
     machine_id = await _machine_with_ca(db_session_factory, **extra)
-    result = await jobs._enable_ssh_certificate(str(machine_id))
+    result = await ssh_access_jobs._enable_ssh_certificate(str(machine_id))
     assert result["ok"] is False
     assert needle in result["error"]
 
@@ -338,7 +338,7 @@ async def test_enable_needs_a_ca(
         session.add(machine)
         await session.commit()
         machine_id = machine.id
-    result = await jobs._enable_ssh_certificate(str(machine_id))
+    result = await ssh_access_jobs._enable_ssh_certificate(str(machine_id))
     assert result == {"ok": False, "error": "Create the certificate authority first."}
 
 

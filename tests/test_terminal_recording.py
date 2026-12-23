@@ -17,7 +17,7 @@ from app.db.models.audit_log import AuditLogEntry
 from app.db.models.role import Permission
 from app.db.models.terminal_recording import TerminalRecording
 from app.services import terminal_recording
-from app.tasks import jobs
+from app.tasks import retention_jobs
 from app.web.routes import terminal_ws as terminal_ws_module
 from app.web.routes.terminal_ws import terminal_websocket
 from tests.test_terminal import (
@@ -226,7 +226,7 @@ async def test_old_recordings_are_purged(db_session_factory: Any, monkeypatch: A
     old = await _stored(db_session_factory, days_ago=40)
     fresh = await _stored(db_session_factory, days_ago=1)
 
-    await jobs._purge_old_terminal_recordings()
+    await retention_jobs._purge_old_terminal_recordings()
 
     async with db_session_factory() as db:
         left = list((await db.execute(select(TerminalRecording.id))).scalars().all())

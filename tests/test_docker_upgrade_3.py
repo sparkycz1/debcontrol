@@ -1,5 +1,5 @@
 """Docker upgrade #3: why an image check said "unknown" and how often it
-runs (`app.ssh.image_updates`, `app.tasks.jobs`), container events as
+runs (`app.ssh.image_updates`, `app.tasks.container_jobs`), container events as
 notification rule events (`app.services.container_events`), the update
 policy for scheduled updates (`app.services.update_policy` and the
 container update job), and accepted vulnerabilities with the fleet-wide
@@ -52,8 +52,8 @@ from app.ssh.image_updates import (
     parse_image_update_output,
     parse_unknown_reasons,
 )
+from app.tasks import container_jobs, monitoring_jobs
 from app.tasks import docker_jobs as docker_tasks
-from app.tasks import jobs
 from tests.conftest import RecordedCeleryCalls
 from tests.test_docker_tasks_jobs import (
     NEW_ID,
@@ -146,10 +146,10 @@ async def test_the_check_records_reasons_rate_limits_and_hub_requests(
     async def fake_describe(_images: Any) -> dict[str, Any]:
         return {}
 
-    monkeypatch.setattr(jobs, "check_images", fake_check)
+    monkeypatch.setattr(container_jobs, "check_images", fake_check)
     monkeypatch.setattr(image_versions, "describe", fake_describe)
 
-    result = await jobs._check_machine_image_updates(str(machine.id))
+    result = await container_jobs._check_machine_image_updates(str(machine.id))
 
     stored = await _get(db_session_factory, Machine, machine.id)
     check = stored.docker_image_check
@@ -171,9 +171,9 @@ async def test_a_failed_check_is_remembered(
     async def failing(*_args: Any, **_kwargs: Any) -> Any:
         raise ImageCheckError("This account can't reach the Docker daemon.")
 
-    monkeypatch.setattr(jobs, "check_images", failing)
+    monkeypatch.setattr(container_jobs, "check_images", failing)
 
-    result = await jobs._check_machine_image_updates(str(machine.id))
+    result = await container_jobs._check_machine_image_updates(str(machine.id))
 
     stored = await _get(db_session_factory, Machine, machine.id)
     assert result["ok"] is False
@@ -196,7 +196,7 @@ async def test_the_hourly_sweep_checks_only_machines_that_are_due(
     )
     await _add(db_session_factory, never, recent, old, failed_recently)
 
-    await jobs._check_all_machine_image_updates()
+    await container_jobs._check_all_machine_image_updates()
     due = {args[0] for name, args, _ in celery_calls if name == IMAGE_CHECK}
     assert due == {str(never.id), str(old.id)}
 
@@ -204,7 +204,7 @@ async def test_the_hourly_sweep_checks_only_machines_that_are_due(
         (await get_or_create_app_settings(db)).docker_image_check_interval_hours = 1
         await db.commit()
     celery_calls.clear()
-    await jobs._check_all_machine_image_updates()
+    await container_jobs._check_all_machine_image_updates()
     due = {args[0] for name, args, _ in celery_calls if name == IMAGE_CHECK}
     assert due == {str(never.id), str(recent.id), str(old.id), str(failed_recently.id)}
 
@@ -367,11 +367,11 @@ async def test_a_sample_notifies_container_incidents_and_moves_the_marker(
     async def fake_credential(*_args: Any) -> None:
         return None
 
-    monkeypatch.setattr(jobs, "gather_monitoring_sample", fake_sample)
-    monkeypatch.setattr(jobs, "resolve_machine_credential", fake_credential)
+    monkeypatch.setattr(monitoring_jobs, "gather_monitoring_sample", fake_sample)
+    monkeypatch.setattr(monitoring_jobs, "resolve_machine_credential", fake_credential)
     monkeypatch.setattr(container_events, "notify", fake_notify)
 
-    result = await jobs._sample_machine_monitoring(str(machine.id))
+    result = await monitoring_jobs._sample_machine_monitoring(str(machine.id))
 
     stored = await _get(db_session_factory, Machine, machine.id)
     assert result["ok"] is True

@@ -1,7 +1,7 @@
 """Update runs survive debcontrol stopping in the middle: the update runs
 detached on the machine (`app.ssh.detached_updates`), a run whose task went
 away is resumed and reads how its job ended, and runs lost from the queue
-are queued again after a restart (`app.tasks.jobs._reconcile_update_runs`).
+are queued again after a restart (`app.tasks.update_run_jobs._reconcile_update_runs`).
 
 The shell side is exercised for real, with a local `sh` standing in for
 the SSH connection and a short script standing in for apt."""
@@ -24,7 +24,7 @@ from app.db.models.audit_log import AuditLogEntry
 from app.db.models.machine_update_run import MachineUpdateRun, UpdateRunStatus, UpgradeStrategy
 from app.ssh import detached_updates
 from app.ssh.exceptions import SSHConnectionError
-from app.tasks import jobs
+from app.tasks import update_run_jobs
 from tests.conftest import RecordedCeleryCalls
 from tests.test_homelab_round import _add_machine
 
@@ -213,7 +213,7 @@ def no_package_snapshot(monkeypatch: pytest.MonkeyPatch, db_session_factory: Any
     async def fake_packages(*_args: Any, **_kwargs: Any) -> dict[str, str]:
         return {"apt": "2.6"}
 
-    monkeypatch.setattr(jobs, "capture_package_snapshot", fake_packages)
+    monkeypatch.setattr(update_run_jobs, "capture_package_snapshot", fake_packages)
 
 
 async def test_a_run_is_started_detached_followed_and_recorded(
@@ -224,9 +224,9 @@ async def test_a_run_is_started_detached_followed_and_recorded(
 ) -> None:
     run_id = await _make_run(db_session_factory, batch_id=uuid.uuid4())
 
-    await jobs._run_machine_update(str(run_id))
+    await update_run_jobs._run_machine_update(str(run_id))
     # Queued twice (a restart re-queues what was pending): runs once.
-    await jobs._run_machine_update(str(run_id))
+    await update_run_jobs._run_machine_update(str(run_id))
 
     run = await _get(db_session_factory, run_id)
     assert run.status == UpdateRunStatus.SUCCEEDED
@@ -261,15 +261,15 @@ async def test_a_run_whose_task_stopped_reads_its_result_when_resumed(
     await detached_updates.start(object(), None, job, UpgradeStrategy.FULL_UPGRADE, 5)  # type: ignore[arg-type]
     await asyncio.sleep(1.0)
 
-    summary = await jobs._reconcile_update_runs()
+    summary = await update_run_jobs._reconcile_update_runs()
     resume_calls = [c for c in celery_calls if c[0] == "app.tasks.jobs.resume_machine_update"]
     assert summary["resumed"] == 1
     assert len(resume_calls) == 1
     _name, args, _kwargs = resume_calls[0]
     # A resume task left behind by an earlier sweep does nothing.
-    await jobs._resume_machine_update(str(run_id), long_ago.isoformat())
+    await update_run_jobs._resume_machine_update(str(run_id), long_ago.isoformat())
     assert (await _get(db_session_factory, run_id)).status == UpdateRunStatus.RUNNING
-    await jobs._resume_machine_update(*args)
+    await update_run_jobs._resume_machine_update(*args)
 
     run = await _get(db_session_factory, run_id)
     assert run.status == UpdateRunStatus.FAILED
@@ -304,8 +304,8 @@ async def test_a_run_from_before_is_settled_by_checking_the_machine(
     monkeypatch.setattr(detached_updates, "verify", fake_verify)
     for run_id in (ok_run, away_run, late_run):
         current.append(run_id)
-        with contextlib.suppress(jobs._TryLaterError):
-            await jobs._resume_machine_update(str(run_id))
+        with contextlib.suppress(update_run_jobs._TryLaterError):
+            await update_run_jobs._resume_machine_update(str(run_id))
 
     ok, away, late = [await _get(db_session_factory, r) for r in (ok_run, away_run, late_run)]
     assert ok.status == UpdateRunStatus.SUCCEEDED
@@ -314,7 +314,7 @@ async def test_a_run_from_before_is_settled_by_checking_the_machine(
     assert away.status == UpdateRunStatus.RUNNING
     # Unreachable past it: closed.
     assert late.status == UpdateRunStatus.FAILED
-    assert late.error is not None and late.error.startswith(jobs.STALE_RUN_ERROR)
+    assert late.error is not None and late.error.startswith(update_run_jobs.STALE_RUN_ERROR)
 
 
 async def test_after_a_restart_what_was_waiting_is_queued_again(
@@ -345,11 +345,11 @@ async def test_after_a_restart_what_was_waiting_is_queued_again(
     await _make_run(db_session_factory, machine_id=machine_id, batch_id=rolling, rollout_position=1)
     await _make_run(db_session_factory, machine_id=machine_id, batch_id=rolling, rollout_position=2)
 
-    quiet = await jobs._reconcile_update_runs()
+    quiet = await update_run_jobs._reconcile_update_runs()
     assert quiet == {"resumed": 0, "requeued": 0}
     assert celery_calls == []
 
-    await jobs._reconcile_update_runs(after_restart=True)
+    await update_run_jobs._reconcile_update_runs(after_restart=True)
 
     assert sorted((name.rsplit(".", 1)[1], args) for name, args, _ in celery_calls) == [
         ("finish_update_run", (str(done),)),

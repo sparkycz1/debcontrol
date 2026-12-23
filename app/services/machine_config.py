@@ -1,6 +1,6 @@
 """Export/import of machine & group *configuration* (Task 1) — shared
 between the web routes (`app/web/routes/machines.py`) and the REST API
-(`app/web/routes/api_v1.py`), same "one service function, two doors"
+(`app/web/routes/api_v1_machines.py`), same "one service function, two doors"
 convention as `app.services.machine_actions`.
 
 **This is a structural/config export, not a credentials backup.** Consistent

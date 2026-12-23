@@ -130,10 +130,10 @@ async def apply(db: AsyncSession, machine: Machine) -> AutohealOutcome:
     await db.commit()
 
     if outcome.restarted:
-        # Imported here: app.tasks.jobs imports this module.
-        from app.tasks import jobs as tasks
+        # Imported here: the task modules import this module.
+        from app.tasks import container_jobs
 
-        tasks.run_container_action_task.delay(
+        container_jobs.run_container_action_task.delay(
             str(machine.id), action="restart", containers=outcome.restarted
         )
     details: list[str] = []

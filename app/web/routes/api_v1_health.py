@@ -40,7 +40,7 @@ from app.db.session import get_db
 from app.schemas.machine_health import HealthGroupSnoozeRequest, HealthSnoozeRequest
 from app.services import attention, background_problems, machine_health
 from app.services.access_scope import allowed_group_ids
-from app.web.routes.api_v1 import _get_machine_or_404
+from app.web.routes.api_v1_common import get_machine_or_404
 
 router = APIRouter(prefix="/api/v1")
 
@@ -142,7 +142,7 @@ async def machine_health_api(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_api_token_user),
 ) -> dict[str, object]:
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     return _view_dict(await machine_health.view_for(db, machine), user.locale)
 
 
@@ -157,7 +157,7 @@ async def machine_usual_behavior_api(
     and median at this hour of the week (UTC), the reading now and whether
     it is unusual. Network in bytes/second, latency in ms, CPU and memory
     in percent, load as the 1-minute load average."""
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     usual = await machine_health.usual_now(db, machine)
     data: dict[str, object] = usual.as_dict()
     if week:
@@ -187,7 +187,7 @@ async def snooze_machine_health_api(
     """Snooze one current problem: it stops counting towards the machine's
     health until `hours` pass, it goes away, it gets worse or the snooze is
     deleted. 404 when the machine has no such problem right now."""
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     try:
         row = await machine_health.snooze(
             db, machine, payload.key, hours=payload.hours, by=user.username, note=payload.note
@@ -224,7 +224,7 @@ async def unsnooze_machine_health_api(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_api_token_user),
 ) -> Response:
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     found = await machine_health.unsnooze(db, machine, key)
     await db.commit()
     if not found:
@@ -257,7 +257,7 @@ async def background_problems_api(
     one machine."""
     machine_ids, include_fleet = await background_problems.scope_of(db, user)
     if machine_id is not None:
-        await _get_machine_or_404(machine_id, db, user)
+        await get_machine_or_404(machine_id, db, user)
     rows = await background_problems.listing(
         db,
         machine_ids,

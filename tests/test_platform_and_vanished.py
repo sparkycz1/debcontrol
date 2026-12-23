@@ -363,7 +363,7 @@ async def test_purge_deletes_the_history_of_what_is_gone(db_session_factory: Any
 async def test_the_sweep_enqueues_only_machines_with_something_gone(
     db_session_factory: Any, celery_calls: Any, monkeypatch: Any
 ) -> None:
-    from app.tasks import jobs
+    from app.tasks import retention_jobs
 
     monkeypatch.setattr("app.db.session.AsyncSessionLocal", db_session_factory)
 
@@ -380,7 +380,7 @@ async def test_the_sweep_enqueues_only_machines_with_something_gone(
         db.add_all([quiet, gone, new])
         await db.commit()
         ids = {str(gone.id), str(new.id)}
-    assert await jobs._purge_vanished_monitoring_series() == 2
+    assert await retention_jobs._purge_vanished_monitoring_series() == 2
     queued = {
         args[0]
         for name, args, _kwargs in celery_calls

@@ -1,7 +1,7 @@
 """One daily, fleet-wide snapshot of the counts the Dashboard already shows
 live — see `app.services.fleet_stats` for the shared queries (used both here
 and by the live Dashboard, so the two never drift apart) and
-`app.tasks.jobs.record_fleet_snapshot` for the daily job that writes one row
+`app.tasks.app_jobs.record_fleet_snapshot` for the daily job that writes one row
 here.
 
 Kept as a handful of plain integer columns per day, not a generic time-series

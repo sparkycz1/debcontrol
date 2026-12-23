@@ -1,6 +1,6 @@
 """One installed package on a managed machine, as of the last package
 refresh — see `app.ssh.packages` for how it's gathered and
-`app.tasks.jobs.refresh_machine_packages` for how it's kept in sync.
+`app.tasks.inventory_jobs.refresh_machine_packages` for how it's kept in sync.
 
 Each refresh replaces a machine's whole set of rows in one transaction
 (delete-then-bulk-insert) rather than diffing — it's a snapshot of "what's

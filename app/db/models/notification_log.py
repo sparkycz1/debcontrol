@@ -11,7 +11,7 @@ Written by `app.services.notifications.notify` (real sends) and
 `app/web/routes/notifications.py` — flagged `is_test=True` so it never
 gets confused with a real delivery in the history list). Purged on its
 own schedule (`AppSettings.notification_log_retention_days`,
-`app.tasks.jobs.purge_old_notification_logs`) the same way monitoring
+`app.tasks.retention_jobs.purge_old_notification_logs`) the same way monitoring
 samples and update-run records are — this is delivery history for
 troubleshooting, not a compliance record, so it defaults to a bounded
 window rather than "keep forever."

@@ -27,7 +27,7 @@ from app.db.models.user import User
 from app.db.session import get_db
 from app.services import runbooks as runbooks_service
 from app.services.access_scope import groups_visible_to, machines_visible_to
-from app.tasks import jobs as tasks
+from app.tasks import command_jobs
 from app.web.templating import templates
 
 
@@ -405,7 +405,7 @@ async def run_runbook(
     except runbooks_service.RunbookError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     for run in runs:
-        tasks.run_runbook.delay(str(run.id))
+        command_jobs.run_runbook.delay(str(run.id))
     await log_event(
         db,
         request=request,

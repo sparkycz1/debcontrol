@@ -20,22 +20,22 @@ writes there too, flagged `is_test=True`.
 
 Current call sites (see `NotificationEventType`'s own docstring for how to
 add another):
-- `app.tasks.jobs._ping_all_machines` / `_check_machine_reachability_now`
+- `app.tasks.reachability_jobs._ping_all_machines` / `_check_machine_reachability_now`
   — MACHINE_UNREACHABLE / MACHINE_REACHABLE_AGAIN, fired only on a
   reachability *transition*, never on every poll tick that confirms the
   same state.
-- `app.tasks.jobs._run_machine_update` — UPDATE_RUN_FAILED / UPDATE_RUN_SUCCEEDED.
-- `app.tasks.jobs._run_machine_onboarding` — MACHINE_ONBOARDED, on success.
+- `app.tasks.update_run_jobs._run_machine_update` — UPDATE_RUN_FAILED / UPDATE_RUN_SUCCEEDED.
+- `app.tasks.onboarding_jobs._run_machine_onboarding` — MACHINE_ONBOARDED, on success.
 - `app.tasks.ai_jobs._generate_fleet_summary` — FLEET_SUMMARY_GENERATED.
-- `app.tasks.jobs._refresh_machine_facts` / `_check_machine_updates` (via
+- `app.tasks.inventory_jobs._refresh_machine_facts` / `_check_machine_updates` (via
   `app.services.config_drift`) — MACHINE_CONFIG_CHANGED /
   SECURITY_UPDATES_AVAILABLE, only for what changed since the previous
   refresh/check.
-- `app.tasks.jobs._evaluate_notification_conditions` — CONDITION_MATCHED,
+- `app.tasks.notification_jobs._evaluate_notification_conditions` — CONDITION_MATCHED,
   fired only on the true transition of a rule's own
   `NotificationCondition`s (see `app.db.models.notification_condition`),
   the same "transition, not every tick" rule as reachability above.
-- `app.tasks.jobs._take_monitoring_sample` (via
+- `app.tasks.monitoring_jobs._take_monitoring_sample` (via
   `app.services.container_events`) — DOCKER_CONTAINER_CRASHED /
   _RESTART_LOOP / _OOM / _UNHEALTHY, for the container events since the
   previous sample, and (via `app.services.autoheal`) DOCKER_CONTAINER_AUTOHEAL
@@ -668,7 +668,7 @@ def send_smtp_message(
 ) -> None:
     """Synchronous SMTP send (stdlib `smtplib`) — run via `asyncio.to_thread`
     from `notify` below, the same "sync library, async caller" seam every
-    Celery task in `app.tasks.jobs` already crosses, rather than adding an
+    Celery task in `app.tasks` already crosses, rather than adding an
     async SMTP client dependency for one feature. One connection per
     recipient — simple and correct at the small recipient counts a
     notification rule realistically has; reusing one connection for a

@@ -19,7 +19,7 @@ from app.db.models.machine_monitoring_sample import MachineMonitoringSample
 
 # The async implementation behind the Celery task of the same (unprefixed)
 # name — the task itself is a thin `asyncio.run(...)` wrapper.
-from app.tasks.jobs import _downsample_old_monitoring_samples
+from app.tasks.retention_jobs import _downsample_old_monitoring_samples
 
 
 async def _make_sample(db: AsyncSession, machine_id: uuid.UUID, *, sampled_at: datetime) -> None:

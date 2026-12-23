@@ -67,7 +67,7 @@ from app.ssh.exceptions import SSHConnectionError
 from app.ssh.logs import is_container_name_valid
 from app.ssh.packages import PackageSource
 from app.ssh.power import PowerAction
-from app.tasks import jobs as tasks
+from app.tasks import command_jobs, container_jobs, inventory_jobs, onboarding_jobs, ssh_access_jobs
 from app.tasks.wait import task_answer
 from app.web.flash import read_flash, sign_flash
 from app.web.messages import LocalizedText
@@ -399,14 +399,14 @@ async def enable_ssh_certificate_endpoint(
 ) -> Response:
     """Set the machine up to trust debcontrol's SSH CA (unless `setup` is
     off: someone did it by hand), check that a certificate gets in, and
-    switch it over (`app.tasks.jobs._enable_ssh_certificate`). Waits for the
+    switch it over (`app.tasks.ssh_access_jobs._enable_ssh_certificate`). Waits for the
     result like "Run initial setup" does."""
     machine = await _get_machine_or_404(machine_id, db, current_user)
     app_settings = await get_or_create_app_settings(db)
     error: str | LocalizedText | None = None
     try:
         result = await task_answer(
-            tasks.enable_ssh_certificate.delay(str(machine.id), setup),
+            ssh_access_jobs.enable_ssh_certificate.delay(str(machine.id), setup),
             timeout=app_settings.ssh_connect_timeout * 2 + 90,
         )
         if not (isinstance(result, dict) and result.get("ok")):
@@ -456,14 +456,18 @@ async def host_certificate_endpoint(
     current_user: User = Depends(get_current_user),
 ) -> Response:
     """Install (or renew) or remove the machine's host certificate
-    (`app.tasks.jobs._install_host_certificate` /
+    (`app.tasks.ssh_access_jobs._install_host_certificate` /
     `_remove_host_certificate`), waiting for the result."""
     if action not in ("install", "remove"):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
     install = action == "install"
     machine = await _get_machine_or_404(machine_id, db, current_user)
     app_settings = await get_or_create_app_settings(db)
-    task = tasks.install_host_certificate if install else tasks.remove_host_certificate
+    task = (
+        ssh_access_jobs.install_host_certificate
+        if install
+        else ssh_access_jobs.remove_host_certificate
+    )
     error: str | LocalizedText | None = None
     try:
         result = await task_answer(
@@ -541,7 +545,7 @@ async def run_onboarding_endpoint(
     request: Request, machine_id: uuid.UUID, db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> Response:
-    """See `app.ssh.onboarding` and `app.tasks.jobs._run_machine_onboarding`
+    """See `app.ssh.onboarding` and `app.tasks.onboarding_jobs._run_machine_onboarding`
     for what this actually runs. Blocks on the result (like "Test
     connection"/"Refresh facts" above) rather than polling: this is a
     single bounded SSH exec, not something a fleet-wide sweep repeats, and
@@ -550,12 +554,12 @@ async def run_onboarding_endpoint(
     machine = await _get_machine_or_404(machine_id, db, current_user)
     app_settings = await get_or_create_app_settings(db)
 
-    async_result = tasks.run_machine_onboarding.delay(str(machine.id))
+    async_result = onboarding_jobs.run_machine_onboarding.delay(str(machine.id))
     error: str | None = None
     output: str | None = None
     try:
         # Comfortably above the task's own time_limit
-        # (app.tasks.jobs._ONBOARDING_EXTRA_SECONDS + 15) so a real failure
+        # (app.tasks.onboarding_jobs._ONBOARDING_EXTRA_SECONDS + 15) so a real failure
         # inside the task — a bad password, a network hiccup — is what
         # this wait reports, not this endpoint giving up first.
         result = await task_answer(async_result, timeout=app_settings.ssh_connect_timeout + 120)
@@ -585,7 +589,7 @@ async def run_onboarding_endpoint(
         # Confirm the setup actually took (ncurses-term, the sudoers
         # scope) rather than assuming success — fire-and-forget, the
         # banner on the Overview tab picks up the result on next load.
-        tasks.check_machine_readiness.delay(str(machine.id))
+        onboarding_jobs.check_machine_readiness.delay(str(machine.id))
 
     machine = await _get_machine_or_404(machine_id, db, current_user)
     return await _render_edit(
@@ -604,7 +608,7 @@ async def recheck_readiness_endpoint(
     machine = await _get_machine_or_404(machine_id, db, current_user)
     app_settings = await get_or_create_app_settings(db)
 
-    async_result = tasks.check_machine_readiness.delay(str(machine.id))
+    async_result = onboarding_jobs.check_machine_readiness.delay(str(machine.id))
     with contextlib.suppress(Exception):
         await task_answer(async_result, timeout=app_settings.ssh_connect_timeout + 15)
 
@@ -655,7 +659,7 @@ async def run_onboarding_with_credential_endpoint(
     machine.secret_encrypted = encrypt_secret(password)
     await db.commit()
 
-    async_result = tasks.run_machine_onboarding.delay(str(machine.id))
+    async_result = onboarding_jobs.run_machine_onboarding.delay(str(machine.id))
     error: str | None = None
     try:
         result = await task_answer(async_result, timeout=app_settings.ssh_connect_timeout + 120)
@@ -676,7 +680,7 @@ async def run_onboarding_with_credential_endpoint(
         machine.secret_encrypted = None
         await db.commit()
     else:
-        tasks.check_machine_readiness.delay(str(machine.id))
+        onboarding_jobs.check_machine_readiness.delay(str(machine.id))
 
     await log_event(
         db,
@@ -715,7 +719,7 @@ async def fix_readiness_directly_endpoint(
     machine = await _get_machine_or_404(machine_id, db, current_user)
     app_settings = await get_or_create_app_settings(db)
 
-    async_result = tasks.fix_root_readiness.delay(str(machine.id))
+    async_result = onboarding_jobs.fix_root_readiness.delay(str(machine.id))
     error: str | None = None
     try:
         result = await task_answer(async_result, timeout=app_settings.ssh_connect_timeout + 60)
@@ -962,12 +966,12 @@ async def trust_host_key(
 
     # Now that the machine can be safely connected to, kick off an initial
     # facts gathering pass in the background — don't block the redirect on it.
-    tasks.refresh_machine_facts.delay(str(machine.id))
+    inventory_jobs.refresh_machine_facts.delay(str(machine.id))
     # Same idea for the readiness check — surfaces a banner on the Overview
     # tab if this machine (freshly onboarded through this app, or hand-
     # configured) is actually missing something this app's other features
     # depend on (see app.ssh.readiness).
-    tasks.check_machine_readiness.delay(str(machine.id))
+    onboarding_jobs.check_machine_readiness.delay(str(machine.id))
 
     redirect_url = f"/machines/{machine.id}"
     # The fingerprint-confirmation form only ever renders inside an htmx fragment —
@@ -987,7 +991,7 @@ async def test_connection_endpoint(
     machine = await _get_machine_or_404(machine_id, db, current_user)
     app_settings = await get_or_create_app_settings(db)
 
-    async_result = tasks.test_machine_connection.delay(str(machine.id))
+    async_result = command_jobs.test_machine_connection.delay(str(machine.id))
     result: dict[str, object] | None = None
     error: str | None = None
     try:
@@ -1027,7 +1031,7 @@ async def refresh_facts_endpoint(
     machine = await _get_machine_or_404(machine_id, db, current_user)
     app_settings = await get_or_create_app_settings(db)
 
-    async_result = tasks.refresh_machine_facts.delay(str(machine.id))
+    async_result = inventory_jobs.refresh_machine_facts.delay(str(machine.id))
     error: str | None = None
     try:
         result = await task_answer(async_result, timeout=app_settings.ssh_connect_timeout + 5)
@@ -1078,7 +1082,7 @@ async def refresh_packages_endpoint(
     machine = await _get_machine_or_404(machine_id, db, current_user)
     app_settings = await get_or_create_app_settings(db)
 
-    async_result = tasks.refresh_machine_packages.delay(str(machine.id))
+    async_result = inventory_jobs.refresh_machine_packages.delay(str(machine.id))
     error: str | None = None
     try:
         result = await task_answer(async_result, timeout=app_settings.ssh_connect_timeout + 15)
@@ -1137,7 +1141,7 @@ async def refresh_services_endpoint(
     machine = await _get_machine_or_404(machine_id, db, current_user)
     app_settings = await get_or_create_app_settings(db)
 
-    async_result = tasks.refresh_machine_services.delay(str(machine.id))
+    async_result = inventory_jobs.refresh_machine_services.delay(str(machine.id))
     error: str | None = None
     try:
         result = await task_answer(async_result, timeout=app_settings.ssh_connect_timeout + 15)
@@ -1302,7 +1306,7 @@ async def proxmox_guest_action(
     else:
         try:
             result = await task_answer(
-                tasks.run_proxmox_guest_action.delay(str(machine.id), vmid, action),
+                command_jobs.run_proxmox_guest_action.delay(str(machine.id), vmid, action),
                 timeout=app_settings.ssh_connect_timeout + 90,
             )
             if isinstance(result, dict) and not result.get("ok"):
@@ -1437,7 +1441,7 @@ async def check_image_updates_endpoint(
 
     error: str | None = None
     try:
-        async_result = tasks.check_machine_image_updates.delay(str(machine.id))
+        async_result = container_jobs.check_machine_image_updates.delay(str(machine.id))
         result = await task_answer(async_result, timeout=app_settings.ssh_connect_timeout + 210)
         if isinstance(result, dict) and not result.get("ok"):
             error = str(result.get("error") or "Unknown error.")
@@ -1493,7 +1497,7 @@ async def container_action_endpoint(
         # Pausing debcontrol's own container would freeze this very page.
         if action == "pause":
             await docker_jobs.check_container(db, machine, container)
-        async_result = tasks.run_container_action_task.delay(
+        async_result = container_jobs.run_container_action_task.delay(
             str(machine.id), action=action, container=container
         )
         result = await task_answer(async_result, timeout=app_settings.ssh_connect_timeout + 90)
@@ -1644,7 +1648,7 @@ async def power_action(
     # Fire-and-forget, same reasoning as system updates: the connection can
     # legitimately drop once the machine actually reboots/shuts down, so
     # there's nothing meaningful to wait for here.
-    tasks.send_machine_power_command.delay(str(machine.id), action.value)
+    command_jobs.send_machine_power_command.delay(str(machine.id), action.value)
 
     await log_event(
         db,
@@ -1891,7 +1895,7 @@ async def wake_machine_endpoint(
     relay = ""
     try:
         result = await task_answer(
-            tasks.wake_machine.delay(str(machine.id)),
+            command_jobs.wake_machine.delay(str(machine.id)),
             timeout=app_settings.ssh_connect_timeout + 90,
         )
         if isinstance(result, dict) and not result.get("ok"):

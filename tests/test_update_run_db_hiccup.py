@@ -1,5 +1,5 @@
 """An update run survives the database blinking while it follows the
-update (`app.tasks.jobs._follow_update_run`): Docker restarting on
+update (`app.tasks.update_run_jobs._follow_update_run`): Docker restarting on
 debcontrol's own host, a DNS hiccup. A failed live-output write is rolled
 back and skipped instead of the next write dying on the broken transaction
 (PendingRollbackError), and the run still ends with its real result."""
@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.machine_update_run import MachineUpdateRun, UpdateRunStatus, UpgradeStrategy
 from app.ssh import detached_updates
-from app.tasks import jobs
+from app.tasks import update_run_jobs
 from tests.test_homelab_round import _add_machine
 
 
@@ -32,8 +32,8 @@ async def _run(
     """Run one update whose follow reports `outputs` live; the first
     `failing_commits` commits made while following fail like a lost DB."""
     monkeypatch.setattr("app.db.session.AsyncSessionLocal", db_session_factory)
-    monkeypatch.setattr(jobs, "_PROGRESS_COMMIT_INTERVAL_SECONDS", 0.0)
-    monkeypatch.setattr(jobs, "_DB_RETRY_DELAYS_SECONDS", (0.0,))
+    monkeypatch.setattr(update_run_jobs, "_PROGRESS_COMMIT_INTERVAL_SECONDS", 0.0)
+    monkeypatch.setattr(update_run_jobs, "_DB_RETRY_DELAYS_SECONDS", (0.0,))
     machine_id = await _add_machine(db_session_factory, name="web1", ip_address="10.0.4.2")
     failing = {"left": 0}
     real_commit = AsyncSession.commit
@@ -60,13 +60,13 @@ async def _run(
     monkeypatch.setattr(AsyncSession, "commit", flaky_commit)
     monkeypatch.setattr(detached_updates, "start", fake_start)
     monkeypatch.setattr(detached_updates, "follow", fake_follow)
-    monkeypatch.setattr(jobs, "capture_package_snapshot", fake_packages)
+    monkeypatch.setattr(update_run_jobs, "capture_package_snapshot", fake_packages)
     async with db_session_factory() as db:
         run = MachineUpdateRun(machine_id=machine_id, strategy=UpgradeStrategy.UPGRADE)
         db.add(run)
         await db.commit()
         run_id = run.id
-    await jobs._run_machine_update(str(run_id))
+    await update_run_jobs._run_machine_update(str(run_id))
     async with db_session_factory() as db:
         stored: MachineUpdateRun | None = await db.get(MachineUpdateRun, run_id)
         assert stored is not None
@@ -103,7 +103,7 @@ async def test_a_database_that_stays_away_fails_the_task_for_the_stale_run_sweep
     async def never(*_args: Any, **_kwargs: Any) -> None:
         raise _dns_failure()
 
-    monkeypatch.setattr(jobs, "_reload_after_db_loss", never)
+    monkeypatch.setattr(update_run_jobs, "_reload_after_db_loss", never)
 
     with pytest.raises(OSError, match="name resolution"):
         await _run(
@@ -112,4 +112,4 @@ async def test_a_database_that_stays_away_fails_the_task_for_the_stale_run_sweep
 
 
 def test_connection_errors_cover_a_bare_dns_failure() -> None:
-    assert isinstance(_dns_failure(), jobs.DB_CONNECTION_ERRORS)
+    assert isinstance(_dns_failure(), update_run_jobs.DB_CONNECTION_ERRORS)

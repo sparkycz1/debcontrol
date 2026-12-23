@@ -1,4 +1,4 @@
-"""`app.tasks.jobs._check_machine_reachability_now` fires a Notifications
+"""`app.tasks.reachability_jobs._check_machine_reachability_now` fires a Notifications
 event on an actual reachability *transition* — never on a tick that just
 confirms the same state, and never on a machine's first-ever check (no
 prior state to transition from). See `app.services.notifications`'s module
@@ -16,7 +16,7 @@ from app.db.models.notification_rule import NotificationEventType, NotificationR
 from app.db.models.role import Role
 from app.db.models.user import User
 from app.ssh.reachability import ReachabilityResult
-from app.tasks.jobs import _check_machine_reachability_now
+from app.tasks.reachability_jobs import _check_machine_reachability_now
 
 
 async def _make_recipient(db: AsyncSession) -> None:
@@ -38,7 +38,7 @@ async def test_first_ever_check_does_not_notify(db_session_factory, monkeypatch)
     async def _fake_check_reachable(*a, **k):
         return ReachabilityResult(reachable=False, latency_ms=None)
 
-    monkeypatch.setattr("app.tasks.jobs.check_reachable", _fake_check_reachable)
+    monkeypatch.setattr("app.tasks.reachability_jobs.check_reachable", _fake_check_reachable)
 
     async with db_session_factory() as db:
         db.add(
@@ -87,7 +87,7 @@ async def test_transition_to_unreachable_notifies(db_session_factory, monkeypatc
     async def _fake_check_reachable(*a, **k):
         return ReachabilityResult(reachable=False, latency_ms=None)
 
-    monkeypatch.setattr("app.tasks.jobs.check_reachable", _fake_check_reachable)
+    monkeypatch.setattr("app.tasks.reachability_jobs.check_reachable", _fake_check_reachable)
 
     async with db_session_factory() as db:
         db.add(

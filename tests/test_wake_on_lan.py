@@ -19,7 +19,7 @@ from app.scheduling.actions import get_action
 from app.scheduling.builtin_actions import register_builtin_actions
 from app.services import wake_on_lan
 from app.ssh.facts import parse_facts_output
-from app.tasks import jobs
+from app.tasks import command_jobs
 from tests.test_homelab_round import _add_machine
 from tests.test_update_history import _api_token
 
@@ -131,12 +131,12 @@ async def test_waking_from_the_page_the_api_and_a_schedule(
 
         return _Result()
 
-    monkeypatch.setattr(jobs, "run_command", fake_run)
+    monkeypatch.setattr(command_jobs, "run_command", fake_run)
 
     page = await client.get(f"/machines/{nas}")
     no_way = await client.get(f"/machines/{lonely}")
-    sent = await jobs._wake_machine(str(nas))
-    refused = await jobs._wake_machine(str(lonely))
+    sent = await command_jobs._wake_machine(str(nas))
+    refused = await command_jobs._wake_machine(str(lonely))
     csrf = client.cookies.get("csrftoken")
     posted = await client.post(
         f"/machines/{nas}/wake", data={"csrf_token": csrf}, follow_redirects=False

@@ -16,7 +16,7 @@ from app.db.models.endpoint_check import EndpointCheck
 from app.db.models.endpoint_check_result import EndpointCheckResult
 from app.services import remote_probes
 from app.services.endpoint_checks import ProbeResult
-from app.tasks import jobs
+from app.tasks import endpoint_check_jobs
 from tests.test_homelab_round import _add_machine
 from tests.test_update_history import _api_token
 
@@ -176,10 +176,10 @@ async def test_job_runs_the_probe_on_the_source_machine(
     async def server_probe(check: Any) -> ProbeResult:
         raise AssertionError("a check with a source machine must not run from the server")
 
-    monkeypatch.setattr(jobs, "probe_from_machine", fake_probe)
-    monkeypatch.setattr(jobs, "run_probe", server_probe)
+    monkeypatch.setattr(endpoint_check_jobs, "probe_from_machine", fake_probe)
+    monkeypatch.setattr(endpoint_check_jobs, "run_probe", server_probe)
 
-    outcome = await jobs._run_endpoint_check(str(check_id))
+    outcome = await endpoint_check_jobs._run_endpoint_check(str(check_id))
 
     assert seen == ["jump"]
     # The latency limit applies to a probe run from a machine too.

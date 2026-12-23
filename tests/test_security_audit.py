@@ -27,7 +27,7 @@ from app.services import security_audit
 from app.ssh import lynis, security_checks
 from app.ssh.lynis import LynisResult, build_audit_command, parse_audit_output
 from app.ssh.onboarding import SUDO_COMMANDS, build_onboarding_command
-from app.tasks import jobs
+from app.tasks import security_audit_jobs
 from tests.test_homelab_round import _add_machine
 from tests.test_update_history import _api_token
 
@@ -120,8 +120,8 @@ async def _run_job(monkeypatch: Any, result: LynisResult, audit_id: uuid.UUID) -
         calls.append(machine.name)
         return result
 
-    monkeypatch.setattr(jobs, "run_lynis_audit", fake_run)
-    await jobs._run_security_audit(str(audit_id))
+    monkeypatch.setattr(security_audit_jobs, "run_lynis_audit", fake_run)
+    await security_audit_jobs._run_security_audit(str(audit_id))
     return calls
 
 

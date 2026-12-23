@@ -18,7 +18,7 @@ from app.services import proxmox_guest_links, self_host
 from app.services.machine_actions import trigger_updates
 from app.ssh import proxmox
 from app.ssh.facts import parse_facts_output
-from app.tasks import jobs
+from app.tasks import update_run_jobs
 from tests.test_homelab_round import _add_machine
 from tests.test_update_history import _api_token
 
@@ -136,7 +136,7 @@ async def test_a_parallel_batch_holds_debcontrols_own_machines_back(
     assert sorted(started()) == sorted(str(runs[ids[n]].id) for n in ("web1", "app1"))
 
     # While anything else is open, nothing is released.
-    assert await jobs._release_held_runs(str(batch_id)) is None
+    assert await update_run_jobs._release_held_runs(str(batch_id)) is None
 
     async def finish(name: str) -> None:
         async with db_session_factory() as db:
@@ -147,10 +147,10 @@ async def test_a_parallel_batch_holds_debcontrols_own_machines_back(
 
     await finish("web1")
     await finish("app1")
-    first = await jobs._release_held_runs(str(batch_id))
-    again = await jobs._release_held_runs(str(batch_id))
+    first = await update_run_jobs._release_held_runs(str(batch_id))
+    again = await update_run_jobs._release_held_runs(str(batch_id))
     await finish("dc")
-    last = await jobs._release_held_runs(str(batch_id))
+    last = await update_run_jobs._release_held_runs(str(batch_id))
 
     # The host first, the hypervisor under it after; never the same run twice.
     assert first == str(runs[ids["dc"]].id)

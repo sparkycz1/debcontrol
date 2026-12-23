@@ -115,7 +115,7 @@ def _describe_error(exc: Exception) -> str:
     in its query string, and `httpx2.HTTPStatusError`/`ConnectError`/etc.
     all put the full request URL straight into their own `str()`. This
     description is what ends up in the application log, the audit log
-    (`app.tasks.jobs._refresh_geoip_database`, readable by anyone with
+    (`app.tasks.app_jobs._refresh_geoip_database`, readable by anyone with
     `audit.view`, not just `settings.manage`), and the Settings page's own
     error banner — none of which should ever leak a secret embedded in an
     admin-entered URL."""

@@ -10,7 +10,6 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy import select
 
-import app.tasks.jobs as jobs
 from app.db.models.endpoint_check import EndpointCheck
 from app.db.models.notification_rule import NotificationEventType
 from app.db.models.role import Permission
@@ -22,6 +21,7 @@ from app.services.endpoint_checks import (
     probe_tls,
     validate_target,
 )
+from app.tasks import endpoint_check_jobs
 from tests.test_api_v1_extended import _api_token
 
 NOW = datetime(2026, 9, 25, 12, 0, tzinfo=UTC)
@@ -147,10 +147,10 @@ async def test_job_stores_result_and_notifies(db_session_factory, monkeypatch):
     async def _fake_notify(db, event_type, **kwargs):
         sent.append(event_type)
 
-    monkeypatch.setattr(jobs, "run_probe", _fake_probe)
-    monkeypatch.setattr(jobs, "notify", _fake_notify)
+    monkeypatch.setattr(endpoint_check_jobs, "run_probe", _fake_probe)
+    monkeypatch.setattr(endpoint_check_jobs, "notify", _fake_notify)
 
-    result = await jobs._run_endpoint_check(str(check_id))
+    result = await endpoint_check_jobs._run_endpoint_check(str(check_id))
 
     assert result == {"ok": True, "up": False}
     assert sent == [NotificationEventType.ENDPOINT_DOWN]

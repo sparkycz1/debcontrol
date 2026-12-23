@@ -15,7 +15,7 @@ from app.db.models.notification_log import NotificationLog
 
 # The async implementation behind the Celery task of the same (unprefixed)
 # name — the task itself is a thin `asyncio.run(...)` wrapper.
-from app.tasks.jobs import _purge_old_notification_logs
+from app.tasks.retention_jobs import _purge_old_notification_logs
 
 
 async def _make_log(db: AsyncSession, *, sent_at: datetime) -> None:

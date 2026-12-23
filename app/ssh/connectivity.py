@@ -9,7 +9,7 @@ an outage upstream, not on the host.
 
 Run with every monitoring sample (`app.ssh.monitoring`), in the
 background while the CPU probe sleeps, and on demand from the Overview's
-"Test connectivity" (`app.tasks.jobs._test_machine_connectivity`, with
+"Test connectivity" (`app.tasks.live_jobs._test_machine_connectivity`, with
 more pings). Everything is read-only and needs no root: `ping` works for
 an ordinary account on current Debian/Ubuntu (file capability or
 `net.ipv4.ping_group_range`); where it doesn't, or a tool is missing,

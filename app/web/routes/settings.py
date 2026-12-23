@@ -80,8 +80,8 @@ from app.ssh.identity import (
     generate_pending_identity,
     get_or_create_identity,
 )
-from app.tasks.jobs import push_pending_ssh_key
-from app.tasks.jobs import refresh_geoip_database as refresh_geoip_database_task
+from app.tasks.app_jobs import refresh_geoip_database as refresh_geoip_database_task
+from app.tasks.ssh_access_jobs import push_pending_ssh_key
 from app.tasks.wait import task_answer
 from app.web.templating import t, templates
 
@@ -447,7 +447,7 @@ async def update_background_checks(
     fields and `app.core.config`'s module docstring).
 
     The two timeouts and the concurrency cap are read fresh from the
-    database by every task that uses them (see `app/tasks/jobs.py`), so a
+    database by every task that uses them (see `app/tasks/common.py`), so a
     change here takes effect on the very next check — no restart needed.
     The intervals are re-read by Celery Beat about once a minute
     (`app.tasks.celery_app.SettingInterval`), so those apply within a
@@ -455,8 +455,8 @@ async def update_background_checks(
 
     Bounds below exist for two reasons: a sane range for the setting
     itself, and — for the two timeouts specifically — staying safely under
-    Celery's own hard per-task time limit (`app.tasks.jobs.
-    _SSH_TASK_TIME_LIMIT_SECONDS`/`_UPDATE_TASK_TIME_LIMIT_SECONDS`), which
+    Celery's own hard per-task time limit (`app.tasks.common.
+    SSH_TASK_TIME_LIMIT_SECONDS`/`_UPDATE_TASK_TIME_LIMIT_SECONDS`), which
     is a fixed constant sized to comfortably exceed these maximums and is
     not itself configurable (a Celery task decorator argument can't read
     the database — see that module's own comment).
@@ -746,7 +746,7 @@ async def update_dashboard_trends_retention(
     """Same shape as `update_audit_retention` above, for the daily fleet
     snapshots behind the Dashboard's trend chart(s) — see
     `app.db.models.fleet_snapshot.FleetSnapshot` and
-    `app.tasks.jobs.purge_old_fleet_snapshots`."""
+    `app.tasks.retention_jobs.purge_old_fleet_snapshots`."""
     app_settings = await get_or_create_app_settings(db)
     new_value, error = _parse_retention_days(request, retention_days)
     if error:
@@ -818,7 +818,7 @@ async def update_machine_update_run_retention(
 ) -> Response:
     """Same shape as `update_audit_retention`/`update_dashboard_trends_retention`
     above, for the stored `MachineUpdateRun` rows (apt/flatpak/snap output
-    per run) — see `app.tasks.jobs.purge_old_machine_update_runs`."""
+    per run) — see `app.tasks.retention_jobs.purge_old_machine_update_runs`."""
     app_settings = await get_or_create_app_settings(db)
     new_value, error = _parse_retention_days(request, retention_days)
     if error:
@@ -849,7 +849,7 @@ async def update_notification_log_retention(
 ) -> Response:
     """Same shape as `update_audit_retention`/`update_dashboard_trends_retention`
     above, for `NotificationLog` rows (delivery history — one row per
-    actual send attempt) — see `app.tasks.jobs.purge_old_notification_logs`."""
+    actual send attempt) — see `app.tasks.retention_jobs.purge_old_notification_logs`."""
     app_settings = await get_or_create_app_settings(db)
     new_value, error = _parse_retention_days(request, retention_days)
     if error:
@@ -879,7 +879,7 @@ async def update_monitoring_retention(
     retention_days: str = Form(""),
 ) -> Response:
     """Same shape as `update_audit_retention`/`update_dashboard_trends_retention`
-    above, for `MachineMonitoringSample` rows — see `app.tasks.jobs.
+    above, for `MachineMonitoringSample` rows — see `app.tasks.retention_jobs.
     purge_old_monitoring_samples`. This is the *instance-wide* default; a
     machine can override it (see `Machine.monitoring_history_retention_days`
     on that machine's own Settings tab)."""
@@ -913,7 +913,7 @@ async def update_monitoring_downsampling(
     interval_minutes: str = Form(""),
 ) -> Response:
     """`AppSettings.monitoring_downsample_after_days`/`_interval_minutes` —
-    see `app.tasks.jobs.downsample_old_monitoring_samples`'s own docstring
+    see `app.tasks.retention_jobs.downsample_old_monitoring_samples`'s own docstring
     for what this actually does (thin, not purge). `after_days` follows the
     same "empty = disabled" shape as the retention fields above;
     `interval_minutes` is a bounded interval like the background-check

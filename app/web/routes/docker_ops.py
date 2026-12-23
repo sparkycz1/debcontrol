@@ -33,8 +33,8 @@ from app.ssh.docker_cli import (
 )
 from app.ssh.docker_compose import STACK_ACTIONS
 from app.ssh.docker_prune import PruneOptions
+from app.tasks import container_jobs
 from app.tasks import docker_jobs as docker_tasks
-from app.tasks import jobs as machine_tasks
 from app.web.messages import LocalizedText
 from app.web.routes.machines_docker_common import wait_task
 
@@ -399,7 +399,7 @@ async def check_now(request: Request, db: AsyncSession, machine: Machine) -> Op:
     and the stored inventory (the fleet pages don't wait for it)."""
     if not machine.host_key_fingerprint:
         return Op(error=LocalizedText(request, "docker.no_host_key"))
-    machine_tasks.check_machine_image_updates.delay(str(machine.id))
+    container_jobs.check_machine_image_updates.delay(str(machine.id))
     await audit(
         db,
         request,

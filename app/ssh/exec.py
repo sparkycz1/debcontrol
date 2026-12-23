@@ -37,7 +37,7 @@ from app.ssh.exceptions import SSHConnectionError
 # Captured output is fed back to an LLM and stored in a chat message; a
 # command that dumps a huge file shouldn't blow up either. Keep the tail,
 # where errors and summaries land — same convention as
-# `app.tasks.jobs._truncate_output` uses for apt runs.
+# `app.tasks.common.truncate_output` uses for apt runs.
 MAX_OUTPUT_CHARS = 20_000
 
 

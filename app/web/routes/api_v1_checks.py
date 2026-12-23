@@ -28,7 +28,7 @@ from app.services import acknowledgements, endpoint_checks, endpoint_uptime, mon
 from app.services.access_scope import machines_visible_to, visible_machines_by_ids
 from app.services.endpoint_check_history import load_check_history
 from app.services.endpoint_sla import load_sla_report
-from app.tasks import jobs as tasks
+from app.tasks import endpoint_check_jobs
 
 router = APIRouter(prefix="/api/v1/checks")
 _view = Depends(require_api_permission(Permission.MACHINE_VIEW))
@@ -179,7 +179,7 @@ async def create_check_api(
         target_label=check.name,
     )
     if check.kind != "push":
-        tasks.run_endpoint_check.delay(str(check.id))
+        endpoint_check_jobs.run_endpoint_check.delay(str(check.id))
     return _to_dict(check, with_push_path=True)
 
 
@@ -206,7 +206,7 @@ async def update_check_api(
         target_label=check.name,
     )
     if ask_now:
-        tasks.run_endpoint_check.delay(str(check.id))
+        endpoint_check_jobs.run_endpoint_check.delay(str(check.id))
     return _to_dict(check, with_push_path=True)
 
 
@@ -269,7 +269,7 @@ async def run_check_api(
 ) -> dict[str, str]:
     """Queue the check to run now; poll `GET /api/v1/checks` for the result."""
     check = await _get_or_404(check_id, db)
-    tasks.run_endpoint_check.delay(str(check.id))
+    endpoint_check_jobs.run_endpoint_check.delay(str(check.id))
     await log_event(
         db,
         request=request,

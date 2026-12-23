@@ -1,6 +1,6 @@
 """debcontrol's SSH certificate authority, for the Settings page, a
 machine's Settings tab and the REST API alike (`app.ssh.certificates`
-for how signing works, `app.tasks.jobs._enable_ssh_certificate` for
+for how signing works, `app.tasks.ssh_access_jobs._enable_ssh_certificate` for
 switching a machine over)."""
 
 from __future__ import annotations

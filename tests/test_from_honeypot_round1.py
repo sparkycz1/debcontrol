@@ -18,7 +18,7 @@ from app.db.models.machine import Machine
 from app.services import machine_timeline
 from app.ssh.exceptions import SSHConnectionError
 from app.ssh.updates import UpdateCheckResult
-from app.tasks import jobs
+from app.tasks import update_check_jobs
 from app.web.templating import short_duration
 from tests.test_homelab_round import _add_machine
 
@@ -53,10 +53,10 @@ async def test_a_failed_update_check_keeps_its_error_until_one_succeeds(
         assert isinstance(answer, UpdateCheckResult)
         return answer
 
-    monkeypatch.setattr(jobs, "check_updates", fake_check)
+    monkeypatch.setattr(update_check_jobs, "check_updates", fake_check)
     seen: list[str | None] = []
     for _ in range(3):
-        await jobs._check_machine_updates(str(machine_id))
+        await update_check_jobs._check_machine_updates(str(machine_id))
         async with db_session_factory() as db:
             machine = await db.get(Machine, machine_id)
             assert machine is not None

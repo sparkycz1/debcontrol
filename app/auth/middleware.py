@@ -24,7 +24,7 @@ Three things happen on every request, public or not:
 
 This opens its own DB session via `request.app.state.db_session_factory`
 rather than FastAPI's `Depends(get_db)` — middleware runs outside the
-dependency-injection system. Same reasoning `app/tasks/jobs.py` already
+dependency-injection system. Same reasoning `app/tasks/common.py` already
 uses `AsyncSessionLocal` directly for background jobs; the factory is on
 `app.state` (see `app.main`'s `lifespan`) rather than imported directly so
 tests can point it at their own SQLite engine (see `tests/conftest.py`).

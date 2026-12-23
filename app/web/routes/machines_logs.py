@@ -36,7 +36,7 @@ from app.services.saved_views import (
     DuplicateViewNameError,
 )
 from app.ssh import logs as ssh_logs
-from app.tasks import jobs as tasks
+from app.tasks import log_jobs
 from app.tasks.wait import task_answer
 from app.web.log_lines import journal_log_lines, parse_log_lines
 from app.web.messages import LocalizedText
@@ -171,7 +171,7 @@ async def _fetch_logs(
     level_option = {"level": query.level} if query.level else {}
     try:
         if query.source == "docker":
-            async_result = tasks.view_machine_docker_logs.delay(
+            async_result = log_jobs.view_machine_docker_logs.delay(
                 str(machine.id),
                 container=query.container,
                 lines=clamped_lines,
@@ -181,7 +181,7 @@ async def _fetch_logs(
                 **level_option,
             )
         elif query.source == "file":
-            async_result = tasks.view_machine_log_file.delay(
+            async_result = log_jobs.view_machine_log_file.delay(
                 str(machine.id),
                 path=query.path.strip(),
                 lines=clamped_lines,
@@ -199,7 +199,7 @@ async def _fetch_logs(
                 )
                 if value
             }
-            async_result = tasks.view_machine_journal.delay(
+            async_result = log_jobs.view_machine_journal.delay(
                 str(machine.id),
                 lines=clamped_lines,
                 search=query.search,
@@ -529,7 +529,7 @@ async def machine_logs_browse(
         error = LocalizedText(request, "machine.error.no_log_paths")
     else:
         try:
-            async_result = tasks.browse_machine_log_directory.delay(
+            async_result = log_jobs.browse_machine_log_directory.delay(
                 str(machine.id), path=current_path
             )
             result = await task_answer(async_result, timeout=app_settings.ssh_connect_timeout + 15)

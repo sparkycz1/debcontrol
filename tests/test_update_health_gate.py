@@ -1,6 +1,6 @@
 """The update health gate and canary rollouts
 (`app.services.update_health_gate`, `trigger_updates(canary=...)`,
-`app.tasks.jobs._finish_update_run`)."""
+`app.tasks.update_run_jobs._finish_update_run`)."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from app.db.models.machine_update_run import MachineUpdateRun, UpdateRunStatus, 
 from app.services import update_batches, update_health_gate
 from app.services.machine_actions import trigger_updates
 from app.ssh import health_gate as ssh_health_gate
-from app.tasks import jobs
+from app.tasks import update_run_jobs
 
 
 def _machine(name: str, ip: str) -> Machine:
@@ -184,9 +184,9 @@ async def _finished_canary(
 
     monkeypatch.setattr("app.db.session.AsyncSessionLocal", db_session_factory)
     monkeypatch.setattr(update_health_gate, "capture", _capture)
-    monkeypatch.setattr(jobs, "resolve_machine_credential", _secret)
-    monkeypatch.setattr("app.tasks.jobs.asyncio.sleep", _no_wait)
-    await jobs._finish_update_run(canary_id)
+    monkeypatch.setattr(update_run_jobs, "resolve_machine_credential", _secret)
+    monkeypatch.setattr("app.tasks.update_run_jobs.asyncio.sleep", _no_wait)
+    await update_run_jobs._finish_update_run(canary_id)
     return canary_id, rest
 
 

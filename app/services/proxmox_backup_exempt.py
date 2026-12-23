@@ -2,7 +2,7 @@
 (`Machine.pve_backup_exempt`) — templates and test VMs that would
 otherwise sit in the "not in any backup job" warning forever. Shared by
 the Proxmox tab (`app/web/routes/machines_detail.py`) and the REST API
-(`app/web/routes/api_v1.py`), audited identically from both."""
+(`app/web/routes/api_v1_machine_proxmox.py`), audited identically from both."""
 
 from __future__ import annotations
 

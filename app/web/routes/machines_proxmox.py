@@ -37,7 +37,7 @@ from app.db.models.user import User
 from app.db.session import get_db
 from app.services import proxmox_guest_links
 from app.ssh import proxmox
-from app.tasks import jobs as tasks
+from app.tasks import command_jobs
 from app.tasks.wait import task_answer
 from app.web.flash import sign_flash
 from app.web.messages import LocalizedText
@@ -116,7 +116,7 @@ async def set_notes(
     error: str | None = None
     try:
         result = await task_answer(
-            tasks.set_proxmox_guest_notes.delay(str(machine.id), vmid, notes),
+            command_jobs.set_proxmox_guest_notes.delay(str(machine.id), vmid, notes),
             timeout=app_settings.ssh_connect_timeout + 90,
         )
         if isinstance(result, dict) and not result.get("ok"):

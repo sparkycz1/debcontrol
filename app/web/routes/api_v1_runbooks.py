@@ -24,7 +24,7 @@ from app.db.models.user import User
 from app.db.session import get_db
 from app.services import runbooks as runbooks_service
 from app.services.access_scope import groups_visible_to, visible_machines_by_ids
-from app.tasks.jobs import run_runbook
+from app.tasks.command_jobs import run_runbook
 
 
 async def _need_access(user: User = Depends(get_api_token_user)) -> None:

@@ -22,7 +22,7 @@ from app.ssh import certificates
 from app.ssh.client import _build_connect_kwargs, discover_host_key_fingerprint, open_connection
 from app.ssh.exceptions import HostKeyMismatchError
 from app.ssh.exec import CommandResult
-from app.tasks import jobs
+from app.tasks import ssh_access_jobs
 from tests.conftest import RecordedCeleryCalls
 from tests.test_docker_web_support import audit_entries
 from tests.test_update_history import _api_token
@@ -231,8 +231,8 @@ def _fake_machine_commands(
     async def no_secret(*_: Any) -> str:
         return "pw"
 
-    monkeypatch.setattr(jobs, "run_command", fake_run_command)
-    monkeypatch.setattr(jobs, "resolve_machine_credential", no_secret)
+    monkeypatch.setattr(ssh_access_jobs, "run_command", fake_run_command)
+    monkeypatch.setattr(ssh_access_jobs, "resolve_machine_credential", no_secret)
     return ran
 
 
@@ -252,7 +252,7 @@ async def test_install_signs_the_pinned_key_and_records_it(
         [CommandResult(output=listing, exit_status=0), CommandResult(output="@@OK", exit_status=0)],
     )
 
-    result = await jobs._install_host_certificate(str(machine_id))
+    result = await ssh_access_jobs._install_host_certificate(str(machine_id))
 
     assert result["ok"] is True, result
     assert result["path"] == "/etc/ssh/ssh_host_ed25519_key-cert.pub"
@@ -278,7 +278,7 @@ async def test_install_refuses_when_no_key_has_the_pinned_fingerprint(
     ran = _fake_machine_commands(
         monkeypatch, [CommandResult(output="@@HOSTKEY /etc/ssh/x.pub\n" + other, exit_status=0)]
     )
-    result = await jobs._install_host_certificate(str(machine_id))
+    result = await ssh_access_jobs._install_host_certificate(str(machine_id))
     assert result["ok"] is False
     assert "pinned fingerprint" in result["error"]
     assert len(ran) == 1  # nothing written to the machine
@@ -302,7 +302,7 @@ async def test_install_reports_an_invalid_sshd_configuration(
             CommandResult(output="@@INVALID", exit_status=4),
         ],
     )
-    result = await jobs._install_host_certificate(str(machine_id))
+    result = await ssh_access_jobs._install_host_certificate(str(machine_id))
     assert result["ok"] is False and "sshd -t" in result["error"]
     async with db_session_factory() as session:
         machine = await session.get(Machine, machine_id)
@@ -325,7 +325,7 @@ async def test_install_needs_a_ca(
         session.add(machine)
         await session.commit()
         machine_id = machine.id
-    result = await jobs._install_host_certificate(str(machine_id))
+    result = await ssh_access_jobs._install_host_certificate(str(machine_id))
     assert result == {"ok": False, "error": "Create the certificate authority first."}
 
 
@@ -339,7 +339,7 @@ async def test_remove_runs_the_script_and_forgets(
         host_certificate_expires_at=datetime.now(UTC) + timedelta(days=60),
     )
     ran = _fake_machine_commands(monkeypatch, [CommandResult(output="@@OK", exit_status=0)])
-    result = await jobs._remove_host_certificate(str(machine_id))
+    result = await ssh_access_jobs._remove_host_certificate(str(machine_id))
     assert result["ok"] is True
     assert "rm -f /etc/ssh/ssh_host_ed25519_key-cert.pub" in shlex.split(ran[0])[-1]
     async with db_session_factory() as session:
@@ -375,7 +375,7 @@ async def test_renewal_queues_only_certificates_running_out(
                 )
             )
         await session.commit()
-    assert await jobs._renew_host_certificates() == 1
+    assert await ssh_access_jobs._renew_host_certificates() == 1
     assert celery_calls[-1][:2] == ("app.tasks.jobs.install_host_certificate", (str(soon),))
 
 

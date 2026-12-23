@@ -23,7 +23,7 @@ from app.services import ai_actions, security_audit
 from app.ssh import lynis
 from app.ssh.lynis import AuditRunError, LynisResult, parse_audit_output
 from app.ssh.onboarding import build_onboarding_command
-from app.tasks import ai_jobs, jobs
+from app.tasks import ai_jobs, command_jobs, security_audit_jobs
 from tests.test_ai_web import (
     create_conversation,
     create_machine,
@@ -246,7 +246,7 @@ async def test_confirming_on_some_machines_skips_the_others(
             return {"ok": False, "error": "Connection refused"}
         return {"ok": True, "exit_status": 0, "output": "ID=debian"}
 
-    monkeypatch.setattr(jobs, "_run_remote_ssh_command", fake_ssh)
+    monkeypatch.setattr(command_jobs, "_run_remote_ssh_command", fake_ssh)
     fake = install_fake_client(monkeypatch, [text_turn("a1 is Debian; c3 is unreachable.")])
     await ai_jobs._execute_ai_actions(str(conversation_id), str(message_id), [0])
 
@@ -499,8 +499,8 @@ async def test_the_job_keeps_a_log_also_when_the_run_times_out(
             partial_log="+ apt-get update\nLynis 3.1.6 halfway",
         )
 
-    monkeypatch.setattr(jobs, "run_lynis_audit", fake_run)
-    await jobs._run_security_audit(str(audit.id))
+    monkeypatch.setattr(security_audit_jobs, "run_lynis_audit", fake_run)
+    await security_audit_jobs._run_security_audit(str(audit.id))
 
     async with db_session_factory() as db:
         found = await security_audit.get_run_log(db, machine_id, audit.id)

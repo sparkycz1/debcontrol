@@ -1,6 +1,6 @@
 """Import a heavy module on first use instead of at import time.
 
-`app.tasks.jobs` (and through it every Celery worker process) reaches
+The task modules (and through them every Celery worker process) reaches
 `app.ai.providers`, whose AI SDKs cost about 110 MB of memory and two
 seconds per process, while most installs never call an AI provider and the
 ones that do call it from a single task. Each forked worker child would pay
