@@ -1,5 +1,5 @@
 """Server-side geometry for the Monitoring tab's charts — smooth (monotone
-cubic) lines, filled or stacked areas, "nice" Y-axis ticks and evenly
+cubic) or stepped lines, filled or stacked areas, "nice" Y-axis ticks and evenly
 spaced time labels. The template (`macros/charts.html`) only lays the
 result out; `static/js/monitoring-chart.js` adds hover, legend toggling
 and the series filter on top.
@@ -21,6 +21,7 @@ import math
 from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from itertools import pairwise
 from typing import Any
 
 VIEW_WIDTH = 1000.0
@@ -116,20 +117,23 @@ def format_value(value: float | None, fmt: str) -> str:
     return _number(value)
 
 
-def _nice_step(raw_step: float) -> float:
-    if raw_step <= 0:
+def _nice_step(raw_step: float, *, whole: bool = False) -> float:
+    if raw_step <= 0 or (whole and raw_step <= 1):
         return 1.0
     magnitude = 10.0 ** math.floor(math.log10(raw_step))
-    for multiplier in (1, 2, 2.5, 5, 10):
+    for multiplier in (1, 2, 5, 10) if whole else (1, 2, 2.5, 5, 10):
         if multiplier * magnitude >= raw_step:
             return multiplier * magnitude
     return 10 * magnitude
 
 
-def nice_range(lo: float, hi: float, fmt: str, *, intervals: int = 4) -> tuple[float, float, float]:
+def nice_range(
+    lo: float, hi: float, fmt: str, *, intervals: int = 4, whole: bool = False
+) -> tuple[float, float, float]:
     """`(axis_min, axis_max, step)` covering `[lo, hi]` with round numbers —
     on a 1024-based scale for byte formats, so ticks land on "256 MB",
-    not "268.4 MB" (1000-based for bits: "200 Mbit/s")."""
+    not "268.4 MB" (1000-based for bits: "200 Mbit/s"). `whole` allows no
+    tick between two whole numbers: there are no 1.5 events."""
     if hi <= lo:
         if fmt in ("bytes", "bytes_rate", "bits_rate"):
             pad = abs(hi) * 0.1 or 1024.0
@@ -141,7 +145,7 @@ def nice_range(lo: float, hi: float, fmt: str, *, intervals: int = 4) -> tuple[f
         scale = 1024 ** min(math.floor(math.log(max(hi, 1), 1024)), len(_BYTE_UNITS) - 1)
     elif fmt == "bits_rate" and hi > 0:
         scale = 1000 ** min(math.floor(math.log(max(hi, 1), 1000)), len(_BIT_UNITS) - 1)
-    step = _nice_step((hi - lo) / scale / intervals) * scale
+    step = _nice_step((hi - lo) / scale / intervals, whole=whole) * scale
     axis_min = math.floor(lo / step) * step
     axis_max = math.ceil(hi / step) * step
     if axis_max <= axis_min:
@@ -211,6 +215,20 @@ def _curve(points: Sequence[Point], *, move: bool = True) -> str:
     return " ".join(parts)
 
 
+def _steps(points: Sequence[Point], *, move: bool = True) -> str:
+    """A flat line at each point's value, changing halfway to the next one —
+    where the tooltip, which picks the nearest point, changes too."""
+    start = "M" if move else "L"
+    if len(points) == 1:
+        return _curve(points, move=move)
+    parts = [f"{start} {_p(points[0])}"]
+    for (x0, y0), (x1, y1) in pairwise(points):
+        if y0 != y1:
+            parts.append(f"H {(x0 + x1) / 2:.1f} V {y1:.2f}")
+    parts.append(f"H {points[-1][0]:.1f}")
+    return " ".join(parts)
+
+
 def _runs(defined: Sequence[bool]) -> list[range]:
     runs: list[range] = []
     start: int | None = None
@@ -276,6 +294,8 @@ def build_chart(
     fixed_max: float | None = None,
     zero_based: bool = True,
     stacked: bool = False,
+    steps: bool = False,
+    whole: bool = False,
     area: bool | None = None,
     threshold: float | None = None,
     threshold_label: str | None = None,
@@ -294,6 +314,11 @@ def build_chart(
     `stacked` stacks areas (per-container CPU/memory); `area` defaults to
     filled for stacked charts or up to three series, plain lines above
     that (twenty overlapping temperature fills would be mud).
+
+    `steps` draws flat steps instead of a smooth curve — for a number that
+    belongs to a whole stretch of time (events per hour, uptime per day):
+    a curve would show values between two such numbers that never were.
+    `whole` keeps the axis to whole numbers, for counts.
 
     `hidden` names series (by label) that start switched off (still in the
     legend, one click away, plus a "show all" button) — the noise on a
@@ -342,12 +367,13 @@ def build_chart(
         lo, hi = 0.0, float(fixed_max)
         step = hi / 4
     elif zero_based:
-        lo, hi, step = nice_range(min(0.0, data_lo), max(data_hi, 0.0), fmt)
+        lo, hi, step = nice_range(min(0.0, data_lo), max(data_hi, 0.0), fmt, whole=whole)
         if fmt == "percent" and hi > 100 >= data_hi:
             lo, hi, step = 0.0, 100.0, 25.0
     else:
-        lo, hi, step = nice_range(data_lo, data_hi, fmt)
+        lo, hi, step = nice_range(data_lo, data_hi, fmt, whole=whole)
     span = (hi - lo) or 1.0
+    draw = _steps if steps else _curve
 
     def y_of(value: float) -> float:
         return VIEW_HEIGHT - (min(max(value, lo), hi) - lo) / span * VIEW_HEIGHT
@@ -359,18 +385,18 @@ def build_chart(
     for s, values in zip(prepared, plotted, strict=True):
         for run in _runs([v is not None for v in values]):
             points = [(x_of(i), y_of(values[i] or 0.0)) for i in run]
-            s.line_paths.append(_curve(points))
+            s.line_paths.append(draw(points))
             if not use_area:
                 continue
             if stacked and previous_level is not None:
                 lower = [(x_of(i), y_of(previous_level[i] or 0.0)) for i in run]
                 s.area_paths.append(
-                    f"{_curve(points)} {_curve(list(reversed(lower)), move=False)} Z"
+                    f"{draw(points)} {draw(list(reversed(lower)), move=False)} Z"
                 )
             else:
                 baseline = y_of(max(lo, 0.0) if lo <= 0 <= hi else lo)
                 s.area_paths.append(
-                    f"{_curve(points)} L {points[-1][0]:.1f} {baseline:.2f} "
+                    f"{draw(points)} L {points[-1][0]:.1f} {baseline:.2f} "
                     f"L {points[0][0]:.1f} {baseline:.2f} Z"
                 )
         previous_level = values

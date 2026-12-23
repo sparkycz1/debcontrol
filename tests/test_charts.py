@@ -90,3 +90,27 @@ def test_empty_chart():
     chart = build_chart([("x", [None] * 10)], _TS, fmt="number")
 
     assert chart.empty
+
+
+def test_steps_stay_flat_and_change_halfway_between_two_points():
+    chart = build_chart([("x", [0.0, 0.0, 4.0])], _TS[:3], steps=True)
+
+    assert chart.series[0].line_paths == ["M 0.0 100.00 H 750.0 V 0.00 H 1000.0"]
+    assert chart.series[0].area_paths == [
+        "M 0.0 100.00 H 750.0 V 0.00 H 1000.0 L 1000.0 100.00 L 0.0 100.00 Z"
+    ]
+
+
+def test_stacked_steps_close_along_the_series_below():
+    chart = build_chart([("a", [1, 1, 3]), ("b", [1, 1, 1])], _TS[:3], steps=True, stacked=True)
+
+    # Back to front along the lower edge, turning at the same place.
+    assert chart.series[1].area_paths == [
+        "M 0.0 50.00 H 750.0 V 0.00 H 1000.0 L 1000.0 25.00 H 750.0 V 75.00 H 0.0 Z"
+    ]
+
+
+def test_counts_get_only_whole_ticks():
+    assert build_chart([("x", [0, 1])], _TS[:2], whole=True).y_ticks == ["1", "0"]
+    assert build_chart([("x", [0, 9])], _TS[:2], whole=True).y_ticks == ["10", "5", "0"]
+    assert build_chart([("x", [0, 0])], _TS[:2], whole=True).y_ticks == ["1", "0"]

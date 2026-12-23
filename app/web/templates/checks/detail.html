@@ -89,7 +89,7 @@ curl -fsS -m 10 "{{ push_url }}?status=down&amp;msg=disk+full"</pre>
     <div class="monitoring-grid">
       {{ chart_card(
            t(request, "checks.history.uptime_chart"), t(request, "checks.history.uptime_chart_hint"),
-           chart([(t(request, "checks.history.uptime"), history.uptime_series)], ts, fmt='percent', fixed_max=100, time_format=tf),
+           chart([(t(request, "checks.history.uptime"), history.uptime_series)], ts, fmt='percent', fixed_max=100, steps=true, time_format=tf),
            empty_text=t(request, "monitoring.no_data")) }}
       {{ chart_card(
            t(request, "checks.history.latency_chart"), t(request, "checks.history.latency_chart_hint"),

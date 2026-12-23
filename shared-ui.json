@@ -2,7 +2,7 @@
   "about": "Files debcontrol and honeypot-shelf share word for word. See scripts/sync_shared_ui.py.",
   "files": {
     "app/schemas/acknowledgement.py": "60c5078d98883351c0a6e8544c70108deb93b8baf78757c8b9706443bdd97893",
-    "app/web/charts.py": "8d038443997f09cc9f011ac5bd02aaa21bad9ea2457a4d884e27a5048ac99c0f",
+    "app/web/charts.py": "23308f18611c5cbe264faa26332b3d597bd087a4181abe15349b3eb923728b37",
     "app/web/routes/api_v1_search.py": "6b8a6ac4cc4b5ba02c14a265481c05fb4ad45ab7e429d0279d2ced5bfc0cbf7a",
     "app/web/routes/search.py": "ec7ef2524fe5ef32bf0443b20d2b179684c607334d7430ff9c940b493d49423b",
     "app/web/static/js/auto-submit.js": "ecd0317951467d0f57f6857f12c9d3c87b76434e3eb2d37facb33e0c0be478a0",
