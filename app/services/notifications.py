@@ -183,6 +183,16 @@ _DEFAULT_TEMPLATES: dict[str, dict[NotificationEventType, tuple[str, str]]] = {
             "ZFS reports a problem on {machine_name} ({machine_ip}) at {timestamp}:"
             "\n\n{details}",
         ),
+        NotificationEventType.LOGIN_NEW_ADDRESS: (
+            "debcontrol: SSH login to {machine_name} from a new address ({addresses})",
+            "Someone signed in to {machine_name} ({machine_ip}) over SSH from an address "
+            "it has not seen before:\n\n{details}",
+        ),
+        NotificationEventType.SCHEDULED_JOB_PROBLEM: (
+            "debcontrol: scheduled job on {machine_name} went wrong ({jobs})",
+            "These timers or cron jobs on {machine_name} ({machine_ip}) failed or did not "
+            "run, noticed at {timestamp}:\n\n{details}",
+        ),
         NotificationEventType.BACKUP_FAILED: (
             "debcontrol: backup failed on {machine_name}",
             "A Proxmox backup job failed on {machine_name} ({machine_ip}), noticed at "
@@ -373,6 +383,16 @@ _DEFAULT_TEMPLATES: dict[str, dict[NotificationEventType, tuple[str, str]]] = {
             "debcontrol: ZFS pool {pools} na {machine_name} není ONLINE",
             "ZFS hlásí na {machine_name} ({machine_ip}) v {timestamp} problém:"
             "\n\n{details}",
+        ),
+        NotificationEventType.LOGIN_NEW_ADDRESS: (
+            "debcontrol: SSH přihlášení na {machine_name} z nové adresy ({addresses})",
+            "Na {machine_name} ({machine_ip}) se přes SSH někdo přihlásil z adresy, ze které "
+            "se tam dosud nikdo nepřihlásil:\n\n{details}",
+        ),
+        NotificationEventType.SCHEDULED_JOB_PROBLEM: (
+            "debcontrol: naplánovaná úloha na {machine_name} neproběhla správně ({jobs})",
+            "Tyto časovače nebo úlohy cronu na {machine_name} ({machine_ip}) selhaly nebo se "
+            "nespustily, zjištěno v {timestamp}:\n\n{details}",
         ),
         NotificationEventType.BACKUP_FAILED: (
             "debcontrol: na {machine_name} selhala záloha",

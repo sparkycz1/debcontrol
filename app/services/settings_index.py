@@ -149,6 +149,10 @@ SECTIONS: tuple[Section, ...] = (
                 "health_disk_wear_critical_percent",
                 "settings.checks.health.disk_wear_critical",
             ),
+            Option(
+                "disk_test_short_days", "settings.checks.disk_tests.short", "smart self-test"
+            ),
+            Option("disk_test_long_days", "settings.checks.disk_tests.long", "smart self-test"),
             Option("health_anomaly_detection", "settings.checks.health.anomaly_detection"),
             Option("health_anomaly_mute_usual", "settings.checks.health.anomaly_mute_usual"),
             Option("health_anomaly_deviations", "settings.checks.health.anomaly_deviations"),
@@ -176,6 +180,16 @@ SECTIONS: tuple[Section, ...] = (
             Option("docker_image_check_interval_hours", "settings.checks.docker_image_check"),
             Option("docker_endpoint_checks", "settings.checks.docker_endpoint_checks"),
             Option("machine_update_run_retention_days", "settings.checks.keep_update_run_days"),
+        ),
+    ),
+    Section(
+        "checks",
+        "machine-access",
+        "settings.checks.access.heading",
+        words="ssh login key account sudo timer cron",
+        options=(
+            Option("access_checks_enabled", "settings.checks.access.enabled"),
+            Option("ssh_login_retention_days", "settings.checks.access.keep"),
         ),
     ),
     Section(

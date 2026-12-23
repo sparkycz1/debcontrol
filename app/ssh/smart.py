@@ -22,10 +22,13 @@ together.
 from __future__ import annotations
 
 import json
+import re
+import shlex
 from typing import Any
 
 SMART_DEVICE_DELIMITER = "@@SMART_DEVICE@@"
 IO_ERRORS_PREFIX = "@@IOERR@@"
+TEST_PREFIX = "@@TEST@@"
 
 SMART_FACTS_SECTION = (
     "echo ===SMART===; "
@@ -196,6 +199,95 @@ def _attributes(doc: dict[str, Any]) -> list[dict[str, Any]]:
     return attributes
 
 
+_TEST_KINDS = {1: "short", 2: "long"}
+
+
+def _self_test(doc: dict[str, Any]) -> dict[str, Any] | None:
+    """The disk's own test log: `{"running", "remaining_percent", "log":
+    [{"kind", "status", "hours"}]}`, newest first, `status` "passed",
+    "failed" or "aborted". None for a disk that keeps none."""
+    log: list[dict[str, Any]] = []
+    running, remaining = False, None
+
+    def add(kind: Any, status: str, hours: Any) -> None:
+        log.append({"kind": _TEST_KINDS.get(kind, "other"), "status": status, "hours": hours})
+
+    ata = _dict(_dict(doc.get("ata_smart_self_test_log")).get("standard"))
+    nvme = _dict(doc.get("nvme_self_test_log"))
+    scsi = _dict(doc.get("scsi_self_test_0"))
+    if ata or "ata_smart_data" in doc:
+        status = _dict(_dict(_dict(doc.get("ata_smart_data")).get("self_test")).get("status"))
+        # The upper half of the status byte: 15 while a test is running.
+        running = int(_num(status.get("value")) or 0) >> 4 == 15
+        remaining = _num(status.get("remaining_percent"))
+        for row in ata.get("table") or []:
+            code = int(_num(_dict(_dict(row).get("status")).get("value")) or 0) >> 4
+            if code == 15:
+                continue
+            add(
+                _num(_dict(row.get("type")).get("value")),
+                "passed" if code == 0 else ("aborted" if code in (1, 2) else "failed"),
+                _num(row.get("lifetime_hours")),
+            )
+    elif nvme:
+        running = bool(_num(_dict(nvme.get("current_self_test_operation")).get("value")))
+        done = _num(nvme.get("current_self_test_completion_percent"))
+        remaining = 100 - done if running and done is not None else None
+        for row in nvme.get("table") or []:
+            code = int(_num(_dict(_dict(row).get("self_test_result")).get("value")) or 0)
+            add(
+                _num(_dict(row.get("self_test_code")).get("value")),
+                "passed" if code == 0 else ("failed" if code in (5, 6, 7) else "aborted"),
+                _num(row.get("power_on_hours")),
+            )
+    elif scsi:
+        for index in range(20):
+            row = _dict(doc.get(f"scsi_self_test_{index}"))
+            if not row:
+                break
+            code = int(_num(_dict(row.get("result")).get("value")) or 0)
+            if code == 15:
+                running = True
+                continue
+            # 1, 2: background short and long; 5, 6: the foreground ones.
+            kind = {5: 1, 6: 2}.get(int(_num(_dict(row.get("code")).get("value")) or 0))
+            add(
+                kind or _num(_dict(row.get("code")).get("value")),
+                "passed" if code == 0 else ("aborted" if code in (1, 2) else "failed"),
+                _num(_dict(row.get("power_on_time")).get("hours")),
+            )
+    else:
+        return None
+    return {"running": running, "remaining_percent": remaining, "log": log[:10]}
+
+
+def self_test_command(device: str, serial: str, kind: str) -> str:
+    """Start a "short" or "long" test of `/dev/<device>` — only while that
+    is still the disk with `serial`: device names move on a reboot. Prints
+    `@@TEST@@ started|changed|refused` and, refused, what smartctl said."""
+    if not re.fullmatch(r"/dev/[A-Za-z0-9]+", device) or kind not in ("short", "long"):
+        raise ValueError("not a disk or a kind of test")
+    path = shlex.quote(device)
+    return (
+        'S="$(command -v smartctl || echo /usr/sbin/smartctl)"; '
+        'if sudo -n -l "$S" >/dev/null 2>&1; then r() { sudo -n "$S" "$@"; }; '
+        'else r() { "$S" "$@"; }; fi; '
+        f"if ! r -i {path} 2>/dev/null | grep -i '^serial number:' "
+        f"| grep -qwF -- {shlex.quote(serial)}; then echo '{TEST_PREFIX} changed'; "
+        f'elif O="$(r -t {kind} {path} 2>&1)"; then echo \'{TEST_PREFIX} started\'; '
+        f'else echo \'{TEST_PREFIX} refused\'; echo "$O" | tail -n 5; fi'
+    )
+
+
+def parse_self_test_output(output: str) -> tuple[str, str]:
+    """`("started" | "changed" | "refused", what smartctl said)`."""
+    _before, found, rest = output.partition(TEST_PREFIX + " ")
+    state, _newline, text = rest.partition("\n")
+    if not found or state.strip() not in ("started", "changed"):
+        return "refused", (text if found else output).strip()[:500]
+    return state.strip(), ""
+
+
 def parse_smart_device(device: str, raw_json: str) -> dict[str, Any] | None:
     """One device's `smartctl -a -j` output → the stored summary. `None`
     when there's nothing usable (no JSON at all, or smartctl couldn't even
@@ -240,6 +332,7 @@ def parse_smart_device(device: str, raw_json: str) -> dict[str, Any] | None:
         "read_bytes": _written_bytes(doc, "data_units_read", 242),
         "counters": _counters(doc),
         "attributes": _attributes(doc),
+        "self_test": _self_test(doc),
     }
 
 

@@ -35,6 +35,12 @@ from app.db.models.fleet_snapshot import FleetSnapshot
 from app.db.models.fleet_summary import FleetSummary
 from app.db.models.geoip_database import GeoipDatabase
 from app.db.models.machine import AuthMethod, Machine
+from app.db.models.machine_access import (
+    MachineAccess,
+    SshFailedLogin,
+    SshKeyRemoval,
+    SshLogin,
+)
 from app.db.models.machine_baseline import MachineBaseline
 from app.db.models.machine_change import MachineChange
 from app.db.models.machine_group import MachineGroup
@@ -126,6 +132,7 @@ __all__ = [
     "FleetSummaryFrequency",
     "GeoipDatabase",
     "Machine",
+    "MachineAccess",
     "MachineBaseline",
     "MachineChange",
     "MachineGroup",
@@ -167,6 +174,9 @@ __all__ = [
     "SecurityAudit",
     "SecurityAuditStatus",
     "SecurityAuditSuppression",
+    "SshFailedLogin",
+    "SshKeyRemoval",
+    "SshLogin",
     "StackSource",
     "Tag",
     "TemporaryPermissionGrant",

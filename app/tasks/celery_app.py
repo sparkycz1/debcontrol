@@ -248,6 +248,8 @@ celery_app = Celery(
         "app.tasks.tune_up",
         "app.tasks.config_backup",
         "app.tasks.baselines",
+        "app.tasks.access",
+        "app.tasks.disk_tests",
         "app.scheduling.jobs",
     ],
 )
@@ -432,6 +434,22 @@ celery_app.conf.beat_schedule = {
     "config-backup-maintenance": {
         "task": "app.tasks.config_backup.config_backup_maintenance",
         "schedule": crontab(hour=4, minute=30),
+    },
+    # Who gets onto each machine and what runs there on a schedule
+    # (app.services.machine_access).
+    "read-all-machine-access": {
+        "task": "app.tasks.access.read_all_machine_access",
+        "schedule": timedelta(minutes=10),
+    },
+    "purge-old-logins": {
+        "task": "app.tasks.access.purge_old_logins",
+        "schedule": crontab(hour=3, minute=35),
+    },
+    # Regular S.M.A.R.T. self-tests, when Settings has them on
+    # (app.services.disk_tests): the next due disk of each machine.
+    "start-due-disk-tests": {
+        "task": "app.tasks.disk_tests.start_due_disk_tests",
+        "schedule": crontab(minute=10),
     },
     # Each machine's usual behavior (app.services.machine_baseline),
     # learned again from its last four weeks, once a night.

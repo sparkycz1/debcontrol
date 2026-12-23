@@ -10,6 +10,10 @@
   </div>
   <p class="hint"><a href="/disks">{{ t(request, "disks.back") }}</a></p>
 
+  {% if test_asked %}
+    <div class="alert alert-ok" role="status"><p>{{ t(request, "disks.test.asked") }}</p></div>
+  {% endif %}
+
   <div class="monitoring-toolbar">
     <form method="get" action="/disks/{{ disk.id }}" class="inline-form">
       <select name="days" class="inline-select" data-autosubmit aria-label="{{ t(request, 'monitoring.range_label') }}">

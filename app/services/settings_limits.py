@@ -114,6 +114,8 @@ BOOLEAN_FIELDS: tuple[str, ...] = (
     # Usual behavior of each machine (app.services.machine_baseline).
     "health_anomaly_detection",
     "health_anomaly_mute_usual",
+    # Logins, accounts, timers (app.services.machine_access).
+    "access_checks_enabled",
 )
 
 # A host name or IP address the machines ping or resolve
@@ -131,6 +133,11 @@ RETENTION_FIELDS: tuple[str, ...] = (
     "notification_log_retention_days",
     "monitoring_history_retention_days",
     "monitoring_downsample_after_days",
+    "ssh_login_retention_days",
+    # Not a retention, the same shape: every how many days, None for never
+    # (app.services.disk_tests).
+    "disk_test_short_days",
+    "disk_test_long_days",
 )
 
 # A whole number of tokens >= 0, or `None` for unlimited.
@@ -156,6 +163,10 @@ AUDIT_ACTION_BY_FIELD: dict[str, str] = {
     "connectivity_checks_enabled": "settings.background_checks.update",
     "connectivity_internet_target": "settings.background_checks.update",
     "connectivity_dns_name": "settings.background_checks.update",
+    "access_checks_enabled": "settings.access_checks.update",
+    "ssh_login_retention_days": "settings.access_checks.update",
+    "disk_test_short_days": "settings.disk_tests.update",
+    "disk_test_long_days": "settings.disk_tests.update",
     "health_anomaly_detection": "settings.health_thresholds.update",
     "health_anomaly_mute_usual": "settings.health_thresholds.update",
     "audit_log_retention_days": "settings.audit_retention.update",

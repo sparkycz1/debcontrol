@@ -62,6 +62,10 @@ class Disk(Base):
     latest: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     # `app.services.disk_history.predict` at the last reading.
     prediction: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    # The tests debcontrol started (`app.services.disk_tests`): `{"pending":
+    # {"kind", "started_at", "by", "before"}, "short_at", "long_at",
+    # "last": {"kind", "status", "at"}, "refused_at", "refused"}`.
+    tests: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     event_count: Mapped[int] = mapped_column(
         Integer, default=0, server_default="0", nullable=False
     )

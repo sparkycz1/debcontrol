@@ -1,0 +1,21 @@
+{# Accounts, keys and logins (app.services.machine_access). Imported
+   `with context`. #}
+{% macro no_access_note(rows) %}
+  {% if rows %}
+    <div class="alert alert-warn">
+      <p>{{ t(request, "access.no_access_on", count=rows | length) }}
+        {% for r in rows[:10] %}<a href="/machines/{{ r.machine_id }}/security#access">{{ r.machine_name }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{% if rows | length > 10 %}, …{% endif %}</p>
+      <p>{{ t(request, "access.no_access_fix") }}</p>
+    </div>
+  {% endif %}
+{% endmacro %}
+
+{% macro only_machine(name, all_url) %}
+  {% if name %}
+    <p>{{ t(request, "access.only_machine", name=name) }} <a href="{{ all_url }}">{{ t(request, "access.all_machines") }}</a></p>
+  {% endif %}
+{% endmacro %}
+
+{% macro sudo_badge(level) %}
+  {% if level %}<span class="badge {{ 'badge-warn' if level == 'full' else '' }}">{{ t(request, "access.sudo." ~ level) }}</span>{% else %}—{% endif %}
+{% endmacro %}

@@ -1,0 +1,35 @@
+{#- Who signed in lately, accounts, keys and scheduled jobs of this machine
+    in short, with the way to the full lists. `access` is
+    app.services.machine_access.machine_summary(...). -#}
+<section class="panel" id="access">
+  <h2>{{ t(request, "access.panel.heading") }}</h2>
+  {% if access.state is none %}
+    <p class="hint">{{ t(request, "access.panel.not_read") }}</p>
+  {% else %}
+    <dl class="detail-list">
+      <dt>{{ t(request, "access.logins.tab") }}</dt>
+      <dd>
+        {% if access.state.logins_readable is sameas false %}
+          {{ t(request, "access.no_access") }}
+        {% else %}
+          {% for login in access.logins %}
+            <div>{{ login.at | ago }}: <strong>{{ login.username }}</strong> <code>{{ login.address }}</code>
+              {% if login.new_address %}<span class="badge badge-warn">{{ t(request, "access.logins.new") }}</span>{% endif %}</div>
+          {% else %}
+            {{ t(request, "access.panel.no_logins") }}
+          {% endfor %}
+          <a href="/security/logins?machine={{ machine.id }}">{{ t(request, "access.panel.all_logins") }}</a>
+        {% endif %}
+      </dd>
+      <dt>{{ t(request, "access.panel.failed") }}</dt>
+      <dd>{{ access.failed }}</dd>
+      <dt>{{ t(request, "access.keys.tab") }}</dt>
+      <dd><a href="/security/access?machine={{ machine.id }}">{{ t(request, "access.panel.counts", accounts=access.accounts, keys=access["keys"]) }}</a></dd>
+      <dt>{{ t(request, "access.jobs.tab") }}</dt>
+      <dd>
+        <a href="/health/jobs?machine={{ machine.id }}">{{ access.jobs }}</a>
+        {% if access.job_problems %}<span class="badge badge-error">{{ t(request, "access.panel.job_problems", count=access.job_problems) }}</span>{% endif %}
+      </dd>
+    </dl>
+  {% endif %}
+</section>

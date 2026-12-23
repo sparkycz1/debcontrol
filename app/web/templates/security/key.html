@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% from "partials/_tabnav.html" import render as render_tabs %}
+{% from "security/_access_macros.html" import sudo_badge with context %}
+
+{% set name = (key.comments[0] if key and key.comments else none) or (removals[0].removal.comment if removals else none) or t(request, "access.keys.unnamed") %}
+{% block title %}{{ t(request, "access.keys.key") }} — debcontrol{% endblock %}
+{% block main_class %}container-wide{% endblock %}
+
+{% block content %}
+  <div class="page-header">
+    <h1>{{ t(request, "nav.security") }}</h1>
+  </div>
+  {{ render_tabs(tabs, active_tab) }}
+  <p><a href="/security/access">{{ t(request, "access.keys.back") }}</a></p>
+
+  <section class="panel">
+    <h2>{{ name }}</h2>
+    <p><code>{{ fingerprint }}</code>{% if key %} · <code>{{ key.type }}</code>{% endif %}</p>
+    {% if key and key.comments | length > 1 %}<p>{{ t(request, "access.keys.other_names") }} {{ key.comments[1:] | join(", ") }}</p>{% endif %}
+    <p><a href="/security/logins?q={{ fingerprint | urlencode }}&amp;days=90">{{ t(request, "access.keys.its_logins") }}</a></p>
+  </section>
+
+  {% if key %}
+    <section class="panel">
+      <h2>{{ t(request, "access.keys.where") }}</h2>
+      <form method="post" action="/security/access/key/remove"
+            data-confirm="{{ t(request, 'access.remove.confirm', name=name) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="fingerprint" value="{{ fingerprint }}">
+        {% set removable = can_remove and not key.own %}
+        <div class="monitoring-table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                {% if removable %}<th><input type="checkbox" data-select-all="machine_ids" checked aria-label="{{ t(request, 'access.remove.all') }}"></th>{% endif %}
+                <th>{{ t(request, "access.machine") }}</th>
+                <th>{{ t(request, "access.account") }}</th>
+                <th>sudo</th>
+                <th>{{ t(request, "access.keys.limits") }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for places in key.places | groupby('machine_id') %}
+                {% for p in places.list %}
+                  <tr>
+                    {% if removable %}<td>{% if loop.first %}<input type="checkbox" name="machine_ids" value="{{ p.machine_id }}" checked aria-label="{{ p.machine_name }}">{% endif %}</td>{% endif %}
+                    <td><a href="/machines/{{ p.machine_id }}/security#access">{{ p.machine_name }}</a></td>
+                    <td><strong>{{ p.account }}</strong></td>
+                    <td>{{ sudo_badge(p.sudo) }}</td>
+                    <td>{{ t(request, "access.keys.has_limits") if p.options else '—' }}</td>
+                  </tr>
+                {% endfor %}
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% if key.own %}
+          <p class="hint">{{ t(request, "access.remove.own") }}</p>
+        {% elif removable %}
+          <div class="form-actions"><button type="submit" class="button button-danger">{{ t(request, "access.remove.button") }}</button></div>
+          <p class="hint">{{ t(request, "access.remove.hint") }}</p>
+        {% endif %}
+      </form>
+    </section>
+  {% endif %}
+
+  {% if removals %}
+    <section class="panel" id="removals"{% if waiting %} hx-get="/security/access/key?fp={{ fingerprint | urlencode }}" hx-trigger="every 3s" hx-select="#removals" hx-swap="outerHTML"{% endif %}>
+      <h2>{{ t(request, "access.remove.history") }}</h2>
+      <div class="monitoring-table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>{{ t(request, "access.when") }}</th>
+              <th>{{ t(request, "access.machine") }}</th>
+              <th>{{ t(request, "access.remove.who") }}</th>
+              <th>{{ t(request, "access.remove.result") }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in removals %}
+              {% set r = row.removal %}
+              <tr>
+                <td>{{ r.requested_at | local_time }}</td>
+                <td><a href="/machines/{{ r.machine_id }}/security#access">{{ row.machine_name }}</a></td>
+                <td>{{ r.requested_by }}</td>
+                <td>
+                  <span class="badge {{ {'removed': 'badge-ok', 'pending': 'badge-warn', 'not_there': ''}.get(r.status, 'badge-error') }}">{{ t(request, "access.remove.status." ~ r.status) }}</span>
+                  {% if r.error %}<div class="table-muted">{{ r.error }}</div>{% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if removals | selectattr('removal.status', 'equalto', 'no_access') | list %}
+        <p class="hint">{{ t(request, "access.remove.no_access_hint") }}</p>
+      {% endif %}
+    </section>
+  {% endif %}
+{% endblock %}

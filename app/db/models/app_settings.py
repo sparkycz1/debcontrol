@@ -429,6 +429,21 @@ class AppSettings(Base):
     health_anomaly_mute_usual: Mapped[bool] = mapped_column(
         Boolean, default=True, server_default="true", nullable=False
     )
+    # --- Who gets onto the machines (app.services.machine_access) ---
+    # SSH logins, accounts and keys, timers and cron: read every 10 minutes.
+    access_checks_enabled: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default="true", nullable=False
+    )
+    # How long logins are kept. An address not seen for this long is new
+    # again. NULL keeps them for good.
+    ssh_login_retention_days: Mapped[int | None] = mapped_column(
+        Integer, default=90, server_default="90", nullable=True
+    )
+    # --- Regular S.M.A.R.T. self-tests (app.services.disk_tests) ---
+    # Every how many days; NULL (the default) starts none.
+    disk_test_short_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    disk_test_long_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
     # --- Connectivity from the machine itself (app.ssh.connectivity) ---
     # With every monitoring sample: ping to the default gateway and to the
     # internet target, one DNS lookup of `connectivity_dns_name`, NTP state.

@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% from "partials/_tabnav.html" import render as render_tabs %}
+{% from "security/_access_macros.html" import no_access_note, only_machine, sudo_badge with context %}
+
+{% block title %}{{ t(request, "access.keys.tab") }} — debcontrol{% endblock %}
+{% block main_class %}container-wide{% endblock %}
+
+{% block content %}
+  <div class="page-header">
+    <h1>{{ t(request, "nav.security") }}</h1>
+  </div>
+  {{ render_tabs(tabs, active_tab) }}
+  <p class="hint">{{ t(request, "access.keys.intro") }}</p>
+  {{ only_machine(machine_name, "/security/access") }}
+
+  <form method="get" action="/security/access" class="search-form">
+    <input type="search" name="q" value="{{ q }}" maxlength="100" placeholder="{{ t(request, 'access.keys.search') }}" aria-label="{{ t(request, 'access.keys.search') }}">
+    {% if machine_id %}<input type="hidden" name="machine" value="{{ machine_id }}">{% endif %}
+    <button type="submit" class="button">{{ t(request, "machines.search.submit") }}</button>
+  </form>
+
+  {{ no_access_note(partial) }}
+
+  <section class="panel">
+    <h2>{{ t(request, "access.keys.heading", count=key_count) }}</h2>
+    {% if key_count > keys | length %}<p class="hint">{{ t(request, "access.shown_first", count=keys | length) }}</p>{% endif %}
+    {% if keys %}
+      <div class="monitoring-table-wrap table-cards-wrap">
+        <table class="data-table table-cards" id="ssh-keys">
+          <thead>
+            <tr>
+              <th data-sort="text">{{ t(request, "access.keys.key") }}</th>
+              <th data-sort="text">{{ t(request, "access.keys.type") }}</th>
+              <th data-sort="number">{{ t(request, "access.keys.machines") }}</th>
+              <th>{{ t(request, "access.keys.where") }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for key in keys %}
+              <tr>
+                <td data-label="{{ t(request, 'access.keys.key') }}">
+                  <a href="/security/access/key?fp={{ key.fingerprint | urlencode }}">{{ key.comments[0] if key.comments else t(request, "access.keys.unnamed") }}</a>
+                  {% if key.own %}<span class="badge badge-ok">{{ t(request, "access.keys.own") }}</span>{% endif %}
+                  {% if key.authority %}<span class="badge">{{ t(request, "access.keys.authority") }}</span>{% endif %}
+                  <div class="table-muted"><code>{{ key.fingerprint }}</code></div>
+                </td>
+                <td class="cell-nowrap" data-label="{{ t(request, 'access.keys.type') }}"><code>{{ key.type }}</code></td>
+                <td data-label="{{ t(request, 'access.keys.machines') }}">{{ key.machines }}</td>
+                <td data-label="{{ t(request, 'access.keys.where') }}">{% for p in key.places[:5] %}{{ p.account }}@{{ p.machine_name }}{% if not loop.last %}, {% endif %}{% endfor %}{% if key.places | length > 5 %} <span class="table-muted">{{ t(request, "access.and_more", count=key.places | length - 5) }}</span>{% endif %}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty-state"><p>{{ t(request, "access.keys.none") }}</p></div>
+    {% endif %}
+  </section>
+
+  <section class="panel">
+    <h2>{{ t(request, "access.accounts.heading", count=people_count) }}</h2>
+    {% if people_count > people | length %}<p class="hint">{{ t(request, "access.shown_first", count=people | length) }}</p>{% endif %}
+    {% if people %}
+      <div class="monitoring-table-wrap table-cards-wrap">
+        <table class="data-table table-cards" id="machine-accounts">
+          <thead>
+            <tr>
+              <th data-sort="text">{{ t(request, "access.machine") }}</th>
+              <th data-sort="text">{{ t(request, "access.account") }}</th>
+              <th data-sort="text">sudo</th>
+              <th data-sort="text">{{ t(request, "access.accounts.password") }}</th>
+              <th data-sort="number">{{ t(request, "access.accounts.keys") }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row, a in people %}
+              <tr>
+                <td data-label="{{ t(request, 'access.machine') }}"><a href="/machines/{{ row.machine_id }}/security#access">{{ row.machine_name }}</a></td>
+                <td data-label="{{ t(request, 'access.account') }}"><strong>{{ a.name }}</strong>{% if not a.login %} <span class="badge">{{ t(request, "access.accounts.no_login") }}</span>{% endif %}</td>
+                <td data-label="sudo">{{ sudo_badge(a.sudo) }}</td>
+                <td data-label="{{ t(request, 'access.accounts.password') }}">{% if a.password == 'none' %}<span class="badge badge-error">{{ t(request, "access.password.none") }}</span>{% elif a.password %}{{ t(request, "access.password." ~ a.password) }}{% else %}—{% endif %}</td>
+                <td data-label="{{ t(request, 'access.accounts.keys') }}">{{ a['keys'] | length }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty-state"><p>{{ t(request, "access.accounts.none") }}</p></div>
+    {% endif %}
+  </section>
+{% endblock %}
+
+{% block extra_scripts %}
+  <script src="{{ static_url('js/monitoring-chart.js') }}" defer></script>
+{% endblock %}

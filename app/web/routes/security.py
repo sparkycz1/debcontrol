@@ -6,7 +6,8 @@ the Lynis security audit of every machine (`/security/audit`, see
 in the machines' Docker images, with accepting one until a date
 (`/security/containers`, see `app.services.docker_acceptances`), and each
 machine's packet filter and Fail2Ban, read-only (`/security/firewall`,
-see `app.ssh.firewall`).
+see `app.ssh.firewall`). SSH logins, accounts and keys, two more tabs of
+this section, are in `app.web.routes.machine_access`.
 
 They used to live under the Machines page's "More actions" menu
 (`/machines/security-updates`, `/machines/package-search`); those URLs
@@ -53,13 +54,15 @@ router = APIRouter(
 _PACKAGE_SEARCH_LIMIT = 500
 
 
-def _tabs(request: Request) -> list[tuple[str, str, str]]:
+def security_tabs(request: Request) -> list[tuple[str, str, str]]:
     return [
         ("updates", t(request, "security.title"), "/security/updates"),
         ("packages", t(request, "machines.actions.package_search"), "/security/packages"),
         ("audit", t(request, "security_audit.tab"), "/security/audit"),
         ("containers", t(request, "security.containers.tab"), "/security/containers"),
         ("firewall", t(request, "firewall.tab"), "/security/firewall"),
+        ("logins", t(request, "access.logins.tab"), "/security/logins"),
+        ("access", t(request, "access.keys.tab"), "/security/access"),
     ]
 
 
@@ -89,7 +92,7 @@ async def security_firewall(
             "rows": rows,
             "counts": counts,
             "bans": fleet_recent_bans(machines),
-            "tabs": _tabs(request),
+            "tabs": security_tabs(request),
             "active_tab": "firewall",
         },
     )
@@ -110,7 +113,12 @@ async def security_updates(
     return templates.TemplateResponse(
         request,
         "security/updates.html",
-        {"rows": rows, "undetailed": undetailed, "tabs": _tabs(request), "active_tab": "updates"},
+        {
+            "rows": rows,
+            "undetailed": undetailed,
+            "tabs": security_tabs(request),
+            "active_tab": "updates",
+        },
     )
 
 
@@ -169,7 +177,7 @@ async def package_search(
             "image_hits": image_hits,
             "images_truncated": images_truncated,
             "min_image_query": docker_sbom.MIN_QUERY,
-            "tabs": _tabs(request),
+            "tabs": security_tabs(request),
             "active_tab": "packages",
         },
     )
@@ -237,7 +245,7 @@ async def security_audit_overview(
             "csrf_token": csrf_token,
             "started": request.query_params.get("started"),
             "skipped": request.query_params.get("skipped"),
-            "tabs": _tabs(request),
+            "tabs": security_tabs(request),
             "active_tab": "audit",
         },
     )
@@ -317,7 +325,7 @@ async def container_vulnerabilities(
             "acceptances": [] if restricted else await docker_acceptances.active(db),
             "can_accept": can_accept,
             "csrf_token": csrf_token,
-            "tabs": _tabs(request),
+            "tabs": security_tabs(request),
             "active_tab": "containers",
         },
     )
@@ -358,7 +366,7 @@ async def container_vulnerability(
             "max_days": docker_acceptances.MAX_DAYS,
             "csrf_token": csrf_token,
             "notice": request.query_params.get("saved"),
-            "tabs": _tabs(request),
+            "tabs": security_tabs(request),
             "active_tab": "containers",
         },
     )

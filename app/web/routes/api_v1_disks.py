@@ -15,6 +15,9 @@ deleted only for an account that sees every machine).
   hours, wear, data written and the counters.
 - `GET /api/v1/disks/{id}/events` — every event it had, newest first, with
   `text` in the token owner's language.
+- `POST /api/v1/disks/{id}/self-test` — start a `short` or `long` test
+  (`action.updates`); `tests` of a disk says how it went. Regular ones are
+  settings (`disk_test_short_days`, `disk_test_long_days`).
 
 The temperature and wear thresholds are settings (`GET`/`PATCH
 /api/v1/settings`, `health_disk_temp_*` and `health_disk_wear_*`)."""
@@ -23,9 +26,10 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.auth.dependencies import get_api_token_user, require_api_permission
@@ -34,11 +38,16 @@ from app.db.models.role import Permission
 from app.db.models.user import User
 from app.db.session import get_db
 from app.services import disk_history
+from app.web.routes.disks import ask_for_self_test
 
 router = APIRouter(prefix="/api/v1")
 
 _view = Depends(require_api_permission(Permission.MACHINE_VIEW))
 _ATTENTION = ("elevated", "high", "failing")
+
+
+class SelfTestRequest(BaseModel):
+    kind: Literal["short", "long"] = "short"
 
 
 async def _disk_or_404(db: AsyncSession, user: User, disk_id: uuid.UUID) -> Disk:
@@ -78,6 +87,25 @@ async def get_disk_api(
         **disk_history.disk_summary(disk),
         "attributes": (disk.latest or {}).get("attributes") or [],
     }
+
+
+@router.post(
+    "/disks/{disk_id}/self-test",
+    dependencies=[Depends(require_api_permission(Permission.ACTION_UPDATES))],
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def start_disk_self_test_api(
+    request: Request,
+    disk_id: uuid.UUID,
+    payload: SelfTestRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_api_token_user),
+) -> dict[str, str]:
+    """Start a S.M.A.R.T. self-test. The disk runs it by itself; the
+    result comes with `tests` of `GET /disks/{id}` and as an event."""
+    disk = await _disk_or_404(db, user, disk_id)
+    await ask_for_self_test(db, request, disk, payload.kind, user)
+    return {"status": "started", "kind": payload.kind}
 
 
 @router.get("/disks/{disk_id}/samples", dependencies=[_view])
