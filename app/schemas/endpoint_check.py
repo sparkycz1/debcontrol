@@ -5,11 +5,16 @@ the web form (`app/web/routes/checks.py`) and the REST API
 from __future__ import annotations
 
 import uuid
+from datetime import date
 
 from pydantic import BaseModel, Field, model_validator
 
 from app.db.models.endpoint_check import CHECK_KINDS, SERVER_ONLY_KINDS
+from app.services.domain_expiry import normalize as normalize_domain
 from app.services.endpoint_checks import validate_target
+
+# A registry is asked once a day.
+DOMAIN_INTERVAL_SECONDS = 86400
 
 
 class EndpointCheckSave(BaseModel):
@@ -28,6 +33,8 @@ class EndpointCheckSave(BaseModel):
     interval_seconds: int = Field(default=300, ge=30, le=86400)
     timeout_seconds: int = Field(default=10, ge=1, le=60)
     cert_warn_days: int = Field(default=14, ge=0, le=365)
+    # Domain checks: the date for a registry that doesn't publish it.
+    domain_expires_on: date | None = None
     enabled: bool = True
     # None = run from the debcontrol server; a machine's id = from it.
     source_machine_id: uuid.UUID | None = None
@@ -43,6 +50,12 @@ class EndpointCheckSave(BaseModel):
         error = validate_target(self.kind, self.target)
         if error:
             raise ValueError(error)
+        if self.kind == "domain":
+            self.target = normalize_domain(self.target) or self.target
+            self.interval_seconds = DOMAIN_INTERVAL_SECONDS
+            self.max_latency_ms = None
+        else:
+            self.domain_expires_on = None
         if self.kind in SERVER_ONLY_KINDS and self.source_machine_id is not None:
             raise ValueError(
                 f"A {self.kind.upper()} check runs from the debcontrol server only."

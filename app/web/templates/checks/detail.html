@@ -30,12 +30,18 @@
     <p class="hint">{{ t(request, "checks.from_machine", machine=check.source_machine.name) }} · <a href="/machines/{{ check.source_machine_id }}">{{ t(request, "checks.open_source_machine") }}</a></p>
     {% if check.auto_key %}<p class="hint">{{ t(request, "checks.auto_detail") }}</p>{% endif %}
   {% endif %}
-  <p class="hint"><span class="badge">{{ check.kind | upper }}</span> {% if check.target %}<code>{{ check.target }}</code>{% endif %}
+  <p class="hint"><span class="badge">{{ t(request, "checks.kind_domain_name") if check.kind == "domain" else check.kind | upper }}</span> {% if check.target %}<code>{{ check.target }}</code>{% endif %}
     {% if check.expected_body %} · {{ t(request, "checks.expected_body") }}: <code>{{ check.expected_body }}</code>{% endif %}
     {% if check.unexpected_body %} · {{ t(request, "checks.unexpected_body") }}: <code>{{ check.unexpected_body }}</code>{% endif %}
     {% if check.json_path %} · JSON: <code>{{ check.json_path }}{% if check.json_expected %} = {{ check.json_expected }}{% endif %}</code>{% endif %}
     {% if check.max_latency_ms %} · {{ t(request, "checks.max_latency") }}: {{ check.max_latency_ms }} ms{% endif %}
     {% if check.sla_target_percent %} · SLA {{ check.sla_target_percent }} %{% endif %}</p>
+
+  {% if check.domain_expires_at %}
+    {% set days = cert_days(check.domain_expires_at) %}
+    <p>{{ t(request, "checks.domain_until", date=(check.domain_expires_at | local_time('%Y-%m-%d'))) }}
+      <span class="badge {{ 'badge-error' if days < 7 else ('badge-warn' if days <= check.cert_warn_days else 'badge-ok') }}">{{ t(request, "checks.cert_expired") if days < 0 else t(request, "checks.cert_days", days=days) }}</span></p>
+  {% endif %}
 
   {% if check.kind == 'push' %}
     <section class="panel">

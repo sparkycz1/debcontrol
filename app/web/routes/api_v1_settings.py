@@ -11,7 +11,8 @@ What's exposed and why:
 - **Background-check intervals and timeouts, every retention window,
   monitoring downsampling, the machine health thresholds (with the
   comparison against usual behavior), the
-  connectivity checks (on/off, internet target, DNS name), the AI token
+  connectivity checks (on/off, internet target, DNS name), the price of
+  electricity, whether external AI clients may ask, the AI token
   limits and the sign-in policy's
   session lifetime/lockout numbers** — operational facts, not secrets.
   These are also *writable* here (`PATCH /api/v1/settings`,
@@ -92,11 +93,12 @@ from app.core.version import APP_VERSION, commit_url, get_git_commit
 from app.db import timescale
 from app.db.models.role import Permission
 from app.db.session import get_db
-from app.services import app_update, ssh_ca
+from app.services import app_update, power_costs, ssh_ca
 from app.services.settings_limits import (
     AUDIT_ACTION_BY_FIELD,
     BOOLEAN_FIELDS,
     BOUNDED_FIELDS,
+    ELECTRICITY_FIELDS,
     NEEDS_RESTART_FIELDS,
     RETENTION_FIELDS,
     SIGN_IN_POLICY_FIELDS,
@@ -113,7 +115,8 @@ _view = Depends(require_api_permission(Permission.SETTINGS_VIEW))
 _manage = Depends(require_api_permission(Permission.SETTINGS_MANAGE))
 
 _WRITABLE_FIELDS = (
-    *BOUNDED_FIELDS, *RETENTION_FIELDS, *TOKEN_LIMIT_FIELDS, *BOOLEAN_FIELDS, *TARGET_FIELDS
+    *BOUNDED_FIELDS, *RETENTION_FIELDS, *TOKEN_LIMIT_FIELDS, *BOOLEAN_FIELDS, *TARGET_FIELDS,
+    *ELECTRICITY_FIELDS,
 )
 
 
@@ -150,8 +153,21 @@ async def get_settings_api(db: AsyncSession = Depends(get_db)) -> dict[str, obje
     }
 
 
-def _validate(field: str, value: object) -> tuple[int | str | None, str | None]:
+def _validate(field: str, value: object) -> tuple[int | str | float | None, str | None]:
     """`(value, error)` — the same rules the Settings page applies."""
+    if field == "electricity_price":
+        if value is None:
+            return None, None
+        if isinstance(value, bool) or not isinstance(value, int | float):
+            return None, f"{field}: must be a number or null"
+        try:
+            return power_costs.check_price(float(value)), None
+        except (ValueError, OverflowError):
+            return None, f"{field}: must be between 0 and {power_costs.MAX_PRICE:.0f}"
+    if field == "electricity_currency":
+        if not isinstance(value, str) or not power_costs.valid_currency(value.strip()):
+            return None, f"{field}: must be a text of at most {power_costs.MAX_CURRENCY_LENGTH}"
+        return value.strip(), None
     if field in TARGET_FIELDS:
         if not isinstance(value, str) or not connectivity.valid_target(value):
             return None, f"{field}: must be a host name or an IP address"
@@ -192,7 +208,7 @@ async def update_settings_api(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=f"Not a writable setting: {', '.join(unknown)}",
         )
-    validated: dict[str, int | str | None] = {}
+    validated: dict[str, int | str | float | None] = {}
     errors: list[str] = []
     for field, raw in changes.items():
         value, error = _validate(field, raw)
@@ -225,7 +241,7 @@ async def update_settings_api(
 
     # One audit entry per Settings form touched, under that form's own
     # action code.
-    by_action: dict[str, dict[str, int | str | None]] = {}
+    by_action: dict[str, dict[str, int | str | float | None]] = {}
     for field, value in changed.items():
         by_action.setdefault(AUDIT_ACTION_BY_FIELD[field], {})[field] = value
     for action, details in by_action.items():

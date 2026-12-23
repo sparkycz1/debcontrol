@@ -43,7 +43,7 @@
             <tr>
               <td>
                 <a href="/checks/{{ row.check_id }}"><strong>{{ row.name }}</strong></a>
-                <div class="table-summary"><span class="badge">{{ row.kind | upper }}</span> <code>{{ row.target }}</code></div>
+                <div class="table-summary"><span class="badge">{{ t(request, "checks.kind_domain_name") if row.kind == "domain" else row.kind | upper }}</span> <code>{{ row.target }}</code></div>
               </td>
               <td>{% if row.uptime_percent is not none %}<strong>{{ row.uptime_percent }} %</strong>{% else %}—{% endif %}</td>
               <td>

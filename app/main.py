@@ -45,10 +45,13 @@ from app.web.routes import (
     api_v1_docker_shared,
     api_v1_docker_vulnerabilities,
     api_v1_health,
+    api_v1_log_search,
     api_v1_machines_live,
     api_v1_map,
     api_v1_metrics,
+    api_v1_network_scan,
     api_v1_notifications,
+    api_v1_power,
     api_v1_roles,
     api_v1_runbooks,
     api_v1_scheduling,
@@ -79,12 +82,16 @@ from app.web.routes import (
     impersonation,
     inform,
     live_ws,
+    log_search,
     logs_ws,
     machine_access,
     machine_groups,
     machines,
     maintenance,
+    mcp,
+    network_scan,
     notifications,
+    power,
     roles,
     runbooks,
     scheduling,
@@ -345,6 +352,9 @@ def create_app() -> FastAPI:
     app.include_router(speculation.router)
     app.include_router(docker_hooks.router)
     app.include_router(checks.router)
+    # Before `machines.router`: its `/machines/{machine_id}` would otherwise
+    # swallow `/machines/discover`.
+    app.include_router(network_scan.router)
     app.include_router(machines.router)
     app.include_router(docker_fleet.router)
     app.include_router(docker_fleet_pages.router)
@@ -356,6 +366,8 @@ def create_app() -> FastAPI:
     app.include_router(health_tune_up.router)
     app.include_router(disks.router)
     app.include_router(machine_access.router)
+    app.include_router(power.router)
+    app.include_router(log_search.router)
     app.include_router(fleet_map.router)
     app.include_router(tasks.router)
     app.include_router(search.router)
@@ -390,6 +402,10 @@ def create_app() -> FastAPI:
     app.include_router(api_v1_config_backup.router)
     app.include_router(api_v1_disks.router)
     app.include_router(api_v1_access.router)
+    app.include_router(api_v1_power.router)
+    app.include_router(api_v1_log_search.router)
+    app.include_router(api_v1_network_scan.router)
+    app.include_router(mcp.router)
     app.include_router(api_v1_map.router)
     app.include_router(api_v1_tasks.router)
     app.include_router(api_v1_machines_live.router)

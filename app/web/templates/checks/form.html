@@ -21,6 +21,7 @@
     <select id="kind" name="kind">
       <option value="http" {% if values.kind == 'http' %}selected{% endif %}>HTTP(S) — {{ t(request, "checks.kind_http") }}</option>
       <option value="tls" {% if values.kind == 'tls' %}selected{% endif %}>TLS — {{ t(request, "checks.kind_tls") }}</option>
+      <option value="domain" {% if values.kind == 'domain' %}selected{% endif %}>{{ t(request, "checks.kind_domain_name") }} — {{ t(request, "checks.kind_domain") }}</option>
       <option value="ping" {% if values.kind == 'ping' %}selected{% endif %}>Ping — {{ t(request, "checks.kind_ping") }}</option>
       <option value="tcp" {% if values.kind == 'tcp' %}selected{% endif %}>TCP — {{ t(request, "checks.kind_tcp") }}</option>
       <option value="dns" {% if values.kind == 'dns' %}selected{% endif %}>DNS — {{ t(request, "checks.kind_dns") }}</option>
@@ -34,6 +35,7 @@
            placeholder="https://example.com/health  ·  example.com:443  ·  nas.lan@192.168.1.53">
     <p class="hint">{{ t(request, "checks.target_hint") }}</p>
     <p class="hint">{{ t(request, "checks.target_hint_more") }}</p>
+    <p class="hint">{{ t(request, "checks.target_hint_domain") }}</p>
 
     <label for="expected_status">{{ t(request, "checks.expected_status") }}</label>
     <input type="number" id="expected_status" name="expected_status" value="{{ values.expected_status }}" min="100" max="599">
@@ -70,6 +72,10 @@
 
     <label for="cert_warn_days">{{ t(request, "checks.cert_warn_days") }}</label>
     <input type="number" id="cert_warn_days" name="cert_warn_days" value="{{ values.cert_warn_days }}" min="0" max="365" required>
+
+    <label for="domain_expires_on">{{ t(request, "checks.domain_expires_on") }}</label>
+    <input type="date" id="domain_expires_on" name="domain_expires_on" value="{{ values.domain_expires_on }}">
+    <p class="hint">{{ t(request, "checks.domain_expires_on_hint") }}</p>
 
     <label for="source_machine_id">{{ t(request, "checks.source") }}</label>
     <select id="source_machine_id" name="source_machine_id">

@@ -48,6 +48,7 @@ from app.db.models.machine_health_snooze import MachineHealthSnooze
 from app.db.models.machine_monitoring_sample import MachineMonitoringSample
 from app.db.models.machine_note import MachineNote
 from app.db.models.machine_package import MachinePackage
+from app.db.models.machine_power_day import MachinePowerDay
 from app.db.models.machine_reachability_sample import MachineReachabilitySample
 from app.db.models.machine_service import MachineService
 from app.db.models.machine_tag import Tag
@@ -140,6 +141,7 @@ __all__ = [
     "MachineMonitoringSample",
     "MachineNote",
     "MachinePackage",
+    "MachinePowerDay",
     "MachineReachabilitySample",
     "MachineService",
     "MachineUpdateRun",

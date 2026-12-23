@@ -21,7 +21,11 @@ from typing import Any
 
 from fastapi.routing import APIRoute
 
-from app.auth.dependencies import get_api_token_user, get_current_user
+from app.auth.dependencies import (
+    get_api_token_user,
+    get_current_user,
+    get_reading_token_user,
+)
 from app.core.csrf import verify_csrf
 from app.main import app
 
@@ -112,7 +116,7 @@ def test_every_api_route_authenticates_its_caller() -> None:
         if not route.path.startswith("/api/") or route.path in _API_OWN_AUTH:
             continue
         calls = _calls(route.dependant)
-        if get_api_token_user not in calls and not any(
+        if not {get_api_token_user, get_reading_token_user} & set(calls) and not any(
             "require_api_permission" in name for name in _names(calls)
         ):
             missing.append(route.path)

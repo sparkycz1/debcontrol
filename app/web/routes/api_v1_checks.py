@@ -58,6 +58,7 @@ def _to_dict(check: EndpointCheck, *, with_push_path: bool = False) -> dict[str,
         "interval_seconds": check.interval_seconds,
         "timeout_seconds": check.timeout_seconds,
         "cert_warn_days": check.cert_warn_days,
+        "domain_expires_on": iso(check.domain_expires_on),
         "enabled": check.enabled,
         # null = probed from the debcontrol server.
         "source_machine_id": str(check.source_machine_id) if check.source_machine_id else None,
@@ -69,6 +70,7 @@ def _to_dict(check: EndpointCheck, *, with_push_path: bool = False) -> dict[str,
         "last_status_code": check.last_status_code,
         "last_latency_ms": check.last_latency_ms,
         "cert_expires_at": iso(check.cert_expires_at),
+        "domain_expires_at": iso(check.domain_expires_at),
         "acknowledgement": acknowledgements.as_dict(check),
         "last_push_at": iso(check.last_push_at),
     }
@@ -192,9 +194,7 @@ async def update_check_api(
     check = await _get_or_404(check_id, db)
     if payload.source_machine_id != check.source_machine_id:
         await _require_visible_source(db, user, payload.source_machine_id)
-    for field, value in payload.model_dump().items():
-        setattr(check, field, value)
-    endpoint_checks.sync_push_token(check)
+    ask_now = endpoint_checks.update_check(check, payload.model_dump())
     await db.commit()
     await log_event(
         db,
@@ -205,6 +205,8 @@ async def update_check_api(
         target_id=check.id,
         target_label=check.name,
     )
+    if ask_now:
+        tasks.run_endpoint_check.delay(str(check.id))
     return _to_dict(check, with_push_path=True)
 
 

@@ -21,7 +21,13 @@ from app.core.csrf import get_or_create_csrf_token, set_csrf_cookie, verify_csrf
 from app.db.models.audit_log import AuditOutcome
 from app.db.models.user import User
 from app.db.session import get_db
-from app.services import live_overview, monitoring_history, network_topology, power_estimate
+from app.services import (
+    live_overview,
+    monitoring_history,
+    network_topology,
+    power_costs,
+    power_estimate,
+)
 from app.services.notifications import condition_thresholds_for_machine
 from app.tasks import jobs as tasks
 from app.tasks.wait import task_answer
@@ -81,6 +87,7 @@ async def machine_monitoring(
         machine, recent[0] if recent else None, recent[1] if len(recent) > 1 else None
     )
 
+    app_settings = await get_or_create_app_settings(db)
     csrf_token, new_cookie = get_or_create_csrf_token(request)
     response = templates.TemplateResponse(
         request,
@@ -93,6 +100,8 @@ async def machine_monitoring(
             "history": history,
             # The whole machine's estimated draw (app.services.power_estimate).
             "power": power_estimate.estimate(history, machine),
+            # What that takes and costs a month (app.services.power_costs).
+            "power_usage": await power_costs.of_machine(db, machine, app_settings),
             "availability": availability,
             "last_checked_at": last_checked_at,
             "time_ranges": monitoring_history.TIME_RANGES,
@@ -113,7 +122,7 @@ async def machine_monitoring(
             "condition_thresholds": await condition_thresholds_for_machine(db, machine),
             # Shown next to the charts when the machine has no interval
             # override of its own, so the hint names an actual number.
-            "app_settings": await get_or_create_app_settings(db),
+            "app_settings": app_settings,
         },
     )
     if new_cookie:

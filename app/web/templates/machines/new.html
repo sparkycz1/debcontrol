@@ -11,6 +11,8 @@
     </div>
   {% endif %}
 
+  <p class="hint">{{ t(request, "network_scan.offer") }} <a href="/machines/discover">{{ t(request, "network_scan.title") }}</a></p>
+
   <form method="post" action="/machines" class="form" autocomplete="off">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 

@@ -406,6 +406,23 @@ def t_ago(request: Request, key: str, when: datetime | None, **kwargs: object) -
 
 
 templates.env.filters["ago"] = ago
+
+
+@pass_context
+def amount(context: Context, value: float | None, decimals: int = 0) -> str:
+    """`{{ x | amount(2) }}`: a number as the reader's language writes it
+    (1,234.50 or 1 234,50), a dash for None."""
+    if value is None:
+        return "—"
+    request = context.get("request")
+    text = f"{value:,.{decimals}f}"
+    if request is None:
+        return text
+    thousands, point = t(request, "number.thousands"), t(request, "number.decimal")
+    return text.replace(",", "\0").replace(".", point).replace("\0", thousands)
+
+
+templates.env.filters["amount"] = amount
 template_globals["t_ago"] = t_ago
 template_globals["snooze_choices_all"] = machine_health.SNOOZE_CHOICES
 

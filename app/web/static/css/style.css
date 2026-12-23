@@ -841,6 +841,8 @@ a:hover { color: var(--color-accent-hover); }
 
 .data-table a { color: var(--color-accent); text-decoration: none; }
 .data-table a:hover { text-decoration: underline; }
+.data-table a.button { text-decoration: none; }
+.data-table a.button:not(.button-secondary) { color: #fff; }
 
 .data-table td:has(input[type="checkbox"]),
 .data-table th:has(input[type="checkbox"]) {
@@ -1225,6 +1227,7 @@ a:hover { color: var(--color-accent-hover); }
 .form input:disabled, .form select:disabled, .form textarea:disabled { opacity: 0.6; }
 
 .form button, .form .button { margin-top: var(--space-4); align-self: flex-start; }
+.form + :is(h2, h3) { margin-top: var(--space-6); }
 
 /* The rule above is meant for a vertical .form's own submit button — it
    was leaking into a horizontal .page-header-actions row (e.g. the
@@ -1634,6 +1637,11 @@ pre code { background: none; padding: 0; }
   &.is-live::before { content: "● "; }
 }
 .log-lines:empty { display: none; }
+/* Searching the logs of several machines (logs/search.html). */
+.log-machine { color: var(--color-accent); font-weight: 600; }
+.log-exact-time { flex-basis: 100%; }
+.log-exact-time summary { cursor: pointer; }
+.log-exact-time-fields { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 0.5rem; }
 .log-empty { margin: 0; padding: var(--space-5); text-align: center; color: var(--color-muted); }
 
 .log-browse-list { list-style: none; margin: 0; padding: 0; }

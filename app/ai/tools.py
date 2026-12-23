@@ -1,7 +1,7 @@
 """The fixed catalog of things the AI assistant can do, and the three
 places a permission is checked.
 
-There are exactly eleven tools and they are defined here, in code. The model
+The tools are a fixed list, defined here, in code. The model
 cannot invent a new one, and nothing in this file ever grows a capability
 the web UI doesn't already have — each tool is a thin wrapper over the same
 `app.services.machine_actions` function (or the same `app.ssh` helper) the
@@ -17,7 +17,11 @@ Two categories, and the distinction is the whole safety model:
   page shows; `machine.view`). `get_service_logs` is the Logs tab's
   journal read (`journalctl` over SSH, nothing written; `action.terminal`,
   the same permission the Logs tab needs), audit-logged as
-  `machine.logs.view` like a person's read — never the content.
+  `machine.logs.view` like a person's read — never the content;
+  `search_logs` is the Logs page's search through several machines at once,
+  under the same permission, audited as `logs.search`. `get_problems` is
+  the dashboard's "needs attention" list. These read-only tools are also
+  what an external AI client gets (`app.web.routes.mcp`).
 - **Mutating** (`run_ssh_command`, `run_update`, `check_updates`, `reboot`,
   `shutdown`) — these touch a real machine. **None of them ever executes
   from here.** A mutating tool call produces a `pending_actions` entry
@@ -79,6 +83,8 @@ GET_MACHINE_DETAILS = "get_machine_details"
 GET_PENDING_UPDATES = "get_pending_updates"
 GET_SECURITY_AUDIT = "get_security_audit"
 GET_SERVICE_LOGS = "get_service_logs"
+GET_PROBLEMS = "get_problems"
+SEARCH_LOGS = "search_logs"
 RUN_SSH_COMMAND = "run_ssh_command"
 RUN_UPDATE = "run_update"
 CHECK_UPDATES = "check_updates"
@@ -143,7 +149,7 @@ _MAX_TOOL_RESULT_CHARS = 12_000
 class ToolSpec:
     definition: ToolDefinition
     permission: Permission
-    #: False only for the two pure lookups — see the module docstring.
+    #: False for the read-only tools — see the module docstring.
     mutating: bool
 
 
@@ -279,6 +285,62 @@ TOOL_SPECS: dict[str, ToolSpec] = {
         permission=Permission.ACTION_TERMINAL,
         mutating=False,
     ),
+    GET_PROBLEMS: ToolSpec(
+        definition=ToolDefinition(
+            name=GET_PROBLEMS,
+            description=(
+                "List everything that needs attention right now, worst first: unhealthy "
+                "machines (disks, services, containers, updates, unreachable ones), failing "
+                "endpoint checks, certificates and domains about to expire. The best first "
+                "question about the state of the fleet. No connection to the machines."
+            ),
+            parameters={"type": "object", "properties": {}, "required": []},
+        ),
+        permission=Permission.MACHINE_VIEW,
+        mutating=False,
+    ),
+    SEARCH_LOGS: ToolSpec(
+        definition=ToolDefinition(
+            name=SEARCH_LOGS,
+            description=(
+                "Search the systemd journals of several machines at once and get the "
+                "newest matching lines in time order. Give at least one of text, unit and "
+                "priority. Connects to the machines read-only (journalctl)."
+            ),
+            parameters={
+                "type": "object",
+                "properties": {
+                    "text": {
+                        "type": "string",
+                        "description": (
+                            "Literal text to find. All lower case matches any case."
+                        ),
+                    },
+                    "unit": {"type": "string", "description": "systemd unit, e.g. ssh.service."},
+                    "priority": {
+                        "type": "string",
+                        "enum": ["emerg", "alert", "crit", "err", "warning", "notice", "info"],
+                        "description": "Only entries of this priority or more severe.",
+                    },
+                    "range": {
+                        "type": "string",
+                        "enum": ["15m", "1h", "6h", "24h", "7d", "30d"],
+                        "description": "How far back to look, default 1h.",
+                    },
+                    "machine_names": {
+                        "type": "string",
+                        "description": (
+                            "Parts of machine names, addresses or tags, separated by commas. "
+                            "Omit for every machine."
+                        ),
+                    },
+                },
+                "required": [],
+            },
+        ),
+        permission=Permission.ACTION_TERMINAL,
+        mutating=False,
+    ),
     RUN_SSH_COMMAND: ToolSpec(
         definition=ToolDefinition(
             name=RUN_SSH_COMMAND,
@@ -363,7 +425,8 @@ prepare actions against it.
 Rules you must follow:
 
 - Use the read-only tools (list_machines, list_groups, get_machine_details, \
-get_pending_updates, get_security_audit, get_service_logs) freely to find out \
+get_pending_updates, get_security_audit, get_service_logs, get_problems, \
+search_logs) freely to find out \
 what exists and what state it is in before proposing anything or asking the \
 operator. Never guess a machine or group name.
 - Any tool that changes something is only a PROPOSAL. It is shown to the \
@@ -600,7 +663,16 @@ async def _groups_summary(db: AsyncSession, user: User) -> str:
     return "\n".join(f"- {name}: {count} machine(s)" for name, count in rows)
 
 
-async def execute_read_only_tool(db: AsyncSession, user: User, call: ToolCall) -> str:
+# Who asks, for the audit trail: `details.via` and the words for it.
+VIA_ASSISTANT = "ai_assistant"
+VIA_MCP = "mcp"
+_VIA_LABELS = {VIA_ASSISTANT: "AI assistant", VIA_MCP: "External AI"}
+
+
+async def execute_read_only_tool(
+    db: AsyncSession, user: User, call: ToolCall, via: str = VIA_ASSISTANT,
+    ip_address: str | None = None,
+) -> str:
     """Run one read-only lookup and return its result as plain text for the
     model. Permission check #2 for the read-only half — a call for a tool
     this user can't use returns a refusal string instead of data.
@@ -626,6 +698,10 @@ async def execute_read_only_tool(db: AsyncSession, user: User, call: ToolCall) -
         return await _machines_summary(db, user, str(raw_group) if raw_group else None)
     if call.name == LIST_GROUPS:
         return await _groups_summary(db, user)
+    if call.name == GET_PROBLEMS:
+        return _clip(await _problems(db, user))
+    if call.name == SEARCH_LOGS:
+        return await _found_in_logs(db, user, call.arguments, via, ip_address)
 
     reader = _MACHINE_READERS.get(call.name)
     if reader is None:
@@ -635,7 +711,97 @@ async def execute_read_only_tool(db: AsyncSession, user: User, call: ToolCall) -
     if machine is None:
         # Out of scope reads like nonexistent — see `resolve_target`.
         return f'No machine named "{name}" exists. Use list_machines for the exact names.'
-    return _clip(await reader(db, user, machine, call.arguments))
+    return _clip(await reader(db, user, machine, {**call.arguments, _VIA: via, _IP: ip_address}))
+
+
+# Passed along with the arguments the model gave; it can't set it itself.
+_VIA = "\0via"
+_IP = "\0ip"
+
+
+async def _problems(db: AsyncSession, user: User) -> str:
+    # Imported here: it needs the web layer's texts, which import this module's
+    # callers.
+    from app.services import attention
+
+    entries = await attention.listing(db, user)
+    if not entries:
+        return "Nothing needs attention."
+    lines = []
+    for entry in entries[:100]:
+        names = ", ".join(target.name for target in entry.targets[:15])
+        more = len(entry.targets) - 15
+        text = attention.as_dict(entry, "en")["text"]
+        lines.append(
+            f"- [{entry.severity}] {text} — {names}" + (f" and {more} more" if more > 0 else "")
+        )
+    if len(entries) > 100:
+        lines.append(f"- … and {len(entries) - 100} more problems")
+    return "\n".join(lines)
+
+
+async def _found_in_logs(
+    db: AsyncSession, user: User, arguments: dict[str, Any], via: str, ip_address: str | None
+) -> str:
+    # Imported here: the task module imports the Celery app.
+    from app.audit import log_event
+    from app.core.timezones import display_zone
+    from app.db.session import release_request_connection
+    from app.services import log_search
+    from app.tasks.log_search import _search_logs
+
+    raw_unit = str(arguments.get("unit") or "")
+    query = log_search.make_query(
+        str(arguments.get("text") or ""),
+        raw_unit,
+        str(arguments.get("priority") or ""),
+        None,
+        None,
+        str(arguments.get("range") or log_search.DEFAULT_RANGE),
+    )
+    if raw_unit.strip() and not query.unit:
+        return f'"{raw_unit}" is not a valid systemd unit name.'
+    if query.is_empty:
+        return "Give at least one of text, unit and priority."
+    machines, too_many = await log_search.choose_machines(
+        db, user, names=str(arguments.get("machine_names") or "")
+    )
+    if not machines:
+        return "No machines match."
+    names = {str(m.id): m.name for m in machines}
+    await log_event(
+        db,
+        actor=f"{user.username} ({_VIA_LABELS[via]})",
+        ip_address=ip_address,
+        action="logs.search",
+        summary=f"{_VIA_LABELS[via]} searched the journals of {len(machines)} machine(s)",
+        details={**query.as_audit_details(), "machines": list(names.values())[:50], "via": via},
+    )
+    await release_request_connection()
+    answer = await _search_logs(list(names), **query.as_task_arguments())
+    head = [f"Searched {len(machines)} machine(s), {len(answer['lines'])} matching line(s)."]
+    if too_many:
+        head.append(f"Only the first {log_search.MAX_MACHINES} machines by name were searched.")
+    head.extend(
+        f"Not read: {names.get(machine_id)} ({code})"
+        for machine_id, code in sorted(answer["problems"].items())
+    )
+    zone = display_zone()
+    lines: list[str] = []
+    room = _MAX_TOOL_RESULT_CHARS
+    # The newest lines when they don't all fit.
+    for line in reversed(answer["lines"]):
+        when = datetime.fromtimestamp(line["at_us"] / 1_000_000, zone)
+        text = (
+            f"{when:%Y-%m-%d %H:%M:%S} {names.get(line['machine_id'])} "
+            f"{line['source']}: {line['message']}"
+        )
+        room -= len(text) + 1
+        if room < 0:
+            head.append("Older lines were left out.")
+            break
+        lines.append(text)
+    return "\n".join(head + lines[::-1])
 
 
 async def _find_machine(db: AsyncSession, user: User, name: str) -> Machine | None:
@@ -829,6 +995,7 @@ async def _service_logs(
     # Imported here: app.tasks.jobs imports this module's callers.
     from app.audit import log_event
     from app.db.models.audit_log import AuditOutcome
+    from app.db.session import release_request_connection
     from app.ssh import logs as ssh_logs
     from app.tasks import jobs
 
@@ -844,6 +1011,9 @@ async def _service_logs(
         lines = DEFAULT_LOG_LINES
     lines = max(1, min(lines, MAX_LOG_LINES))
     since = str(arguments.get("since") or "")[:64]
+    via = str(arguments.get(_VIA) or VIA_ASSISTANT)
+    label = _VIA_LABELS[via]
+    await release_request_connection()
     result = await jobs._view_machine_journal(
         str(machine.id),
         lines=lines,
@@ -855,14 +1025,15 @@ async def _service_logs(
         hide_own=True,
     )
     ok = bool(result.get("ok"))
-    details: dict[str, Any] = {"via": "ai_assistant", "lines": lines}
+    details: dict[str, Any] = {"via": via, "lines": lines}
     if unit:
         details["unit"] = unit
     await log_event(
         db,
-        actor=f"{user.username} (AI assistant)",
+        actor=f"{user.username} ({label})",
+        ip_address=arguments.get(_IP),
         action="machine.logs.view",
-        summary=f'AI assistant read the journal{f" of {unit}" if unit else ""} on "{machine.name}"',
+        summary=f'{label} read the journal{f" of {unit}" if unit else ""} on "{machine.name}"',
         outcome=AuditOutcome.SUCCESS if ok else AuditOutcome.FAILURE,
         target_type="machine",
         target_id=machine.id,

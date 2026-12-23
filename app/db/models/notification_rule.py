@@ -107,6 +107,8 @@ class NotificationEventType(enum.StrEnum):
     ENDPOINT_DOWN = "endpoint.down"
     ENDPOINT_RECOVERED = "endpoint.recovered"
     CERT_EXPIRING = "endpoint.cert_expiring"
+    # A "domain" check: the registration runs out soon.
+    DOMAIN_EXPIRING = "endpoint.domain_expiring"
     # Configuration drift (`app.services.config_drift`): a facts refresh
     # saw a tracked fact change (kernel, OS, listening ports, admin/login
     # accounts, disks, IPs, ...) — fired from `app.tasks.jobs.

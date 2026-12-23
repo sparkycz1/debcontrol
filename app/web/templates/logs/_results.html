@@ -1,0 +1,36 @@
+{% if not machine_count %}
+  <div class="empty-state"><p>{{ t(request, "logs.search.no_machines") }}</p></div>
+{% elif timed_out %}
+  <div class="alert alert-error" role="alert"><p>{{ t(request, "logs.search.timed_out") }}</p></div>
+{% elif failed %}
+  <div class="alert alert-error" role="alert"><p>{{ t(request, "logs.search.failed") }}</p></div>
+{% else %}
+  {% if too_many %}<div class="alert alert-warn"><p>{{ t(request, "logs.search.too_many", count=max_machines) }}</p></div>{% endif %}
+  {% if problems %}
+    <details class="stack-gap">
+      <summary>{{ t(request, "logs.search.problems", count=problems | length) }}</summary>
+      <ul>
+        {% for name, code in problems %}<li><strong>{{ name }}</strong>: {{ t(request, "logs.search.problem." ~ code) }}</li>{% endfor %}
+      </ul>
+    </details>
+  {% endif %}
+  {% if cut %}<p class="hint">{{ t(request, "logs.search.cut") }} {{ cut | join(", ") }}</p>{% endif %}
+  <section class="log-viewer">
+    <header class="log-viewer-header">
+      <div class="log-viewer-title">
+        <span class="badge">{{ t(request, "machine.logs.source_journal") }}</span>
+        <span class="log-viewer-count" role="status">{{ t(request, "logs.search.found", count=lines | length, machines=machine_count) }}</span>
+        {% if more %}<span class="log-viewer-count">{{ t(request, "logs.search.more") }}</span>{% endif %}
+      </div>
+    </header>
+    {% if lines %}
+      <ol class="log-lines is-wrapped">
+        {% for line in lines | reverse %}
+          <li class="log-line{% if line.level %} log-{{ line.level }}{% endif %}">{{ line.at | local_time('%Y-%m-%d %H:%M:%S') }} <a class="log-machine" href="/machines/{{ line.machine_id }}/logs">{{ line.machine }}</a>{% if line.source %} {{ line.source }}:{% endif %} {% for text, hit in line.segments %}{% if hit %}<mark>{{ text }}</mark>{% else %}{{ text }}{% endif %}{% endfor %}</li>
+        {% endfor %}
+      </ol>
+    {% else %}
+      <p class="log-empty">{{ t(request, "logs.search.nothing_found") }}</p>
+    {% endif %}
+  </section>
+{% endif %}

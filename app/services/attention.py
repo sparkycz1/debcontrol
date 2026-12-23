@@ -8,7 +8,8 @@ Where the entries come from:
 - each machine's health problems (`app.services.machine_health`): warnings
   and critical ones that are not snoozed. These already cover updates,
   reboots, disks, containers, backups and unreachable machines;
-- endpoint checks that are down, and certificates about to expire
+- endpoint checks that are down, and certificates and domains about to
+  expire
   (`app.services.endpoint_checks`), unless acknowledged;
 - debcontrol itself: a failed automatic backup or a failed upkeep of the
   configuration backups, background jobs that crashed, and forwarded
@@ -214,18 +215,26 @@ def _check_entry(check: EndpointCheck, user: User, now: datetime) -> Entry | Non
             ],
             action=action,
         )
-    if check.cert_expires_at is None:
+    is_domain = check.kind == "domain"
+    expires = check.domain_expires_at if is_domain else check.cert_expires_at
+    if expires is None:
         return None
-    expires = check.cert_expires_at
     expires = expires if expires.tzinfo else expires.replace(tzinfo=UTC)
     if expires > now + timedelta(days=check.cert_warn_days):
         return None
     days = (expires - now).days
-    message = "attention.certificate_expired" if days < 0 else "attention.certificate_expiring"
+    # A domain past its date is a failed check, listed above.
+    message = (
+        "attention.domain_expiring"
+        if is_domain
+        else "attention.certificate_expired"
+        if days < 0
+        else "attention.certificate_expiring"
+    )
     return Entry(
         group=f"check:{check.id}",
         severity="critical" if days < 7 else "warning",
-        category="certificate",
+        category="domain" if is_domain else "certificate",
         title=message,
         targets=[
             Target(

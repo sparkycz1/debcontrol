@@ -19,6 +19,7 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
+from starlette.datastructures import FormData
 
 from app.ai.base import AiProviderError
 from app.ai.config import (
@@ -62,7 +63,7 @@ from app.db.models.role import Permission
 from app.db.models.user import AuthProvider, User
 from app.db.models.webauthn_credential import WebAuthnCredential
 from app.db.session import get_db, release_request_connection
-from app.services import app_update, settings_index, ssh_ca
+from app.services import app_update, power_costs, settings_index, ssh_ca
 from app.services.notifications import send_smtp_message
 from app.services.settings_limits import (
     AUDIT_ACTION_BY_FIELD,
@@ -161,6 +162,7 @@ async def _render_settings(
         ),
         "settings": get_settings(),
         "app_settings": app_settings,
+        "mcp_url": f"{request.base_url}api/mcp",
         "timescaledb": await timescale.describe(db),
         "geoip_database": geoip_database,
         "csrf_token": csrf_token,
@@ -310,6 +312,28 @@ _CHECKS_TAB_RETENTION: tuple[str, ...] = (
 )
 
 
+def _read_electricity(
+    request: Request,
+    form: FormData,
+    values: dict[str, int | bool | str | float | None],
+    errors: list[str],
+) -> None:
+    """The price of electricity and its currency, when the form has them."""
+    raw = form.get("electricity_price")
+    if raw is not None:
+        try:
+            values["electricity_price"] = power_costs.parse_price(str(raw))
+        except ValueError:
+            errors.append(t(request, "settings.checks.electricity.price_invalid"))
+    raw = form.get("electricity_currency")
+    if raw is not None:
+        currency = str(raw).strip()
+        if power_costs.valid_currency(currency):
+            values["electricity_currency"] = currency
+        else:
+            errors.append(t(request, "settings.checks.electricity.currency_invalid"))
+
+
 @router.post("/checks", dependencies=[_manage, Depends(verify_csrf)])
 async def update_checks_tab(request: Request, db: AsyncSession = Depends(get_db)) -> Response:
     """The whole Checks & retention tab in one save — the same ranges as
@@ -320,7 +344,7 @@ async def update_checks_tab(request: Request, db: AsyncSession = Depends(get_db)
     form = await request.form()
     app_settings = await get_or_create_app_settings(db)
     errors: list[str] = []
-    values: dict[str, int | bool | str | None] = {}
+    values: dict[str, int | bool | str | float | None] = {}
     for name, label_key in _CHECKS_TAB_BOUNDED:
         raw = form.get(name)
         if raw is None:
@@ -356,6 +380,7 @@ async def update_checks_tab(request: Request, db: AsyncSession = Depends(get_db)
                 t(request, "settings.checks.connectivity.invalid_target",
                   label=t(request, f"settings.checks.connectivity.{name}"))
             )
+    _read_electricity(request, form, values, errors)
     # Each health warning level must come before its critical one.
     labels = dict(_CHECKS_TAB_BOUNDED)
     merged = {
@@ -388,7 +413,7 @@ async def update_checks_tab(request: Request, db: AsyncSession = Depends(get_db)
     if "monitoring_downsample_after_days" in changed:
         await timescale.apply_policies(db, app_settings.monitoring_downsample_after_days)
 
-    by_action: dict[str, dict[str, int | bool | str | None]] = {}
+    by_action: dict[str, dict[str, int | bool | str | float | None]] = {}
     for field, new_value in changed.items():
         by_action.setdefault(AUDIT_ACTION_BY_FIELD[field], {})[field] = new_value
     for action, details in by_action.items():
@@ -1622,6 +1647,31 @@ async def update_ai_limits(
         details={"daily": daily, "weekly": weekly, "monthly": monthly},
     )
     return RedirectResponse(url="/settings?tab=ai", status_code=status.HTTP_303_SEE_OTHER)
+
+
+@router.post("/external-ai", dependencies=[_manage, Depends(verify_csrf)])
+async def update_external_ai(
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    mcp_enabled: str = Form(""),
+) -> Response:
+    """Whether external AI clients may ask at `/api/mcp`
+    (`app.web.routes.mcp`)."""
+    app_settings = await get_or_create_app_settings(db)
+    enabled = mcp_enabled == "1"
+    if app_settings.mcp_enabled != enabled:
+        app_settings.mcp_enabled = enabled
+        await db.commit()
+        await log_event(
+            db,
+            request=request,
+            action="settings.mcp.update",
+            summary=f"Turned access for external AI clients {'on' if enabled else 'off'}",
+            details={"mcp_enabled": enabled},
+        )
+    return RedirectResponse(
+        url="/settings?tab=ai#external-ai", status_code=status.HTTP_303_SEE_OTHER
+    )
 
 
 @router.post("/fleet-summary", dependencies=[_manage, Depends(verify_csrf)])

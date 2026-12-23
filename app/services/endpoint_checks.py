@@ -29,6 +29,10 @@ at least every `interval_seconds`, and `push_overdue` says when it hasn't —
 `app.tasks.jobs` then records a failure, once per interval, and a single
 missed heartbeat is already an outage (`failures_before_down`).
 
+A **domain** check asks the registry when the name's registration runs out
+(`app.services.domain_expiry`), once a day; it is down when the name is not
+registered, has expired, or when nothing says when it will.
+
 Targets are admin-configured (`machine.manage`) and requested from the
 debcontrol host, the same trust level as a notification webhook URL.
 """
@@ -44,6 +48,8 @@ import ssl
 import time
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from datetime import time as clock
+from typing import Any
 from urllib.parse import urlsplit
 
 import httpx2
@@ -51,7 +57,7 @@ from cryptography import x509
 
 from app.db.models.endpoint_check import EndpointCheck
 from app.db.models.notification_rule import NotificationEventType
-from app.services import acknowledgements, network_probes
+from app.services import acknowledgements, domain_expiry, network_probes
 
 # A single failed probe is often a blip; announce an outage after this many
 # consecutive failures.
@@ -82,6 +88,9 @@ class ProbeResult:
     status_code: int | None = None
     latency_ms: float | None = None
     cert_expires_at: datetime | None = None
+    domain_expires_at: datetime | None = None
+    # A failure that asking once more would not change.
+    is_final: bool = False
 
 
 def parse_tls_target(target: str) -> tuple[str, int]:
@@ -125,6 +134,10 @@ def validate_target(kind: str, target: str) -> str | None:
             return "Invalid port."
         if not host or not 0 < port < 65536:
             return "Invalid host or port."
+        return None
+    if kind == "domain":
+        if domain_expiry.normalize(value) is None:
+            return "A domain check needs a registered domain name, such as example.com."
         return None
     if kind in ("ping", "tcp", "dns", "ssh", "smtp"):
         return network_probes.validate_target(kind, value)
@@ -278,6 +291,46 @@ async def probe_smtp(target: str, timeout_seconds: float, verify: bool = True) -
     )
 
 
+# --- Domain registration --------------------------------------------------------
+
+
+async def probe_domain(check: EndpointCheck, now: datetime) -> ProbeResult:
+    """The registry's date, else the one typed in. While the registry can't
+    be asked, the date known from last time still counts: one bad day at
+    the registry is not an expired domain."""
+    by_hand = (
+        datetime.combine(check.domain_expires_on, clock.min, UTC)
+        if check.domain_expires_on is not None
+        else None
+    )
+    problem = "The registry doesn't publish when this domain expires. Enter the date in the check."
+    try:
+        expires = await domain_expiry.lookup(
+            domain_expiry.normalize(check.target) or "", check.timeout_seconds
+        )
+    except domain_expiry.NotRegisteredError:
+        return ProbeResult(
+            ok=False,
+            error="No such domain is registered. Enter it without www, such as example.com.",
+            is_final=True,
+        )
+    except domain_expiry.DomainLookupError as exc:
+        known = check.domain_expires_at
+        expires = _aware(known) if known is not None else None
+        problem = str(exc)
+    expires = expires or by_hand
+    if expires is None:
+        return ProbeResult(ok=False, error=problem)
+    if expires <= now:
+        return ProbeResult(
+            ok=False,
+            error=f"The registration ran out on {expires:%Y-%m-%d}.",
+            domain_expires_at=expires,
+            is_final=True,
+        )
+    return ProbeResult(ok=True, domain_expires_at=expires)
+
+
 # --- Push (heartbeat) ----------------------------------------------------------
 
 # How late a heartbeat may be before the check is down: a tenth of the
@@ -288,6 +341,23 @@ PUSH_MIN_GRACE_SECONDS = 60
 
 def new_push_token() -> str:
     return secrets.token_urlsafe(24)
+
+
+def update_check(check: EndpointCheck, values: dict[str, Any]) -> bool:
+    """Write the form's (or the API's) `values`; whether it now looks at
+    something else, so that it should be asked right away. What was learned
+    about the previous target is forgotten."""
+    moved = any(getattr(check, name) != values[name] for name in ("kind", "target"))
+    redated = check.domain_expires_on != values["domain_expires_on"]
+    for name, value in values.items():
+        setattr(check, name, value)
+    sync_push_token(check)
+    if moved:
+        check.cert_expires_at = None
+        check.cert_warned_for = None
+    if moved or redated:
+        check.domain_expires_at = None
+    return (moved or redated) and check.kind != "push"
 
 
 def sync_push_token(check: EndpointCheck) -> None:
@@ -497,6 +567,8 @@ async def run_probe(check: EndpointCheck) -> ProbeResult:
         result = await probe_tls(check.target, check.timeout_seconds, check.verify_tls)
     elif check.kind == "smtp":
         result = await probe_smtp(check.target, check.timeout_seconds, check.verify_tls)
+    elif check.kind == "domain":
+        return await probe_domain(check, datetime.now(UTC))
     elif check.kind == "push":
         # Not probed; "Run now" re-evaluates the heartbeat instead.
         result = evaluate_push(check, datetime.now(UTC)) or ProbeResult(
@@ -526,16 +598,19 @@ def apply_result(
 ) -> list[tuple[NotificationEventType, dict[str, str]]]:
     """Store `result` on `check` and return the notification events it
     triggers: ENDPOINT_DOWN on reaching `failures_before_down` consecutive
-    failures, ENDPOINT_RECOVERED on the first success after an announced
-    outage, CERT_EXPIRING once per certificate when it's within
-    `cert_warn_days` of expiry (or already expired)."""
+    failures (or one that is final), ENDPOINT_RECOVERED on the first success after an announced
+    outage, CERT_EXPIRING once per certificate (DOMAIN_EXPIRING once per
+    registration period) when it's within `cert_warn_days` of expiry (or
+    already expired)."""
     check.last_checked_at = now
     check.last_ok = result.ok
     check.last_error = (result.error or None) and result.error[:500]
     check.last_status_code = result.status_code
     check.last_latency_ms = result.latency_ms
     if result.cert_expires_at is not None:
-        check.cert_expires_at = result.cert_expires_at.replace(tzinfo=None)
+        check.cert_expires_at = _aware(result.cert_expires_at)
+    if check.kind == "domain":
+        check.domain_expires_at = result.domain_expires_at
 
     context = {
         "endpoint_name": check.name,
@@ -552,19 +627,27 @@ def apply_result(
         acknowledgements.clear(check)
     else:
         check.consecutive_failures += 1
-        if check.consecutive_failures >= failures_before_down(check) and not check.down_notified:
+        enough = 1 if result.is_final else failures_before_down(check)
+        if check.consecutive_failures >= enough and not check.down_notified:
             check.down_notified = True
             events.append((NotificationEventType.ENDPOINT_DOWN, context))
 
-    expires = check.cert_expires_at
+    expires = check.domain_expires_at if check.kind == "domain" else check.cert_expires_at
     if expires is not None:
-        expires_utc = expires.replace(tzinfo=UTC)
+        expires_utc = _aware(expires)
         days_left = (expires_utc - now).total_seconds() / 86400
-        if days_left <= check.cert_warn_days and check.cert_warned_for != expires:
-            check.cert_warned_for = expires
+        # Both aware: a naive time never equals an aware one, and the warning
+        # would be sent again with every check.
+        warned = check.cert_warned_for
+        if days_left <= check.cert_warn_days and (
+            warned is None or _aware(warned) != expires_utc
+        ):
+            check.cert_warned_for = expires_utc
             events.append(
                 (
-                    NotificationEventType.CERT_EXPIRING,
+                    NotificationEventType.DOMAIN_EXPIRING
+                    if check.kind == "domain"
+                    else NotificationEventType.CERT_EXPIRING,
                     {
                         **context,
                         "days": str(max(0, int(days_left))),

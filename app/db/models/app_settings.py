@@ -28,7 +28,18 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, Boolean, ForeignKey, Integer, LargeBinary, String, Text, false, func
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    Float,
+    ForeignKey,
+    Integer,
+    LargeBinary,
+    String,
+    Text,
+    false,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -443,6 +454,18 @@ class AppSettings(Base):
     # Every how many days; NULL (the default) starts none.
     disk_test_short_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
     disk_test_long_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+    # --- What electricity costs (app.services.power_costs) ---
+    # Per kWh; NULL = no costs are shown, only the energy.
+    electricity_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    electricity_currency: Mapped[str] = mapped_column(
+        String(8), default="", server_default="", nullable=False
+    )
+    # --- External AI clients (app.web.routes.mcp) ---
+    # Whether they may ask at /api/mcp with an API token.
+    mcp_enabled: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false", nullable=False
+    )
 
     # --- Connectivity from the machine itself (app.ssh.connectivity) ---
     # With every monitoring sample: ping to the default gateway and to the

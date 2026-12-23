@@ -117,6 +117,10 @@ def _check_metrics(checks: list[EndpointCheck]) -> list[_Metric]:
         "debcontrol_check_certificate_expiry_timestamp_seconds",
         "When the checked endpoint's TLS certificate expires (Unix time).",
     )
+    domain = _Metric(
+        "debcontrol_check_domain_expiry_timestamp_seconds",
+        "When the checked domain's registration runs out (Unix time).",
+    )
     for check in checks:
         if not check.enabled:
             continue
@@ -129,7 +133,10 @@ def _check_metrics(checks: list[EndpointCheck]) -> list[_Metric]:
         certificate.add(
             labels, int(check.cert_expires_at.timestamp()) if check.cert_expires_at else None
         )
-    return [check_up, latency, certificate]
+        domain.add(
+            labels, int(check.domain_expires_at.timestamp()) if check.domain_expires_at else None
+        )
+    return [check_up, latency, certificate, domain]
 
 
 def render(machines: list[Machine], rows: list[FleetRow], checks: list[EndpointCheck]) -> str:

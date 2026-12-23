@@ -48,7 +48,7 @@
                 {{ ack_badge(request, c) }}
               </td>
               <td class="cell-name"><a href="/checks/{{ c.id }}"><strong>{{ c.name }}</strong></a>{% if c.last_ok is sameas false and c.last_error %}<div class="table-summary">{{ c.last_error }}</div>{% endif %}</td>
-              <td data-label="{{ t(request, 'checks.type') }}"><span class="badge">{{ c.kind | upper }}</span></td>
+              <td data-label="{{ t(request, 'checks.type') }}"><span class="badge">{{ t(request, "checks.kind_domain_name") if c.kind == "domain" else c.kind | upper }}</span></td>
               <td class="cell-truncate" data-label="{{ t(request, 'checks.target') }}" title="{{ c.target }}">
                 {% if c.kind == 'push' %}
                   <span class="table-muted">{{ t_ago(request, "checks.push.last", c.last_push_at) if c.last_push_at else t(request, "checks.push.none_yet") }}</span>
@@ -62,10 +62,11 @@
                 {% if not c.last_status_code and c.last_latency_ms is not number %}—{% endif %}
               </td>
               <td data-label="{{ t(request, 'checks.certificate') }}">
-                {% if c.cert_expires_at %}
-                  {% set days = cert_days(c.cert_expires_at) %}
+                {% set expires_at = c.domain_expires_at if c.kind == 'domain' else c.cert_expires_at %}
+                {% if expires_at %}
+                  {% set days = cert_days(expires_at) %}
                   <span class="badge {{ 'badge-error' if days < 7 else ('badge-warn' if days <= c.cert_warn_days else 'badge-ok') }}"
-                        title="{{ c.cert_expires_at | local_time('%Y-%m-%d %H:%M %Z') }}">
+                        title="{{ expires_at | local_time('%Y-%m-%d %H:%M %Z') }}">
                     {{ t(request, "checks.cert_expired") if days < 0 else t(request, "checks.cert_days", days=days) }}
                   </span>
                 {% else %}—{% endif %}

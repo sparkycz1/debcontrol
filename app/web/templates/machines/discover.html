@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+
+{% block title %}{{ t(request, "network_scan.title") }} — debcontrol{% endblock %}
+{% block main_class %}container-wide{% endblock %}
+
+{% block content %}
+  <p class="hint"><a href="/machines">← {{ t(request, "machines.title") }}</a></p>
+  <div class="page-header">
+    <h1>{{ t(request, "network_scan.title") }}</h1>
+  </div>
+  <p class="hint">{{ t(request, "network_scan.intro") }}</p>
+
+  {% if error %}
+    <div class="alert alert-error" role="alert"><p>{{ error }}</p></div>
+  {% endif %}
+
+  <form method="post" action="/machines/discover" class="form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label for="network">{{ t(request, "network_scan.network") }}</label>
+    <input type="text" id="network" name="network" value="{{ network }}" maxlength="64" required spellcheck="false"
+           placeholder="192.168.1.0/24" list="known-networks" autocomplete="off">
+    <datalist id="known-networks">{% for cidr in suggestions %}<option value="{{ cidr }}"></option>{% endfor %}</datalist>
+    <p class="hint">{{ t(request, "network_scan.network_hint") }}</p>
+    <label for="port">{{ t(request, "network_scan.port") }}</label>
+    <input type="number" id="port" name="port" value="{{ port }}" min="1" max="65535" required>
+    <button type="submit" class="button">{{ t(request, "network_scan.submit") }}</button>
+  </form>
+
+  {% if found is not none %}
+    {% if found %}
+      <h2>{{ t(request, "network_scan.result", network=network, found=found | length, new=found | rejectattr("managed") | list | length) }}</h2>
+      <div class="monitoring-table-wrap table-cards-wrap">
+        <table class="data-table table-cards" id="found-machines">
+          <thead>
+            <tr>
+              <th>{{ t(request, "network_scan.address") }}</th>
+              <th>{{ t(request, "network_scan.name") }}</th>
+              <th>{{ t(request, "network_scan.software") }}</th>
+              <th>{{ t(request, "network_scan.state") }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in found %}
+              <tr>
+                <td data-label="{{ t(request, 'network_scan.address') }}"><code>{{ row.address }}</code></td>
+                <td data-label="{{ t(request, 'network_scan.name') }}">{{ row.name or "—" }}</td>
+                <td data-label="{{ t(request, 'network_scan.software') }}">{{ row.software }}</td>
+                <td data-label="{{ t(request, 'network_scan.state') }}">
+                  {% if row.managed %}
+                    <span class="badge badge-ok">{{ t(request, "network_scan.managed") }}</span>
+                    {% if row.machine_id %}<a href="/machines/{{ row.machine_id }}">{{ row.machine_name }}</a>{% endif %}
+                  {% else %}
+                    <span class="badge badge-warn">{{ t(request, "network_scan.unmanaged") }}</span>
+                    <a class="button log-small-button" href="/machines/new?name={{ row.suggested_name | urlencode }}&amp;ip_address={{ row.address | urlencode }}&amp;port={{ port | urlencode }}">{{ t(request, "network_scan.add") }}</a>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty-state"><p>{{ t(request, "network_scan.nothing", port=port) }}</p></div>
+    {% endif %}
+  {% endif %}
+{% endblock %}

@@ -116,6 +116,8 @@ BOOLEAN_FIELDS: tuple[str, ...] = (
     "health_anomaly_mute_usual",
     # Logins, accounts, timers (app.services.machine_access).
     "access_checks_enabled",
+    # External AI clients at /api/mcp (app.web.routes.mcp).
+    "mcp_enabled",
 )
 
 # A host name or IP address the machines ping or resolve
@@ -139,6 +141,10 @@ RETENTION_FIELDS: tuple[str, ...] = (
     "disk_test_short_days",
     "disk_test_long_days",
 )
+
+# What electricity costs (app.services.power_costs): the price per kWh
+# (`None` = no costs are shown) and the currency written after an amount.
+ELECTRICITY_FIELDS: tuple[str, ...] = ("electricity_price", "electricity_currency")
 
 # A whole number of tokens >= 0, or `None` for unlimited.
 TOKEN_LIMIT_FIELDS: tuple[str, ...] = (
@@ -167,6 +173,9 @@ AUDIT_ACTION_BY_FIELD: dict[str, str] = {
     "ssh_login_retention_days": "settings.access_checks.update",
     "disk_test_short_days": "settings.disk_tests.update",
     "disk_test_long_days": "settings.disk_tests.update",
+    "electricity_price": "settings.electricity.update",
+    "electricity_currency": "settings.electricity.update",
+    "mcp_enabled": "settings.mcp.update",
     "health_anomaly_detection": "settings.health_thresholds.update",
     "health_anomaly_mute_usual": "settings.health_thresholds.update",
     "audit_log_retention_days": "settings.audit_retention.update",

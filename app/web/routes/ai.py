@@ -472,6 +472,8 @@ async def _build_endpoint_check_prompt(
     )
     if check.cert_expires_at:
         prompt += f"Certificate expires: {check.cert_expires_at:%Y-%m-%d}\n"
+    if check.domain_expires_at:
+        prompt += f"Domain registration expires: {check.domain_expires_at:%Y-%m-%d}\n"
     if history.recent_failures:
         prompt += "Recent failures (newest first):\n" + "\n".join(
             f"- {f.checked_at:%Y-%m-%d %H:%M} UTC: "

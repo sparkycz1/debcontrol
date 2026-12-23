@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+
+{% block title %}{{ t(request, "logs.search.title") }} — debcontrol{% endblock %}
+{% block main_class %}container-wide{% endblock %}
+
+{% block content %}
+  <div class="page-header">
+    <h1>{{ t(request, "logs.search.title") }}</h1>
+  </div>
+  <p class="hint">{{ t(request, "logs.search.intro") }}</p>
+
+  <form method="get" action="/logs" class="log-toolbar">
+    <label class="log-field log-field-grow">
+      <span>{{ t(request, "logs.search.text") }}</span>
+      <input type="search" name="q" value="{{ filters.q }}" maxlength="200" spellcheck="false" autofocus>
+    </label>
+    <label class="log-field">
+      <span>{{ t(request, "machine.logs.unit") }}</span>
+      <input type="text" name="unit" value="{{ filters.unit }}" maxlength="200" placeholder="ssh.service" spellcheck="false" class="log-input-short">
+    </label>
+    <label class="log-field">
+      <span>{{ t(request, "machine.logs.priority") }}</span>
+      <select name="priority">
+        <option value="">{{ t(request, "machine.logs.priority_any") }}</option>
+        {% for p in priorities %}
+          <option value="{{ p }}" {% if p == filters.priority %}selected{% endif %}>{{ t(request, "machine.logs.priority." ~ p) }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="log-field">
+      <span>{{ t(request, "logs.search.when") }}</span>
+      <select name="range">
+        {% for key in ranges %}
+          <option value="{{ key }}" {% if key == filters.range %}selected{% endif %}>{{ t(request, "logs.search.range." ~ key) }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    {% if groups %}
+      <label class="log-field">
+        <span>{{ t(request, "machines.table.group") }}</span>
+        <select name="group">
+          <option value="">{{ t(request, "logs.search.all_groups") }}</option>
+          {% for g in groups %}
+            <option value="{{ g.id }}" {% if g.id | string == filters.group %}selected{% endif %}>{{ g.name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+    {% endif %}
+    <label class="log-field log-field-grow">
+      <span>{{ t(request, "logs.search.machines") }}</span>
+      <input type="text" name="machines" value="{{ filters.machines }}" maxlength="500" placeholder="{{ t(request, 'logs.search.machines_placeholder') }}" spellcheck="false">
+    </label>
+    <button type="submit" class="button log-toolbar-button">{{ t(request, "logs.search.submit") }}</button>
+    <details class="log-exact-time" {{ 'open' if filters.start else '' }}>
+      <summary>{{ t(request, "logs.search.exact_time") }}</summary>
+      <div class="log-exact-time-fields">
+        <label class="log-field">
+          <span>{{ t(request, "monitoring.range.from") }}</span>
+          <input type="datetime-local" name="start" value="{{ filters.start }}">
+        </label>
+        <label class="log-field">
+          <span>{{ t(request, "monitoring.range.to") }}</span>
+          <input type="datetime-local" name="end" value="{{ filters.end }}">
+        </label>
+        <p class="hint">{{ t(request, "logs.search.exact_time_hint") }}</p>
+      </div>
+    </details>
+  </form>
+
+  {% if asked and bad_unit %}
+    <div class="alert alert-error" role="alert"><p>{{ t(request, "logs.search.bad_unit") }}</p></div>
+  {% elif asked and empty %}
+    <div class="alert alert-warn"><p>{{ t(request, "logs.search.nothing_asked") }}</p></div>
+  {% elif asked %}
+    <div hx-get="/logs/results?{{ results_query }}" hx-trigger="load" hx-swap="outerHTML">
+      <p class="hint" role="status">{{ t(request, "logs.search.running") }}</p>
+    </div>
+  {% endif %}
+{% endblock %}

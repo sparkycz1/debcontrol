@@ -194,6 +194,16 @@ SECTIONS: tuple[Section, ...] = (
     ),
     Section(
         "checks",
+        "electricity",
+        "settings.checks.electricity.heading",
+        words="power energy cost kwh watt",
+        options=(
+            Option("electricity_price", "settings.checks.electricity.price"),
+            Option("electricity_currency", "settings.checks.electricity.currency"),
+        ),
+    ),
+    Section(
+        "checks",
         "dashboard-trends",
         "settings.checks.category_dashboard",
         words="retention history",
@@ -322,6 +332,13 @@ SECTIONS: tuple[Section, ...] = (
             Option("fleet_summary_frequency", "settings.ai.frequency"),
             Option("fleet_summary_model", "ai.model"),
         ),
+    ),
+    Section(
+        "ai",
+        "external-ai",
+        "settings.mcp.heading",
+        words="mcp model context protocol claude code cursor token",
+        options=(Option("mcp_enabled", "settings.mcp.enabled"),),
     ),
     Section(
         "update",

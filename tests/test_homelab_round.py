@@ -167,19 +167,22 @@ def test_own_sessions_are_hidden_from_the_journal():
     raw = "\n".join(
         [
             "@@SELF 0 172.18.0.5",
-            _entry(SYSLOG_IDENTIFIER="sshd", _PID="100",
-                   MESSAGE="Accepted publickey for root from 172.18.0.5 port 4242 ssh2"),
-            _entry(SYSLOG_IDENTIFIER="sshd", _PID="100",
-                   MESSAGE="pam_unix(sshd:session): session opened for user root"),
-            _entry(SYSLOG_IDENTIFIER="systemd-logind", _PID="1", SESSION_ID="7", LEADER="100",
-                   MESSAGE="New session 7 of user root."),
-            _entry(SYSLOG_IDENTIFIER="systemd", _PID="1", UNIT="session-7.scope",
-                   MESSAGE="Started session-7.scope."),
-            _entry(SYSLOG_IDENTIFIER="systemd", _PID="1", UNIT="user@0.service",
-                   MESSAGE="Started user@0.service."),
-            _entry(SYSLOG_IDENTIFIER="sshd", _PID="200",
-                   MESSAGE="Accepted password for admin from 192.168.1.20 port 5000 ssh2"),
-            _entry(SYSLOG_IDENTIFIER="kernel", PRIORITY="3", MESSAGE="disk error"),
+            # journalctl --reverse: the newest first.
+            *reversed([
+                _entry(SYSLOG_IDENTIFIER="sshd", _PID="100",
+                       MESSAGE="Accepted publickey for root from 172.18.0.5 port 4242 ssh2"),
+                _entry(SYSLOG_IDENTIFIER="sshd", _PID="100",
+                       MESSAGE="pam_unix(sshd:session): session opened for user root"),
+                _entry(SYSLOG_IDENTIFIER="systemd-logind", _PID="1", SESSION_ID="7", LEADER="100",
+                       MESSAGE="New session 7 of user root."),
+                _entry(SYSLOG_IDENTIFIER="systemd", _PID="1", UNIT="session-7.scope",
+                       MESSAGE="Started session-7.scope."),
+                _entry(SYSLOG_IDENTIFIER="systemd", _PID="1", UNIT="user@0.service",
+                       MESSAGE="Started user@0.service."),
+                _entry(SYSLOG_IDENTIFIER="sshd", _PID="200",
+                       MESSAGE="Accepted password for admin from 192.168.1.20 port 5000 ssh2"),
+                _entry(SYSLOG_IDENTIFIER="kernel", PRIORITY="3", MESSAGE="disk error"),
+            ]),
         ]
     )
     entries, uid, address = ssh_logs.parse_journal_json(raw)

@@ -209,6 +209,20 @@
       </div>
     </section>
 
+    <section class="panel-group" id="electricity">
+      <h2>{{ t(request, "settings.checks.electricity.heading") }}</h2>
+      <div class="panel">
+        <label for="electricity_price">{{ t(request, "settings.checks.electricity.price") }}</label>
+        <input type="text" id="electricity_price" name="electricity_price" inputmode="decimal" maxlength="20"
+               value="{{ app_settings.electricity_price if app_settings.electricity_price is not none else '' }}">
+        <p class="hint">{{ t(request, "settings.checks.electricity.price_hint") }} <a href="/health/power">{{ t(request, "power.title") }}</a></p>
+        <label for="electricity_currency">{{ t(request, "settings.checks.electricity.currency") }}</label>
+        <input type="text" id="electricity_currency" name="electricity_currency" maxlength="8"
+               value="{{ app_settings.electricity_currency }}">
+        <p class="hint">{{ t(request, "settings.checks.electricity.currency_hint") }}</p>
+      </div>
+    </section>
+
     <section class="panel-group" id="dashboard-trends">
       <h2>{{ t(request, "settings.checks.category_dashboard") }}</h2>
       <div class="panel">
