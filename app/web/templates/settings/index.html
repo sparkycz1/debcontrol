@@ -36,3 +36,7 @@
     {% include "settings/_general.html" %}
   {% endif %}
 {% endblock %}
+{% block extra_scripts %}
+  {% if active_tab == 'integrations' %}<script src="{{ static_url('js/smtp-encryption.js') }}" defer></script>{% endif %}
+  {% if active_tab == 'ai' %}<script src="{{ static_url('js/model-picker.js') }}" defer></script>{% endif %}
+{% endblock %}

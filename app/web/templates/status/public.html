@@ -24,6 +24,7 @@
     {% endif %}
 
     {% if status.items %}
+      <div class="table-scroll">
       <table class="data-table">
         <thead>
           <tr>
@@ -60,6 +61,7 @@
           {% endfor %}
         </tbody>
       </table>
+      </div>
     {% endif %}
     {% if status.show_history %}
       <p class="hint status-legend">

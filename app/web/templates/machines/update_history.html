@@ -61,7 +61,7 @@
   <h2>{{ t(request, "machine.updates.history") }}</h2>
 
   <form method="get" class="search-form">
-    <select name="status_filter">
+    <select name="status_filter" aria-label="{{ t(request, 'machines.table.status') }}">
       <option value="" {% if not status_filter %}selected{% endif %}>{{ t(request, "audit.search.any_outcome") }}</option>
       {% for s in statuses %}
         <option value="{{ s.value }}" {% if status_filter == s.value %}selected{% endif %}>
@@ -76,14 +76,15 @@
   </form>
 
   {% if runs %}
-    <table class="data-table">
+    <div class="table-scroll table-cards-wrap">
+    <table class="data-table table-cards">
       <thead>
         <tr>
           <th>{{ t(request, "machine.updates.started") }}</th>
           <th>{{ t(request, "machine.updates.strategy") }}</th>
           <th>{{ t(request, "machines.table.status") }}</th>
           <th>{{ t(request, "machine.updates.finished") }}</th>
-          <th></th>
+          <th><span class="visually-hidden">{{ t(request, 'docker.row_menu.heading') }}</span></th>
         </tr>
       </thead>
       <tbody>
@@ -112,6 +113,7 @@
         {% endfor %}
       </tbody>
     </table>
+    </div>
 
     <div class="page-header-actions">
       {% if page > 1 %}

@@ -21,7 +21,7 @@
       id="package-filters"
     >
       <input type="search" name="pkg_q" value="{{ pkg_q }}" placeholder="{{ t(request, 'machine.packages.search_placeholder') }}">
-      <select name="pkg_source">
+      <select name="pkg_source" aria-label="{{ t(request, 'machine.packages.source') }}">
         <option value="" {% if not pkg_source %}selected{% endif %}>{{ t(request, "machine.packages.all_sources") }}</option>
         <option value="apt" {% if pkg_source == 'apt' %}selected{% endif %}>apt</option>
         <option value="flatpak" {% if pkg_source == 'flatpak' %}selected{% endif %}>flatpak</option>
@@ -52,7 +52,7 @@
             <th>{{ t(request, "machine.packages.package") }}</th>
             <th>{{ t(request, "machine.packages.version") }}</th>
             <th>{{ t(request, "machine.packages.source") }}</th>
-            <th></th>
+            <th><span class="visually-hidden">{{ t(request, 'docker.row_menu.heading') }}</span></th>
           </tr>
         </thead>
         <tbody>

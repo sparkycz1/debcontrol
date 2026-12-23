@@ -303,6 +303,7 @@ SECTIONS: tuple[Section, ...] = (
         options=(
             Option("oidc_provider_name", "settings.integrations.provider_name"),
             Option("oidc_issuer_url", "settings.integrations.issuer_url"),
+            Option("oidc_expected_issuer", "settings.integrations.expected_issuer"),
             Option("oidc_client_id", "settings.integrations.client_id"),
             Option("oidc_client_secret", "settings.integrations.client_secret"),
             Option("oidc_username_claim", "settings.integrations.username_claim"),

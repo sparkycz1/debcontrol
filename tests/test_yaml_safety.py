@@ -38,3 +38,11 @@ def test_normal_documents_and_aliases() -> None:
 def test_compose_check_refuses_deep_nesting() -> None:
     with pytest.raises(DockerCommandError, match="not valid YAML"):
         validate_compose("services:\n  a: " + "[" * 200 + "\n")
+
+
+@pytest.mark.parametrize(
+    "text", ["2026-13-45", "a: 2026-02-30 10:00:00", "!!timestamp x", "!!int x", "!!float ''"]
+)
+def test_an_impossible_value_is_a_yaml_error(text: str) -> None:
+    with pytest.raises(yaml.YAMLError, match="not valid"):
+        yaml_safety.load(text)

@@ -578,6 +578,9 @@ class AppSettings(Base):
     # --- OIDC login (app.auth.oidc) ---
     oidc_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     oidc_issuer_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # The `issuer` the provider's discovery document names, when that is not
+    # the address above (Azure AD B2C, for one). Empty: they are the same.
+    oidc_expected_issuer: Mapped[str | None] = mapped_column(String(500), nullable=True)
     oidc_client_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     oidc_client_secret_encrypted: Mapped[bytes | None] = mapped_column(
         LargeBinary, nullable=True

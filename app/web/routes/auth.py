@@ -18,6 +18,9 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from urllib.parse import quote
 
+from authlib.integrations.base_client import (  # type: ignore[attr-defined]  # not in the stubs yet
+    MismatchingIssuerError,  # ty: ignore[missing-module-member]
+)
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
 from sqlalchemy import delete, select
@@ -735,6 +738,20 @@ async def oidc_login(request: Request, db: AsyncSession = Depends(get_db)) -> Re
     except OidcNotConfiguredError:
         return RedirectResponse(
             url="/login?oidc_error=not_configured", status_code=status.HTTP_303_SEE_OTHER
+        )
+    except MismatchingIssuerError:
+        await log_event(
+            db,
+            request=request,
+            action="user.login",
+            summary=(
+                "OIDC login couldn't start: the provider reports a different issuer than "
+                "the one in Settings (Settings → Integrations → OIDC → Test says which)"
+            ),
+            outcome=AuditOutcome.DENIED,
+        )
+        return RedirectResponse(
+            url="/login?oidc_error=discovery_failed", status_code=status.HTTP_303_SEE_OTHER
         )
     except Exception:
         # Most commonly a bad Issuer URL (a discovery document that 404s or

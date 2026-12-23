@@ -18,7 +18,8 @@
   {% endif %}
 
   {% if logs %}
-    <table class="data-table">
+    <div class="table-scroll table-cards-wrap">
+    <table class="data-table table-cards">
       <thead>
         <tr>
           <th>{{ t(request, "notifications.history.table.sent_at") }}</th>
@@ -57,6 +58,7 @@
         {% endfor %}
       </tbody>
     </table>
+    </div>
   {% else %}
     <div class="empty-state"><p>{{ t(request, "notifications.history.empty") }}</p></div>
   {% endif %}

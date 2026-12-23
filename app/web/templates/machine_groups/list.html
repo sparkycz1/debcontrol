@@ -22,13 +22,14 @@
       <p>{{ t(request, "groups.empty.no_match", query=(q | e)) | safe }}</p>
     </div>
   {% else %}
-    <table class="data-table">
+    <div class="table-scroll table-cards-wrap">
+    <table class="data-table table-cards">
       <thead>
         <tr>
           <th>{{ t(request, "roles.table.name") }}</th>
           <th>{{ t(request, "roles.table.description") }}</th>
           <th>{{ t(request, "nav.machines") }}</th>
-          <th></th>
+          <th><span class="visually-hidden">{{ t(request, 'docker.row_menu.heading') }}</span></th>
         </tr>
       </thead>
       <tbody>
@@ -50,6 +51,7 @@
         {% endfor %}
       </tbody>
     </table>
+    </div>
   {% endif %}
 
   {% if not groups and not q %}

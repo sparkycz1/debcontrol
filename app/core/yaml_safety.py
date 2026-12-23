@@ -31,4 +31,9 @@ def load(text: str, *, allow_aliases: bool = True, max_depth: int = MAX_DEPTH) -
             depth -= 1
         elif not allow_aliases and isinstance(event, yaml.AliasEvent):
             raise yaml.YAMLError("YAML aliases (*name) aren't supported here.")
-    return yaml.safe_load(text)
+    try:
+        return yaml.safe_load(text)
+    except (ArithmeticError, AttributeError, LookupError, TypeError, ValueError) as exc:
+        # PyYAML converts a value that looks like a date or a number (or has
+        # an explicit !!timestamp, !!int, ... tag) without checking it.
+        raise yaml.YAMLError(f"A value in the YAML is not valid: {exc}") from exc

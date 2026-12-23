@@ -10,6 +10,10 @@ own content, a POST handler redirects back to *its own* tab (not always
 from __future__ import annotations
 
 import re
+from typing import Any
+
+import httpx2
+import pytest
 
 
 def _tabnav_html(page_text: str) -> str:
@@ -213,6 +217,7 @@ async def test_saving_oidc_provider_name_persists(client, db_session_factory):
         data={
             "csrf_token": csrf_token,
             "oidc_provider_name": "Entra ID",
+            "oidc_expected_issuer": " https://login.example.com/abc/v2.0 ",
             "oidc_username_claim": "preferred_username",
             "oidc_scopes": "openid profile",
         },
@@ -223,6 +228,7 @@ async def test_saving_oidc_provider_name_persists(client, db_session_factory):
         result = await db.execute(select(AppSettings))
         app_settings = result.scalar_one()
         assert app_settings.oidc_provider_name == "Entra ID"
+        assert app_settings.oidc_expected_issuer == "https://login.example.com/abc/v2.0"
 
     response = await client.get("/settings?tab=integrations")
     assert 'value="Entra ID"' in response.text
@@ -247,6 +253,94 @@ async def test_login_button_shows_the_configured_oidc_provider_name(
     response = await anonymous_client.get("/login")
     assert "Log in with Entra ID" in response.text
     assert "Log in with OIDC" not in response.text
+
+
+def _serve_discovery(monkeypatch: pytest.MonkeyPatch, issuer: str) -> None:
+    """The provider at idp.example.com answers with a discovery document
+    whose `issuer` is `issuer`."""
+    document = {
+        "issuer": issuer,
+        "authorization_endpoint": "https://idp.example.com/authorize",
+        "token_endpoint": "https://idp.example.com/token",
+        "jwks_uri": "https://idp.example.com/jwks",
+    }
+
+    send = httpx2.AsyncClient.send
+
+    async def answer(
+        self: httpx2.AsyncClient, request: httpx2.Request, **kwargs: Any
+    ) -> httpx2.Response:
+        if request.url.host != "idp.example.com":  # the test's own client
+            return await send(self, request, **kwargs)
+        return httpx2.Response(200, json=document, request=request)
+
+    monkeypatch.setattr(httpx2.AsyncClient, "send", answer)
+
+
+@pytest.mark.parametrize(
+    ("issuer", "expected", "accepted"),
+    [
+        ("https://idp.example.com", None, True),
+        ("https://idp.example.com/", None, True),
+        ("http://idp.example.com", None, False),
+        ("https://other.example.com", None, False),
+        ("https://other.example.com", "https://other.example.com", True),
+        ("https://idp.example.com", "https://other.example.com", False),
+    ],
+)
+async def test_oidc_test_reports_another_issuer_than_the_configured_one(
+    monkeypatch: pytest.MonkeyPatch, issuer: str, expected: str | None, accepted: bool
+) -> None:
+    from app.auth.oidc import check_discovery
+    from app.db.models.app_settings import AppSettings
+
+    _serve_discovery(monkeypatch, issuer)
+    app_settings = AppSettings(
+        oidc_issuer_url="https://idp.example.com",
+        oidc_expected_issuer=expected,
+        oidc_client_id="client-id",
+    )
+
+    if accepted:
+        assert await check_discovery(app_settings) == issuer
+    else:
+        with pytest.raises(ValueError, match="calls itself"):
+            await check_discovery(app_settings)
+
+
+@pytest.mark.parametrize("expected", ["http://idp.example.com", None])
+async def test_oidc_login_needs_the_issuer_the_provider_reports(
+    anonymous_client: httpx2.AsyncClient,
+    db_session_factory: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    expected: str | None,
+) -> None:
+    from sqlalchemy import select
+
+    from app.db.models.app_settings import AppSettings
+    from app.db.models.audit_log import AuditLogEntry
+
+    async with db_session_factory() as db:
+        db.add(
+            AppSettings(
+                oidc_enabled=True,
+                oidc_issuer_url="https://idp.example.com",
+                oidc_expected_issuer=expected,
+                oidc_client_id="client-id",
+            )
+        )
+        await db.commit()
+
+    _serve_discovery(monkeypatch, "http://idp.example.com")
+    response = await anonymous_client.get("/auth/oidc/login", follow_redirects=False)
+
+    if expected:
+        assert response.headers["location"].startswith("https://idp.example.com/authorize?")
+        return
+    assert response.headers["location"] == "/login?oidc_error=discovery_failed"
+    async with db_session_factory() as db:
+        entry = (await db.scalars(select(AuditLogEntry))).one()
+    assert "different issuer" in entry.summary
 
 
 async def test_saving_ai_limits_redirects_back_to_ai_tab(client):

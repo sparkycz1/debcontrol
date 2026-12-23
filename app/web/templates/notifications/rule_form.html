@@ -336,3 +336,8 @@
     {% endif %}
   </form>
 {% endblock %}
+{% block extra_scripts %}
+  <script src="{{ static_url('js/checklist-filter.js') }}" defer></script>
+  <script src="{{ static_url('js/notification-conditions.js') }}" defer></script>
+  <script src="{{ static_url('js/notification-delivery.js') }}" defer></script>
+{% endblock %}

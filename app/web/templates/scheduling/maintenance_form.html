@@ -81,3 +81,6 @@
     <a class="button button-secondary" href="/scheduling/maintenance">{{ t(request, "common.cancel") }}</a>
   </form>
 {% endblock %}
+{% block extra_scripts %}
+  <script src="{{ static_url('js/checklist-filter.js') }}" defer></script>
+{% endblock %}

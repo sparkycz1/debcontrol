@@ -50,7 +50,7 @@
       <label for="auth_provider">{{ t(request, "users.table.login_method") }}</label>
       <select id="auth_provider" name="auth_provider" required>
         {% for provider in auth_providers %}
-          <option value="{{ provider.value }}" {{ 'selected' if provider == target_user.auth_provider else '' }}>{{ provider.value }}</option>
+          <option value="{{ provider.value }}" {{ 'selected' if provider == target_user.auth_provider else '' }}>{{ t(request, 'users.provider.' ~ provider.value) }}</option>
         {% endfor %}
       </select>
 
@@ -114,9 +114,10 @@
 
     {% set active_grants = temporary_grants | selectattr('is_active') | list %}
     {% if active_grants %}
-      <table class="data-table">
+      <div class="table-scroll table-cards-wrap">
+      <table class="data-table table-cards">
         <thead>
-          <tr><th>{{ t(request, "users.edit.permission_col") }}</th><th>{{ t(request, "users.edit.granted_by") }}</th><th>{{ t(request, "users.edit.expires") }}</th><th></th></tr>
+          <tr><th>{{ t(request, "users.edit.permission_col") }}</th><th>{{ t(request, "users.edit.granted_by") }}</th><th>{{ t(request, "users.edit.expires") }}</th><th><span class="visually-hidden">{{ t(request, 'docker.row_menu.heading') }}</span></th></tr>
         </thead>
         <tbody>
           {% for grant in active_grants %}
@@ -136,6 +137,7 @@
           {% endfor %}
         </tbody>
       </table>
+      </div>
     {% else %}
       <p class="hint">{{ t(request, "users.edit.no_active_grants") }}</p>
     {% endif %}
@@ -158,7 +160,8 @@
     {% if temporary_grants | rejectattr('is_active') | list %}
       <details class="stack-gap">
         <summary>{{ t(request, "users.edit.history") }}</summary>
-        <table class="data-table">
+        <div class="table-scroll table-cards-wrap">
+        <table class="data-table table-cards">
           <thead>
             <tr><th>{{ t(request, "users.edit.permission_col") }}</th><th>{{ t(request, "users.edit.granted_by") }}</th><th>{{ t(request, "users.edit.granted") }}</th><th>{{ t(request, "users.edit.ended") }}</th></tr>
           </thead>
@@ -179,6 +182,7 @@
             {% endfor %}
           </tbody>
         </table>
+        </div>
       </details>
     {% endif %}
   </section>

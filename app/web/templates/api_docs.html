@@ -12,7 +12,7 @@
   </div>
   <p class="hint">
     {{ t(request, "api_docs.hint_before") | safe }}
-    <strong>{{ t(request, "api_docs.authorize") }}</strong>{{ t(request, "api_docs.hint_middle") }}
+    <strong>{{ t(request, "api_docs.authorize") }}</strong> {{ t(request, "api_docs.hint_middle") }}
     <a href="/account">{{ t(request, "account.title") }}</a>{{ t(request, "api_docs.hint_after") }}
     <a href="https://github.com/sparkycz1/debcontrol/wiki/REST-API">{{ t(request, "api_docs.architecture_link") }}</a>{{ t(request, "api_docs.hint_final") }}
   </p>
@@ -20,7 +20,6 @@
 {% endblock %}
 
 {% block extra_scripts %}
-  <script src="{{ static_url('js/swagger-ui-bundle.js') }}"></script>
-  <script src="{{ static_url('js/swagger-ui-standalone-preset.js') }}"></script>
+  <script src="{{ static_url('js/swagger-ui-bundle.js') }}" defer></script>
   <script src="{{ static_url('js/swagger-init.js') }}" defer></script>
 {% endblock %}

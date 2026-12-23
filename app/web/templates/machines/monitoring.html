@@ -284,8 +284,8 @@
         {% for group in interfaces %}
           <details class="netif-group" {% if group.kind != 'virtual' %}open{% endif %}>
             <summary>{{ t(request, "network.kind." ~ group.kind) }} ({{ group.total }})</summary>
-            <div class="table-scroll">
-              <table class="data-table data-table-compact">
+            <div class="table-scroll table-cards-wrap">
+              <table class="data-table table-cards data-table-compact">
                 <thead>
                   <tr>
                     <th>{{ t(request, "monitoring.interfaces.name") }}</th>
@@ -348,8 +348,8 @@
           </div>
         </header>
         {% if machine.smart_devices %}
-          <div class="monitoring-table-wrap">
-            <table class="data-table" id="smart-table">
+          <div class="monitoring-table-wrap table-cards-wrap">
+            <table class="data-table table-cards" id="smart-table">
               <thead>
                 <tr>
                   <th data-sort="text">{{ t(request, "monitoring.smart.device") }}</th>
@@ -407,7 +407,8 @@
                 </div>
                 {% if d.attributes %}
                   {% set has_normalized = d.attributes | selectattr('value', 'number') | list %}
-                  <table class="data-table">
+                  <div class="table-scroll table-cards-wrap">
+                  <table class="data-table table-cards">
                     <thead>
                       <tr>
                         {% if has_normalized %}<th>ID</th>{% endif %}
@@ -435,6 +436,7 @@
                       {% endfor %}
                     </tbody>
                   </table>
+                  </div>
                 {% else %}
                   <p class="hint">{{ t(request, "monitoring.smart.no_attributes") }}</p>
                 {% endif %}
@@ -486,8 +488,8 @@
         {% set show_cpu_peak = services | selectattr('cpu_percent_peak', 'number') | list %}
         {% set show_mem = services | selectattr('memory_bytes', 'number') | list %}
         {% set show_mem_peak = services | selectattr('memory_peak_bytes', 'number') | list %}
-        <div class="monitoring-table-wrap">
-          <table class="data-table" id="services-table">
+        <div class="monitoring-table-wrap table-cards-wrap">
+          <table class="data-table table-cards" id="services-table">
             <thead>
               <tr>
                 <th data-sort="text">{{ t(request, "monitoring.services.name") }}</th>

@@ -68,7 +68,9 @@ async def test_empty_pages_say_what_they_are_for(client: AsyncClient) -> None:
 def test_czech_uses_one_form_of_address_and_one_word_for_a_machine() -> None:
     informal = re.compile(
         r"\b(můžeš|musíš|chceš|máš|budeš|jsi|tvůj|tvoje|tvé|tvou|tebe|tobě|zadej|vyber|klikni|"
-        r"zkus|zkontroluj|použij|přidej|napiš|potvrď|vlož|spusť|ulož|sám/sama)\b",
+        r"zkus|zkontroluj|použij|přidej|napiš|potvrď|vlož|spusť|ulož|sám/sama|"
+        r"pojmenuj|přeřaď|upřednostni|vrať|přečti|zeptej|zaškrtni|zaregistruj|čti|požádej|"
+        r"postupuj|nepotvrzuj|nastav|změň|smaž|otevři|zapni|vypni|počkej|vyplň|doplň)\b",
         re.IGNORECASE,
     )
     other_word = re.compile(r"\b(stroj\w*|mašin\w*)\b", re.IGNORECASE)

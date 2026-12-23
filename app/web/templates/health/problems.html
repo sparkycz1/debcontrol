@@ -31,8 +31,8 @@
   <section class="panel">
     <h2>{{ t(request, "background_problems.open_heading", count=open_count) }}</h2>
     {% if rows %}
-      <div class="monitoring-table-wrap">
-        <table class="data-table">
+      <div class="monitoring-table-wrap table-cards-wrap">
+        <table class="data-table table-cards">
           <thead>
             <tr>
               <th>{{ t(request, "background_problems.col.state") }}</th>

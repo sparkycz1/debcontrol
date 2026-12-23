@@ -18,8 +18,8 @@
       <span class="badge badge-warn">{{ t(request, "firewall.protection.off") }}: {{ counts.off }}</span>
       <span class="badge">{{ t(request, "firewall.protection.unknown") }}: {{ counts.unknown }}</span>
     </p>
-    <div class="monitoring-table-wrap">
-      <table class="data-table" id="firewall-table">
+    <div class="monitoring-table-wrap table-cards-wrap">
+      <table class="data-table table-cards" id="firewall-table">
         <thead>
           <tr>
             <th data-sort="text">{{ t(request, "machines.table.name") }}</th>
@@ -52,8 +52,8 @@
 
     <h2>{{ t(request, "firewall.recent_bans") }}</h2>
     {% if bans %}
-      <div class="monitoring-table-wrap">
-        <table class="data-table" id="fleet-bans">
+      <div class="monitoring-table-wrap table-cards-wrap">
+        <table class="data-table table-cards" id="fleet-bans">
           <thead>
             <tr>
               <th>{{ t(request, "firewall.ban_since") }}</th>

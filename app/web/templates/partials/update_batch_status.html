@@ -11,14 +11,15 @@
   <p>{{ batch_progress(request, counts) }}
     {% if rollout_mode and rollout_mode != 'all_at_once' %} · {{ t(request, "rollout." ~ rollout_mode) }}{% endif %}
   </p>
-  <table class="data-table">
+  <div class="table-scroll table-cards-wrap">
+  <table class="data-table table-cards">
     <thead>
       <tr>
         <th>{{ t(request, "nav.machines") }}</th>
         <th>{{ t(request, "machine.updates.strategy") }}</th>
         <th>{{ t(request, "machines.table.status") }}</th>
         <th>{{ t(request, "machine.updates.finished") }}</th>
-        <th></th>
+        <th><span class="visually-hidden">{{ t(request, 'docker.row_menu.heading') }}</span></th>
       </tr>
     </thead>
     <tbody>
@@ -45,6 +46,7 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
   {% if can_retry %}
     <form method="post" action="/machine-groups/batches/{{ batch_id }}/retry" class="form"
           data-confirm="{{ t(request, 'batches.retry_confirm', count=counts.failed) }}">

@@ -90,8 +90,8 @@
                placeholder="{{ t(request, 'monitoring.filter_placeholder') }}" aria-label="{{ t(request, 'monitoring.filter_placeholder') }}">
       </div>
       {% if machine.pve_guests %}
-        <div class="table-scroll">
-          <table class="data-table" id="pve-guests">
+        <div class="table-scroll table-cards-wrap">
+          <table class="data-table table-cards" id="pve-guests">
             <thead>
               <tr>
                 <th data-sort="number">ID</th>
@@ -184,8 +184,8 @@
   {% if machine.zfs_pools %}
     <section class="panel">
       <h2>{{ t(request, "proxmox.zfs_pools") }}</h2>
-      <div class="table-scroll">
-        <table class="data-table">
+      <div class="table-scroll table-cards-wrap">
+        <table class="data-table table-cards">
           <thead>
             <tr>
               <th>{{ t(request, "proxmox.pool") }}</th>
@@ -219,8 +219,8 @@
   {% if machine.pve_storage %}
     <section class="panel">
       <h2>{{ t(request, "proxmox.storage") }}</h2>
-      <div class="table-scroll">
-        <table class="data-table">
+      <div class="table-scroll table-cards-wrap">
+        <table class="data-table table-cards">
           <thead>
             <tr>
               <th>{{ t(request, "proxmox.name") }}</th>
@@ -295,8 +295,8 @@
 
       <h3>{{ t(request, "proxmox.backup_jobs") }}</h3>
       {% if backups.jobs %}
-        <div class="table-scroll">
-          <table class="data-table">
+        <div class="table-scroll table-cards-wrap">
+          <table class="data-table table-cards">
             <thead>
               <tr>
                 <th>{{ t(request, "proxmox.schedule") }}</th>
@@ -325,8 +325,8 @@
 
       <h3>{{ t(request, "proxmox.recent_backups") }}</h3>
       {% if backups.tasks %}
-        <div class="table-scroll">
-          <table class="data-table">
+        <div class="table-scroll table-cards-wrap">
+          <table class="data-table table-cards">
             <thead>
               <tr>
                 <th>{{ t(request, "proxmox.started") }}</th>
@@ -387,8 +387,8 @@
     <section class="panel">
       <h2>{{ t(request, "proxmox.failed_tasks") }}</h2>
       <p class="hint">{{ t(request, "proxmox.failed_tasks_hint", days=failed_task_days) }}</p>
-      <div class="table-scroll">
-        <table class="data-table">
+      <div class="table-scroll table-cards-wrap">
+        <table class="data-table table-cards">
           <thead><tr><th>{{ t(request, "proxmox.started") }}</th><th>{{ t(request, "proxmox.type") }}</th><th>ID</th><th>{{ t(request, "proxmox.result") }}</th></tr></thead>
           <tbody>
             {% for task in failed_tasks %}
@@ -436,8 +436,8 @@
       {% set job_rows = [] %}
       {% for kind in ('gc', 'verify', 'sync', 'prune') %}{% for j in pbs[kind] %}{% set _ = job_rows.append((kind, j)) %}{% endfor %}{% endfor %}
       {% if job_rows %}
-        <div class="table-scroll">
-          <table class="data-table">
+        <div class="table-scroll table-cards-wrap">
+          <table class="data-table table-cards">
             <thead><tr><th>{{ t(request, "proxmox.type") }}</th><th>{{ t(request, "proxmox.pbs.store") }}</th><th>{{ t(request, "proxmox.schedule") }}</th><th>{{ t(request, "proxmox.pbs.last_run") }}</th><th>{{ t(request, "proxmox.next_run") }}</th></tr></thead>
             <tbody>
               {% for kind, j in job_rows %}
@@ -468,8 +468,8 @@
           <input type="search" class="chart-filter" data-table-filter="pbs-groups"
                  placeholder="{{ t(request, 'monitoring.filter_placeholder') }}" aria-label="{{ t(request, 'monitoring.filter_placeholder') }}">
         </div>
-        <div class="table-scroll">
-          <table class="data-table" id="pbs-groups">
+        <div class="table-scroll table-cards-wrap">
+          <table class="data-table table-cards" id="pbs-groups">
             <thead><tr><th data-sort="text">{{ t(request, "proxmox.pbs.store") }}</th><th data-sort="text">{{ t(request, "proxmox.pbs.group") }}</th><th data-sort="number">{{ t(request, "proxmox.pbs.last_backup") }}</th><th data-sort="number">{{ t(request, "proxmox.pbs.snapshots") }}</th></tr></thead>
             <tbody>
               {% for store, groups in pbs.groups.items() %}
@@ -495,8 +495,8 @@
     {% if pbs.tasks %}
       <section class="panel">
         <h2>{{ t(request, "proxmox.pbs.tasks") }}</h2>
-        <div class="table-scroll">
-          <table class="data-table">
+        <div class="table-scroll table-cards-wrap">
+          <table class="data-table table-cards">
             <thead><tr><th>{{ t(request, "proxmox.started") }}</th><th>{{ t(request, "proxmox.duration") }}</th><th>{{ t(request, "proxmox.type") }}</th><th>ID</th><th>{{ t(request, "proxmox.result") }}</th></tr></thead>
             <tbody>
               {% for task in pbs.tasks %}

@@ -64,13 +64,14 @@
   <section class="panel">
     <h2>{{ t(request, "health.snoozed_heading") }}</h2>
     {% if snoozes %}
-      <table class="data-table">
+      <div class="table-scroll table-cards-wrap">
+      <table class="data-table table-cards">
         <thead><tr>
           <th>{{ t(request, "machines.table.name") }}</th>
           <th>{{ t(request, "health.panel.problem") }}</th>
           <th>{{ t(request, "health.snoozed_until") }}</th>
           <th>{{ t(request, "health.snoozed_by") }}</th>
-          {% if can_manage %}<th></th>{% endif %}
+          {% if can_manage %}<th><span class="visually-hidden">{{ t(request, 'docker.row_menu.heading') }}</span></th>{% endif %}
         </tr></thead>
         <tbody>
           {% for machine, snooze, finding in snoozes %}
@@ -95,6 +96,7 @@
           {% endfor %}
         </tbody>
       </table>
+      </div>
     {% else %}
       <p class="hint">{{ t(request, "health.no_snoozes") }}</p>
     {% endif %}

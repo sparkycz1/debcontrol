@@ -23,7 +23,6 @@ _VENDORED = {
     "xterm-addon-fit.min.js",
     "xterm-addon-webgl.min.js",
     "swagger-ui-bundle.js",
-    "swagger-ui-standalone-preset.js",
 }
 _SINKS = re.compile(
     r"\.innerHTML\s*=|\.outerHTML\s*=|insertAdjacentHTML|document\.write|"

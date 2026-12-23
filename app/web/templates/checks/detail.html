@@ -106,6 +106,7 @@ curl -fsS -m 10 "{{ push_url }}?status=down&amp;msg=disk+full"</pre>
     <section class="panel">
       <h2>{{ t(request, "checks.history.recent_failures") }}</h2>
       {% if history.recent_failures %}
+        <div class="table-scroll">
         <table class="data-table">
           <thead><tr><th>{{ t(request, "checks.history.when") }}</th><th>{{ t(request, "checks.response") }}</th><th>{{ t(request, "checks.history.error") }}</th></tr></thead>
           <tbody>
@@ -118,6 +119,7 @@ curl -fsS -m 10 "{{ push_url }}?status=down&amp;msg=disk+full"</pre>
             {% endfor %}
           </tbody>
         </table>
+        </div>
       {% else %}
         <p class="hint">{{ t(request, "checks.history.no_failures") }}</p>
       {% endif %}

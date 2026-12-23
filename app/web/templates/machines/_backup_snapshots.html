@@ -2,8 +2,8 @@
 {% if error %}
   <div class="alert alert-error" role="alert"><p>{{ error }}</p></div>
 {% elif snapshots %}
-  <div class="monitoring-table-wrap">
-    <table class="data-table" id="config-backup-snapshots-table">
+  <div class="monitoring-table-wrap table-cards-wrap">
+    <table class="data-table table-cards" id="config-backup-snapshots-table">
       <thead>
         <tr>
           <th>{{ t(request, "config_backup.snapshot") }}</th>

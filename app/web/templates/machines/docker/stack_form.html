@@ -303,7 +303,7 @@
             <th>{{ t(request, "docker.stack.version_deployed") }}</th>
             <th>{{ t(request, "docker.stack.version_by") }}</th>
             <th>{{ t(request, "docker.stack.version_what") }}</th>
-            <th></th>
+            <th><span class="visually-hidden">{{ t(request, 'docker.row_menu.heading') }}</span></th>
           </tr></thead>
           <tbody>
           {% for v in versions %}

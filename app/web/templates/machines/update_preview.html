@@ -23,6 +23,7 @@
             {{ t(request, "machine.preview.to_remove_warning") | safe }}
           </p>
         </div>
+        <div class="table-scroll">
         <table class="data-table">
           <thead>
             <tr><th>{{ t(request, "machine.packages.package") }}</th><th>{{ t(request, "machine.preview.installed_version") }}</th></tr>
@@ -33,6 +34,7 @@
             {% endfor %}
           </tbody>
         </table>
+        </div>
       {% else %}
         <p class="hint">{{ t(request, "machine.preview.nothing_removed") }}</p>
       {% endif %}
@@ -41,6 +43,7 @@
     <section class="panel">
       <h2>{{ t(request, "machine.preview.to_install_heading", count=(to_install_or_upgrade|length)) }}</h2>
       {% if to_install_or_upgrade %}
+        <div class="table-scroll">
         <table class="data-table">
           <thead>
             <tr><th>{{ t(request, "machine.packages.package") }}</th><th>{{ t(request, "machine.preview.current_version") }}</th><th>{{ t(request, "machine.preview.new_version") }}</th></tr>
@@ -55,6 +58,7 @@
             {% endfor %}
           </tbody>
         </table>
+        </div>
       {% else %}
         <p class="hint">{{ t(request, "machine.preview.nothing_installed") }}</p>
       {% endif %}

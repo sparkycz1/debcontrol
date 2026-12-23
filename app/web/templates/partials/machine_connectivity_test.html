@@ -5,6 +5,7 @@
   <div class="alert alert-error" role="alert"><p>{{ answer.error }}</p></div>
 {% else %}
   {% set s = live_settings %}
+  <div class="table-scroll">
   <table class="data-table data-table-compact">
     <thead><tr><th>{{ t(request, "connectivity.check") }}</th><th>{{ t(request, "connectivity.target") }}</th><th>{{ t(request, "connectivity.result") }}</th></tr></thead>
     <tbody>
@@ -51,5 +52,6 @@
       </tr>
     </tbody>
   </table>
+  </div>
   <p class="hint">{{ t(request, "connectivity.done") }}</p>
 {% endif %}

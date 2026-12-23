@@ -43,7 +43,7 @@
   <form method="get" class="search-form">
     <input type="search" name="q" value="{{ q }}"
            placeholder="{{ t(request, 'audit.search.placeholder') }}">
-    <select name="outcome">
+    <select name="outcome" aria-label="{{ t(request, 'audit.table.outcome') }}">
       <option value="" {% if not outcome %}selected{% endif %}>{{ t(request, "audit.search.any_outcome") }}</option>
       {% for o in outcomes %}
         <option value="{{ o.value }}" {% if outcome == o.value %}selected{% endif %}>
@@ -82,8 +82,8 @@
   {% endif %}
 
   {% if entries %}
-    <div class="table-scroll">
-    <table class="data-table">
+    <div class="table-scroll table-cards-wrap">
+    <table class="data-table table-cards">
       <thead>
         <tr>
           <th>{{ t(request, "audit.table.time") }}</th>

@@ -51,6 +51,11 @@ def _build_client(app_settings: AppSettings) -> Any:
         if app_settings.oidc_client_secret_encrypted
         else None
     )
+    # Authlib refuses a discovery document of another issuer than the one its
+    # address stands for, unless it is told which to expect.
+    extra: dict[str, Any] = {}
+    if app_settings.oidc_expected_issuer:
+        extra["issuer"] = app_settings.oidc_expected_issuer
     oauth = OAuth()
     oauth.register(
         name=_CLIENT_NAME,
@@ -60,6 +65,7 @@ def _build_client(app_settings: AppSettings) -> Any:
             f"{app_settings.oidc_issuer_url.rstrip('/')}/.well-known/openid-configuration"
         ),
         client_kwargs={"scope": app_settings.oidc_scopes},
+        **extra,
     )
     return getattr(oauth, _CLIENT_NAME)
 
@@ -87,8 +93,9 @@ async def check_discovery(app_settings: AppSettings) -> str:
     """Settings → Integrations → OIDC "Test": fetch the provider's discovery
     document and check it is one — the step every login starts with.
     Returns the issuer it reports; raises `OidcNotConfiguredError` (not
-    configured) or `ValueError` (unreachable or not a discovery document)
-    with the reason. Uses the *saved* settings, so save first."""
+    configured) or `ValueError` (unreachable, not a discovery document, or
+    one of another issuer) with the reason. Uses the *saved* settings, so
+    save first."""
     if not app_settings.oidc_issuer_url or not app_settings.oidc_client_id:
         raise OidcNotConfiguredError(
             "OIDC is not fully configured — set the issuer URL and client ID in Settings."
@@ -103,4 +110,16 @@ async def check_discovery(app_settings: AppSettings) -> str:
         raise ValueError(f"Could not read {url}: {exc}") from exc
     if not isinstance(document, dict) or not document.get("authorization_endpoint"):
         raise ValueError(f"{url} is not an OpenID Connect discovery document.")
-    return str(document.get("issuer") or url)
+    issuer = str(document.get("issuer") or "")
+    # Authlib refuses such a login (`MismatchingIssuerError`, OpenID Connect
+    # Discovery §4.3); a trailing slash makes no difference.
+    if app_settings.oidc_expected_issuer:
+        same = issuer == app_settings.oidc_expected_issuer
+    else:
+        same = issuer.rstrip("/") == app_settings.oidc_issuer_url.rstrip("/")
+    if not same:
+        raise ValueError(
+            f'The provider calls itself "{issuer}". Until that is the issuer URL, or is '
+            'filled in as the "Issuer the provider reports", every login is refused.'
+        )
+    return issuer

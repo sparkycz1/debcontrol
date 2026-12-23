@@ -108,8 +108,8 @@
     <section class="chart-card chart-card-wide">
       <header class="chart-card-header"><div><h3 class="chart-card-title">{{ t(request, "proxmox.guest.disks") if guest.type == 'qemu' else t(request, "proxmox.guest.mounts") }}</h3></div></header>
       {% if volumes %}
-        <div class="monitoring-table-wrap">
-          <table class="data-table data-table-compact">
+        <div class="monitoring-table-wrap table-cards-wrap">
+          <table class="data-table table-cards data-table-compact">
             <thead>
               <tr>
                 <th>{{ t(request, "proxmox.guest.key") }}</th>
@@ -140,8 +140,8 @@
     <section class="chart-card chart-card-wide">
       <header class="chart-card-header"><div><h3 class="chart-card-title">{{ t(request, "proxmox.guest.network_cards") }}</h3></div></header>
       {% if details.nets %}
-        <div class="monitoring-table-wrap">
-          <table class="data-table data-table-compact">
+        <div class="monitoring-table-wrap table-cards-wrap">
+          <table class="data-table table-cards data-table-compact">
             <thead>
               <tr>
                 <th>{{ t(request, "proxmox.guest.key") }}</th>

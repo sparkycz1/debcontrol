@@ -63,14 +63,16 @@
 | | |
 |---|---|
 | ⬆️ **Updates you can undo** | Preview what apt will install and remove, update one machine or a whole group, roll back afterwards, take a Proxmox snapshot first. Pending security updates are listed fleet-wide with their CVEs. |
-| 📈 **Monitoring** | CPU, memory, disks, network, temperatures, S.M.A.R.T. and GPUs, with history and drag-to-zoom charts. A disk-full forecast warns days ahead. |
-| 🐳 **Docker** | Container updates that put the old one back if the new one fails, Trivy + Grype scans, Compose stacks from an editor or Git, restic backups. |
-| 🛡️ **Security audit** | Lynis plus the vps-audit checks on every machine, a hardening index and how to fix each finding. |
-| 🔐 **Checks & status page** | HTTP, TLS, ping, TCP, DNS, SMTP, SSH and heartbeat checks, an SLA report and a public status page. |
+| ❤️ **One place for problems** | *Needs attention* on the Dashboard: every problem of the fleet with the button that solves it. **Tune-up** runs all the maintenance of a machine at once. |
+| 📈 **Monitoring** | CPU, memory, disks, network, temperatures, S.M.A.R.T., GPUs and power, with history and drag-to-zoom charts. Warns before a disk fills up or fails, and about unusual behavior. Adds up what the machines cost in electricity. |
+| 🐳 **Docker** | Container updates that put the old one back if the new one fails, Trivy + Grype scans, Compose stacks from an editor or Git, restic backups of volumes. |
+| 🛡️ **Security** | Lynis plus the vps-audit checks on every machine, a hardening index and how to fix each finding. Who logged in over SSH, accounts and keys, firewalls and Fail2Ban, fleet-wide. |
+| 💾 **Configuration backups** | `/etc`, crontabs and package lists of every machine in one restic repository, with a diff between snapshots. |
+| 🔐 **Checks & status page** | HTTP, TLS, ping, TCP, DNS, SMTP, SSH, domain expiry and heartbeat checks, an SLA report and a public status page. |
 | ⏱️ **Scheduling** | Cron any action per time zone, maintenance windows, a month calendar, Wake-on-LAN. |
-| 🖥️ **Terminal, logs, runbooks** | A browser SSH terminal (optionally recorded), journal and log files, saved procedures with parameters. |
+| 🖥️ **Terminal, logs, runbooks** | A browser SSH terminal (several at once, optionally recorded), one search through the journals of all machines, saved procedures with parameters. |
 | 🔔 **Notifications** | Email, webhook, ntfy, Gotify, Telegram, Discord, Pushover, Mattermost, Slack or Teams, on events or thresholds. |
-| 🧠 **AI assistant** | Ask your fleet in plain language. It only *proposes*; you confirm every command. |
+| 🧠 **AI assistant** | Ask your fleet in plain language. It *proposes* commands and you confirm them (each account can choose to allow or forbid them outright). Or let your own AI client read the fleet over MCP (off by default). |
 | 🟧 **Proxmox** | Guests, backups per guest, snapshots, ZFS, Backup Server and Mail Gateway. |
 
 ## 💡 Why debcontrol
@@ -86,6 +88,7 @@
   UI, with Swagger docs at `/api` and Prometheus metrics.
 - 🌍 **Your language.** Every page in English and Czech. A new language is
   one JSON file.
+- 📱 **Any screen.** From a phone over half a monitor to 4K, light or dark.
 - 📈 **Scales.** From a homelab of five boxes to a few thousand machines
   ([sizing guide](https://github.com/sparkycz1/debcontrol/wiki/Host-Requirements)).
 
@@ -153,7 +156,7 @@ Every variable is explained in
 | | |
 |---|---|
 | ![Dashboard](https://raw.githubusercontent.com/wiki/sparkycz1/debcontrol/images/dashboard.png) | ![Machine list](https://raw.githubusercontent.com/wiki/sparkycz1/debcontrol/images/machines.png) |
-| **Dashboard**: fleet tiles and trends | **Machines**: status, updates, reboot flags |
+| **Dashboard**: what needs attention, tiles and trends | **Machines**: status, updates, reboot flags |
 | ![Monitoring](https://raw.githubusercontent.com/wiki/sparkycz1/debcontrol/images/monitoring.png) | ![Docker](https://raw.githubusercontent.com/wiki/sparkycz1/debcontrol/images/docker.png) |
 | **Monitoring**: history with drag-to-zoom | **Docker**: updates, scans, stacks, backups |
 | ![Checks](https://raw.githubusercontent.com/wiki/sparkycz1/debcontrol/images/checks.png) | ![Light theme](https://raw.githubusercontent.com/wiki/sparkycz1/debcontrol/images/dashboard-light.png) |

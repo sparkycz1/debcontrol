@@ -178,6 +178,11 @@
         {{ t(request, "settings.integrations.issuer_url_hint") | safe }}
       </p>
 
+      <label for="oidc_expected_issuer">{{ t(request, "settings.integrations.expected_issuer") }}</label>
+      <input type="text" id="oidc_expected_issuer" name="oidc_expected_issuer" maxlength="500"
+             value="{{ app_settings.oidc_expected_issuer or '' }}">
+      <p class="hint">{{ t(request, "settings.integrations.expected_issuer_hint") }}</p>
+
       <p class="hint">
         {{ t(request, "settings.integrations.redirect_uri_hint") }}
         <code>{{ request.url_for("oidc_callback") }}</code>

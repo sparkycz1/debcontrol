@@ -20,7 +20,8 @@
   {% endif %}
 
   {% if tasks %}
-    <table class="data-table">
+    <div class="table-scroll table-cards-wrap">
+    <table class="data-table table-cards">
       <thead>
         <tr>
           <th>{{ t(request, "roles.table.name") }}</th>
@@ -30,7 +31,7 @@
           <th>{{ t(request, "dashboard.scheduling.next_run") }}</th>
           <th>{{ t(request, "scheduling.table.last_run") }}</th>
           <th>{{ t(request, "users.table.status") }}</th>
-          <th></th>
+          <th><span class="visually-hidden">{{ t(request, 'docker.row_menu.heading') }}</span></th>
         </tr>
       </thead>
       <tbody>
@@ -47,7 +48,7 @@
               {% endif %}
             </td>
             <td>{{ t_or(request, "scheduling.action." ~ task.action ~ ".label", action_labels.get(task.action, task.action)) }}</td>
-            <td><code>{{ task.cron_expression }}</code></td>
+            <td class="cell-nowrap"><code>{{ task.cron_expression }}</code></td>
             <td>
               {% if task.is_enabled and task.next_run_at %}
                 {{ task.next_run_at | local_time('%Y-%m-%d %H:%M %Z') }}
@@ -71,28 +72,38 @@
               {% endif %}
             </td>
             <td>
+              <div class="cell-actions actions-end">
               <form method="post" action="/scheduling/{{ task.id }}/run-now" class="inline-form">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                 <button type="submit" class="button button-secondary">{{ t(request, "scheduling.run_now") }}</button>
               </form>
-              <form method="post" action="/scheduling/{{ task.id }}/toggle" class="inline-form">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <button type="submit" class="button button-secondary">
-                  {{ t(request, "scheduling.disable") if task.is_enabled else t(request, "scheduling.enable") }}
-                </button>
-              </form>
-              <a class="button button-secondary" href="/scheduling/{{ task.id }}/history">{{ t(request, "scheduling.history.link") }}</a>
-              <a class="button button-secondary" href="/scheduling/{{ task.id }}/edit">{{ t(request, "roles.edit") }}</a>
-              <form method="post" action="/scheduling/{{ task.id }}/delete" class="inline-form"
-                    data-confirm="{{ t(request, 'scheduling.delete_confirm', name=(task.name | e)) | safe }}">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <button type="submit" class="button button-danger">{{ t(request, "scheduling.delete") }}</button>
-              </form>
+              <button type="button" class="row-menu-button" popovertarget="task-menu-{{ loop.index }}"
+                      aria-label="{{ t(request, 'docker.row_menu.label', name=task.name) }}" title="{{ t(request, 'docker.row_menu.label', name=task.name) }}">⋯</button>
+              <div id="task-menu-{{ loop.index }}" popover class="row-menu">
+                <div class="row-menu-card">
+                  <p class="row-menu-title"><strong>{{ task.name }}</strong></p>
+                  <form method="post" action="/scheduling/{{ task.id }}/toggle" class="row-menu-list">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <button type="submit" class="row-menu-item">{{ t(request, "scheduling.disable") if task.is_enabled else t(request, "scheduling.enable") }}</button>
+                  </form>
+                  <div class="row-menu-links">
+                    <a class="row-menu-item" href="/scheduling/{{ task.id }}/edit">{{ t(request, "roles.edit") }}</a>
+                    <a class="row-menu-item" href="/scheduling/{{ task.id }}/history">{{ t(request, "scheduling.history.link") }}</a>
+                  </div>
+                  <form method="post" action="/scheduling/{{ task.id }}/delete" class="row-menu-list"
+                        data-confirm="{{ t(request, 'scheduling.delete_confirm', name=(task.name | e)) | safe }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <button type="submit" class="row-menu-item row-menu-danger">{{ t(request, "scheduling.delete") }}</button>
+                  </form>
+                </div>
+              </div>
+              </div>
             </td>
           </tr>
         {% endfor %}
       </tbody>
     </table>
+    </div>
   {% else %}
     <div class="empty-state">
       <p><strong>{{ t(request, "scheduling.empty") }}</strong></p>

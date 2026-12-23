@@ -92,14 +92,15 @@
     <section class="panel">
       <h2>{{ t(request, 'machines.pending.heading') }}</h2>
       <p class="hint">{{ t(request, 'machines.pending.description') }}</p>
-      <table class="data-table">
+      <div class="table-scroll table-cards-wrap">
+      <table class="data-table table-cards">
         <thead>
           <tr>
             <th>{{ t(request, 'machines.pending.ip') }}</th>
             <th>{{ t(request, 'machines.pending.hostname') }}</th>
             <th>{{ t(request, 'machines.pending.os') }}</th>
             <th>{{ t(request, 'machines.pending.seen') }}</th>
-            <th></th>
+            <th><span class="visually-hidden">{{ t(request, 'docker.row_menu.heading') }}</span></th>
           </tr>
         </thead>
         <tbody>
@@ -124,6 +125,7 @@
           {% endfor %}
         </tbody>
       </table>
+      </div>
     </section>
   {% endif %}
 
@@ -265,19 +267,20 @@
       {% else %}
         {# On a phone each row is drawn as a card (`.machine-table` in
            style.css) — same markup, no second view to keep in step. #}
+        <div class="table-scroll machine-table-wrap">
         <table class="data-table machine-table">
           <thead>
             <tr>
               <th><input type="checkbox" data-select-all="machine_ids" aria-label="{{ t(request, 'machines.bulk.select_all') }}"></th>
               <th>{{ t(request, 'machines.table.name') }}</th>
               <th class="col-optional">{{ t(request, 'machines.table.ip') }}</th>
-              <th class="col-optional">{{ t(request, 'machines.table.hostname') }}</th>
+              <th class="col-optional col-hostname">{{ t(request, 'machines.table.hostname') }}</th>
               <th class="col-optional">{{ t(request, 'machines.table.group') }}</th>
               <th class="col-optional">{{ t(request, 'machines.table.tags') }}</th>
               <th>{{ t(request, 'machines.table.status') }}</th>
               <th>{{ t(request, 'machines.table.updates') }}</th>
               <th>{{ t(request, 'machines.table.load') }}</th>
-              <th class="col-optional"></th>
+              <th class="col-optional col-details"><span class="visually-hidden">{{ t(request, 'docker.row_menu.heading') }}</span></th>
             </tr>
           </thead>
           <tbody>
@@ -286,11 +289,11 @@
                 <td><input type="checkbox" name="machine_ids" value="{{ machine.id }}"
                            aria-label="{{ t(request, 'machines.select_machine_label', name=machine.name) }}"></td>
                 <td>
-                  {{ render_os_badge(machine.os_id) }}
-                  <a href="/machines/{{ machine.id }}">{{ machine.name }}</a>
+                  <span class="machine-name-cell">{{ render_os_badge(machine.os_id) }}
+                  <a href="/machines/{{ machine.id }}">{{ machine.name }}</a></span>
                 </td>
                 <td class="col-optional col-card table-muted">{{ machine.ip_address }}</td>
-                <td class="col-optional">{{ machine.discovered_hostname or '—' }}</td>
+                <td class="col-optional col-hostname">{{ machine.discovered_hostname or '—' }}</td>
                 <td class="col-optional">
                   {% if machine.group %}
                     <a href="/machine-groups/{{ machine.group.id }}">{{ machine.group.name }}</a>
@@ -308,11 +311,12 @@
                 <td>{{ status_badge(machine) }}</td>
                 <td data-label="{{ t(request, 'machines.table.updates') }}">{% include "partials/machine_update_status_cell.html" %}</td>
                 <td class="cell-load" data-label="{{ t(request, 'machines.table.load') }}">{{ load(machine) }}</td>
-                <td class="col-optional"><a href="/machines/{{ machine.id }}">{{ t(request, 'machines.table.details') }}</a></td>
+                <td class="col-optional col-details"><a href="/machines/{{ machine.id }}">{{ t(request, 'machines.table.details') }}</a></td>
               </tr>
             {% endfor %}
           </tbody>
         </table>
+        </div>
       {% endif %}
       </div>
 

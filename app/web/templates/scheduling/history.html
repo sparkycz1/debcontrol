@@ -12,7 +12,8 @@
   <h2>{{ t(request, "scheduling.history.title") }}</h2>
 
   {% if runs %}
-    <table class="data-table">
+    <div class="table-scroll table-cards-wrap">
+    <table class="data-table table-cards">
       <thead>
         <tr>
           <th>{{ t(request, "machine.updates.started") }}</th>
@@ -42,6 +43,7 @@
         {% endfor %}
       </tbody>
     </table>
+    </div>
 
     <div class="page-header-actions">
       {% if page > 1 %}

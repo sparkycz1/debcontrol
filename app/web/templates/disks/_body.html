@@ -81,6 +81,7 @@
       <div class="alert alert-warn"><p>{{ t(request, "disks.test.refused") }}</p><pre>{{ tests.refused }}</pre></div>
     {% endif %}
     {% if tests.log %}
+      <div class="table-scroll">
       <table class="data-table">
         <thead><tr>
           <th>{{ t(request, "disks.test.kind") }}</th>
@@ -97,6 +98,7 @@
           {% endfor %}
         </tbody>
       </table>
+      </div>
     {% endif %}
     {% if can_test and not report and not (tests.running or tests.pending) and disk.machine_id and not latest.missing %}
       <form method="post" action="/disks/{{ disk.id }}/self-test" class="form-actions">
@@ -112,6 +114,7 @@
 {% if latest.counters %}
   <section class="panel">
     <h2>{{ t(request, "disks.counters_heading") }}</h2>
+    <div class="table-scroll">
     <table class="data-table">
       <thead><tr><th>{{ t(request, "disks.counter_name") }}</th><th>{{ t(request, "disks.counter_value") }}</th></tr></thead>
       <tbody>
@@ -120,6 +123,7 @@
         {% endfor %}
       </tbody>
     </table>
+    </div>
     <p class="hint">{{ t(request, "disks.counters_hint") }}</p>
   </section>
 {% endif %}
@@ -127,7 +131,8 @@
 <section class="panel">
   <h2>{{ t(request, "disks.events_heading", count=events | length) }}</h2>
   {% if events %}
-    <table class="data-table">
+    <div class="table-scroll table-cards-wrap">
+    <table class="data-table table-cards">
       <thead><tr>
         <th>{{ t(request, "disks.event_when") }}</th>
         <th>{{ t(request, "health.panel.severity") }}</th>
@@ -145,6 +150,7 @@
         {% endfor %}
       </tbody>
     </table>
+    </div>
   {% else %}
     <p class="hint">{{ t(request, "disks.no_events") }}</p>
   {% endif %}
@@ -154,7 +160,8 @@
   <section class="panel">
     <h2>{{ t(request, "disks.attributes_heading") }}</h2>
     {% set has_normalized = latest.attributes | selectattr('value', 'number') | list %}
-    <table class="data-table">
+    <div class="table-scroll table-cards-wrap">
+    <table class="data-table table-cards">
       <thead>
         <tr>
           {% if has_normalized %}<th>ID</th>{% endif %}
@@ -182,5 +189,6 @@
         {% endfor %}
       </tbody>
     </table>
+    </div>
   </section>
 {% endif %}

@@ -21,7 +21,8 @@
   {% endif %}
 
   {% if rules %}
-    <table class="data-table">
+    <div class="table-scroll table-cards-wrap">
+    <table class="data-table table-cards">
       <thead>
         <tr>
           <th>{{ t(request, "notifications.table.name") }}</th>
@@ -29,7 +30,7 @@
           <th>{{ t(request, "notifications.table.recipients") }}</th>
           <th>{{ t(request, "notifications.table.scope") }}</th>
           <th>{{ t(request, "notifications.table.enabled") }}</th>
-          <th></th>
+          <th><span class="visually-hidden">{{ t(request, 'docker.row_menu.heading') }}</span></th>
         </tr>
       </thead>
       <tbody>
@@ -67,6 +68,7 @@
         {% endfor %}
       </tbody>
     </table>
+    </div>
   {% else %}
     <div class="empty-state">
       <p><strong>{{ t(request, "notifications.no_rules") }}</strong></p>
