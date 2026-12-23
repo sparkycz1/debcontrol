@@ -134,6 +134,12 @@ class NotificationEventType(enum.StrEnum):
     DISK_FULL_PREDICTED = "machine.disk_full_predicted"
     # a ZFS pool left ONLINE (monitoring sample),
     ZFS_POOL_UNHEALTHY = "machine.zfs_pool_unhealthy"
+    # someone signed in over SSH from an address the machine has not seen
+    # (app.services.machine_access),
+    LOGIN_NEW_ADDRESS = "machine.login_new_address"
+    # a systemd timer or cron job failed or did not run when it should
+    # have (app.services.machine_access),
+    SCHEDULED_JOB_PROBLEM = "machine.scheduled_job_problem"
     # a Proxmox VE backup (vzdump) task, or a Proxmox Backup Server job
     # (GC/verify/sync/prune) or task, failed (facts refresh),
     BACKUP_FAILED = "machine.backup_failed"

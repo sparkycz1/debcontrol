@@ -9,6 +9,9 @@
   {%- if event.kind == 'counter' -%}
     {%- set _ = detail.update({'counter': t(request, "disks.counter." ~ (detail.counter or ''))}) -%}
   {%- endif -%}
+  {%- if 'test' in detail -%}
+    {%- set _ = detail.update({'test': t(request, "disks.test." ~ detail.test)}) -%}
+  {%- endif -%}
   {%- set params = {} -%}
   {%- for k, v in detail.items() -%}{%- set _ = params.update({k: ('—' if v is none else v)}) -%}{%- endfor -%}
   {{- t(request, "disks.event." ~ event.kind, **params) -}}

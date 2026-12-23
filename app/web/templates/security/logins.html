@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% from "partials/_tabnav.html" import render as render_tabs %}
+{% from "security/_access_macros.html" import no_access_note, only_machine with context %}
+
+{% block title %}{{ t(request, "access.logins.tab") }} — debcontrol{% endblock %}
+{% block main_class %}container-wide{% endblock %}
+
+{% block content %}
+  <div class="page-header">
+    <h1>{{ t(request, "nav.security") }}</h1>
+  </div>
+  {{ render_tabs(tabs, active_tab) }}
+  <p class="hint">{{ t(request, "access.logins.intro") }}</p>
+  {{ only_machine(machine_name, "/security/logins") }}
+
+  <form method="get" action="/security/logins" class="search-form">
+    <input type="search" name="q" value="{{ q }}" maxlength="100" placeholder="{{ t(request, 'access.logins.search') }}" aria-label="{{ t(request, 'access.logins.search') }}">
+    <select name="days" aria-label="{{ t(request, 'monitoring.range_label') }}">
+      {% for choice in day_choices %}
+        <option value="{{ choice }}" {% if choice == days %}selected{% endif %}>{{ t(request, "access.last_days", days=choice) }}</option>
+      {% endfor %}
+    </select>
+    <label><input type="checkbox" name="new" value="true" {% if new %}checked{% endif %}> {{ t(request, "access.logins.only_new") }}</label>
+    {% if machine_id %}<input type="hidden" name="machine" value="{{ machine_id }}">{% endif %}
+    <button type="submit" class="button">{{ t(request, "machines.search.submit") }}</button>
+  </form>
+
+  {{ no_access_note(unreadable) }}
+
+  <section class="panel">
+    <h2>{{ t(request, "access.logins.heading") }}</h2>
+    {% if more %}<p class="hint">{{ t(request, "access.logins.more", count=logins | length) }}</p>{% endif %}
+    {% if logins %}
+      <div class="monitoring-table-wrap table-cards-wrap">
+        <table class="data-table table-cards" id="ssh-logins">
+          <thead>
+            <tr>
+              <th>{{ t(request, "access.when") }}</th>
+              <th data-sort="text">{{ t(request, "access.machine") }}</th>
+              <th data-sort="text">{{ t(request, "access.account") }}</th>
+              <th data-sort="text">{{ t(request, "access.logins.from") }}</th>
+              <th data-sort="text">{{ t(request, "access.logins.how") }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in logins %}
+              {% set l = row.login %}
+              <tr>
+                <td data-label="{{ t(request, 'access.when') }}">{{ l.at | local_time }}</td>
+                <td data-label="{{ t(request, 'access.machine') }}"><a href="/machines/{{ l.machine_id }}/security#access">{{ row.machine_name }}</a></td>
+                <td data-label="{{ t(request, 'access.account') }}"><strong>{{ l.username }}</strong></td>
+                <td data-label="{{ t(request, 'access.logins.from') }}"><code>{{ l.address }}</code>
+                  {% if l.new_address %}<span class="badge badge-warn">{{ t(request, "access.logins.new") }}</span>{% endif %}</td>
+                <td data-label="{{ t(request, 'access.logins.how') }}">
+                  {% if l.key_fingerprint %}
+                    {% if key_names.get(l.key_fingerprint) %}<a href="/security/access/key?fp={{ l.key_fingerprint | urlencode }}" title="{{ l.key_fingerprint }}">{{ key_names[l.key_fingerprint] }}</a>
+                    {% else %}<code class="table-muted" title="{{ l.key_fingerprint }}">{{ l.key_fingerprint[:19] }}…</code>{% endif %}
+                  {% elif l.method.startswith('password') or l.method.startswith('keyboard') %}{{ t(request, "access.logins.password") }}
+                  {% else %}{{ l.method }}{% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty-state"><p>{{ t(request, "access.logins.none") }}</p></div>
+    {% endif %}
+  </section>
+
+  <section class="panel">
+    <h2>{{ t(request, "access.failed.heading") }}</h2>
+    <p class="hint">{{ t(request, "access.failed.hint") }}</p>
+    {% if failed %}
+      <div class="monitoring-table-wrap table-cards-wrap">
+        <table class="data-table table-cards" id="ssh-failed">
+          <thead>
+            <tr>
+              <th data-sort="text">{{ t(request, "access.machine") }}</th>
+              <th data-sort="number">{{ t(request, "access.failed.count") }}</th>
+              <th data-sort="number">{{ t(request, "access.failed.addresses") }}</th>
+              <th>{{ t(request, "access.failed.top") }}</th>
+              <th>{{ t(request, "access.failed.last") }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in failed %}
+              <tr>
+                <td data-label="{{ t(request, 'access.machine') }}"><a href="/machines/{{ row.machine_id }}/security#access">{{ row.machine_name }}</a></td>
+                <td data-label="{{ t(request, 'access.failed.count') }}">{{ row.count }}</td>
+                <td data-label="{{ t(request, 'access.failed.addresses') }}">{{ row.addresses }}</td>
+                <td data-label="{{ t(request, 'access.failed.top') }}">{% for address, count in row.top %}<code>{{ address }}</code> ({{ count }}){% if not loop.last %}, {% endif %}{% endfor %}</td>
+                <td data-label="{{ t(request, 'access.failed.last') }}">{{ row.last_at | local_time }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="hint">{{ t(request, "access.failed.none") }}</p>
+    {% endif %}
+  </section>
+{% endblock %}
+
+{% block extra_scripts %}
+  <script src="{{ static_url('js/monitoring-chart.js') }}" defer></script>
+{% endblock %}

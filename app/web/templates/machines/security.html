@@ -11,6 +11,8 @@
 
   {% include "machines/_firewall.html" %}
 
+  {% include "machines/_access.html" %}
+
   <p class="hint">{{ t(request, "security_audit.intro") }}</p>
 
   {% if audit_error %}<div class="alert alert-error" role="alert"><p>{{ audit_error }}</p></div>{% endif %}

@@ -57,6 +57,9 @@ TRACKED_FIELDS: dict[str, tuple[str, bool]] = {
     "login_users": ("Login accounts", True),
 }
 
+# Not facts of the machine: recorded by app.services.machine_access.
+_OTHER_LABELS = {"ssh_keys": "SSH keys", "sudo_rights": "sudo rights"}
+
 SECURITY_FIELD = "security_updates"
 # More items than this in one change are summarized as "... and N more".
 _MAX_LISTED = 30
@@ -72,7 +75,8 @@ class FieldChange:
 
     @property
     def label(self) -> str:
-        return TRACKED_FIELDS.get(self.field, (self.field, False))[0]
+        label = _OTHER_LABELS.get(self.field)
+        return label or TRACKED_FIELDS.get(self.field, (self.field, False))[0]
 
     @property
     def is_set(self) -> bool:

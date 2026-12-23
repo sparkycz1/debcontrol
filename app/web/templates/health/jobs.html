@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% from "partials/_tabnav.html" import render as render_tabnav %}
+{% from "security/_access_macros.html" import no_access_note, only_machine with context %}
+
+{% block title %}{{ t(request, "access.jobs.tab") }} — debcontrol{% endblock %}
+{% block main_class %}container-wide{% endblock %}
+
+{% block content %}
+  <div class="page-header">
+    <h1>{{ t(request, "health.title") }}</h1>
+  </div>
+  {{ render_tabnav(tabs, active_tab) }}
+  <p class="hint">{{ t(request, "access.jobs.intro") }}</p>
+  {{ only_machine(machine_name, "/health/jobs") }}
+
+  <form method="get" action="/health/jobs" class="search-form">
+    <input type="search" name="q" value="{{ q }}" maxlength="100" placeholder="{{ t(request, 'access.jobs.search') }}" aria-label="{{ t(request, 'access.jobs.search') }}">
+    <select name="state" aria-label="{{ t(request, 'access.jobs.state') }}">
+      <option value="">{{ t(request, "access.jobs.all") }}</option>
+      {% for choice in states %}
+        <option value="{{ choice }}" {% if choice == state %}selected{% endif %}>{{ t(request, "access.jobs.filter_problem", count=problem_count) if choice == 'problem' else t(request, "access.jobs.state." ~ choice) }}</option>
+      {% endfor %}
+    </select>
+    {% if machine_id %}<input type="hidden" name="machine" value="{{ machine_id }}">{% endif %}
+    <button type="submit" class="button">{{ t(request, "machines.search.submit") }}</button>
+  </form>
+
+  {{ no_access_note(unreadable) }}
+
+  {% if job_count > jobs | length %}<p class="hint">{{ t(request, "access.shown_first", count=jobs | length) }}</p>{% endif %}
+  {% if jobs %}
+    <div class="monitoring-table-wrap table-cards-wrap">
+      <table class="data-table table-cards" id="scheduled-jobs">
+        <thead>
+          <tr>
+            <th data-sort="text">{{ t(request, "access.jobs.state") }}</th>
+            <th data-sort="text">{{ t(request, "access.machine") }}</th>
+            <th data-sort="text">{{ t(request, "access.jobs.job") }}</th>
+            <th data-sort="text">{{ t(request, "access.jobs.schedule") }}</th>
+            <th>{{ t(request, "access.jobs.last") }}</th>
+            <th>{{ t(request, "access.jobs.next") }}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in jobs %}
+            {% set j = row.job %}
+            <tr>
+              <td data-label="{{ t(request, 'access.jobs.state') }}">
+                <span class="badge {{ {'ok': 'badge-ok', 'failed': 'badge-error', 'missed': 'badge-error', 'running': 'badge-ok'}.get(j.state, '') }}">{{ t(request, "access.jobs.state." ~ j.state) }}</span>
+                {% if j.detail %}<div class="table-muted">{{ t(request, "access.jobs.timer_stopped") if j.detail == 'timer_stopped' else j.detail }}</div>{% endif %}
+              </td>
+              <td data-label="{{ t(request, 'access.machine') }}"><a href="/machines/{{ row.machine_id }}/security#access">{{ row.machine_name }}</a></td>
+              <td data-label="{{ t(request, 'access.jobs.job') }}">
+                <strong>{{ j.name }}</strong> <span class="badge">{{ 'systemd' if j.kind == 'timer' else 'cron' }}</span>
+                {% if j.description %}<div class="table-muted">{{ j.description }}</div>{% endif %}
+                {% if j.kind != 'timer' %}<div class="table-muted">{{ j.source }}{% if j.user %} · {{ j.user }}{% endif %}</div>{% endif %}
+                {% if show_commands and j.kind == 'cron' %}<div class="table-summary"><code>{{ j.command }}</code></div>{% endif %}
+              </td>
+              <td data-label="{{ t(request, 'access.jobs.schedule') }}">{% if j.schedule %}<code>{{ j.schedule }}</code>{% else %}—{% endif %}</td>
+              <td data-label="{{ t(request, 'access.jobs.last') }}">{% if j.last_at %}{{ j.last_at | from_iso | ago }}{% else %}—{% endif %}</td>
+              <td data-label="{{ t(request, 'access.jobs.next') }}">{% if j.next_at %}{{ j.next_at | from_iso | local_time }}{% else %}—{% endif %}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="empty-state"><p>{{ t(request, "access.jobs.none") }}</p></div>
+  {% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+  <script src="{{ static_url('js/monitoring-chart.js') }}" defer></script>
+{% endblock %}

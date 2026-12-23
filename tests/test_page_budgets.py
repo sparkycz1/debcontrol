@@ -25,6 +25,7 @@ from sqlalchemy import event
 
 from app.db.models.endpoint_check import EndpointCheck
 from app.db.models.machine import AuthMethod, Machine
+from app.db.models.machine_access import MachineAccess, SshLogin
 from app.db.models.machine_monitoring_sample import MachineMonitoringSample
 from app.services import docker_inventory_snapshot, machine_health, nav_counts
 
@@ -52,6 +53,7 @@ BUDGETS: dict[str, Budget] = {
     "/fleet/cards": Budget(20, 1150, 700),
     "/health": Budget(25, 50, 100),
     "/health/problems": Budget(20, 50, 50),
+    "/health/jobs": Budget(20, 1900, 750),
     "/health/tune-up": Budget(25, 50, 100),
     "/tasks": Budget(25, 50, 50),
     "/checks": Budget(20, 50, 700),
@@ -63,6 +65,8 @@ BUDGETS: dict[str, Budget] = {
     "/machine-groups/all": Budget(20, 50, 150),
     "/machines/hardware": Budget(20, 50, 200),
     "/security/firewall": Budget(20, 50, 250),
+    "/security/access": Budget(20, 1000, 600),
+    "/security/logins": Budget(20, 1000, 350),
     "/security/updates": Budget(20, 50, 50),
     "/security/packages": Budget(15, 50, 50),
     "/security/audit": Budget(20, 50, 200),
@@ -138,6 +142,31 @@ def _docker(number: int) -> dict[str, Any]:
     }
 
 
+def _add_access(db: Any, machine: Machine, number: int, now: datetime) -> None:
+    """Five accounts with two keys each, twenty timers and a login."""
+    accounts = [
+        {"name": f"person-{index}", "uid": 1000 + index, "home": f"/home/person-{index}",
+         "login": True, "sudo": None, "sudo_group": False, "password": "set",
+         "keys": [
+             {"type": "ssh-ed25519", "blob": "A" * 68, "options": False, "authority": False,
+              "fingerprint": f"SHA256:{number:03}{index}{which}", "comment": "person@laptop"}
+             for which in range(2)
+         ]}
+        for index in range(5)
+    ]
+    jobs = [
+        {"key": f"timer:{index}", "kind": "timer", "name": f"job-{index}.timer", "state": "ok",
+         "description": "Something regular", "command": f"job-{index}.service", "user": None,
+         "schedule": "*-*-* 00:00:00", "source": None, "detail": None,
+         "next_at": now.isoformat(), "last_at": now.isoformat()}
+        for index in range(20)
+    ]
+    db.add(MachineAccess(machine_id=machine.id, checked_at=now, accounts=accounts,
+                         accounts_complete=True, jobs=jobs))
+    db.add(SshLogin(machine_id=machine.id, at=now, username="root", address="10.0.0.1",
+                    network="10.0.0.1", method="publickey"))
+
+
 async def _seed(db_session_factory: Any) -> None:
     now = datetime.now(UTC)
     async with db_session_factory() as db:
@@ -181,6 +210,7 @@ async def _seed(db_session_factory: Any) -> None:
                 )
             )
             await machine_health.refresh(db, machine)
+            _add_access(db, machine, number, now)
         db.add_all(
             EndpointCheck(name=f"Check {n}", kind="http", target=f"https://{n}.example.com")
             for n in range(100)

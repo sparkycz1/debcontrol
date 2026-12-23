@@ -388,17 +388,6 @@ a:hover { color: var(--color-accent-hover); }
   h1 { font-size: 1.35rem; }
   .panel { padding: var(--space-4); }
   .data-table th, .data-table td { padding: 0.5rem 0.6rem; }
-
-  /* A `dt`/`dd` pair sitting side by side gets cramped once the label
-     itself (e.g. "Reachability check interval") is a meaningful fraction
-     of a ~340px content width — stacking each pair reads far better than
-     wrapping mid-value. */
-  .detail-list {
-    grid-template-columns: 1fr;
-    gap: var(--space-1) 0;
-  }
-  .detail-list dt { margin-top: var(--space-2); }
-  .detail-list dt:first-child { margin-top: 0; }
 }
 
 /* Standalone pages (login, TOTP challenge) that don't extend base.html —
@@ -1276,7 +1265,19 @@ a:hover { color: var(--color-accent-hover); }
   margin-bottom: var(--space-6);
 
   & dt { color: var(--color-muted); font-size: 0.9rem; }
-  & dd { margin: 0; }
+  & dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+}
+/* A `dt`/`dd` pair sitting side by side gets cramped once the label itself
+   (e.g. "Reachability check interval") is a meaningful fraction of a ~340px
+   content width — stacking each pair reads far better than wrapping
+   mid-value. After the rule above, which would win over it otherwise. */
+@media (max-width: 480px) {
+  .detail-list {
+    grid-template-columns: 1fr;
+    gap: var(--space-1) 0;
+  }
+  .detail-list dt { margin-top: var(--space-2); }
+  .detail-list dt:first-child { margin-top: 0; }
 }
 /* A detail-list as the last thing in a panel would otherwise double up its
    own bottom margin with the panel's own bottom padding (e.g. Settings'

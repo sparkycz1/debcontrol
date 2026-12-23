@@ -41,6 +41,7 @@ from app.db.models.disk import Disk, DiskEvent, DiskSample
 from app.db.models.machine import Machine
 from app.db.models.user import User
 from app.i18n import DEFAULT_LOCALE_CODE, get_locale, translate
+from app.services import disk_tests
 from app.services.access_scope import allowed_group_ids
 from app.services.disk_forecast import _slope_per_day
 
@@ -65,6 +66,11 @@ EVENT_KINDS = (
     "temperature",
     "zfs_errors",
     "zfs_state",
+    # A self-test debcontrol started (app.services.disk_tests).
+    "test_passed",
+    "test_failed",
+    "test_aborted",
+    "test_no_result",
 )
 
 # Counters whose growth means the disk itself is wearing out.
@@ -233,9 +239,10 @@ def predict(
     its newest reading.
 
     - "failing": S.M.A.R.T. says FAILED, or a ZFS pool faulted the disk.
-    - "high": media errors (reallocated/pending/uncorrectable sectors, NVMe
-      media errors) grew more than once in the last 30 days, or wear is at
-      its critical level or will reach 100 % within 30 days.
+    - "high": the newest self-test failed, media errors (reallocated/pending/
+      uncorrectable sectors, NVMe media errors) grew more than once in the
+      last 30 days, or wear is at its critical level or will reach 100 %
+      within 30 days.
     - "elevated": media errors grew once in the last 30 days, other errors
       (CRC, I/O, ZFS) grew, or wear is at its warning level or will reach
       100 % within 180 days.
@@ -258,6 +265,11 @@ def predict(
     if str(zfs.get("state") or "") in ("FAULTED", "UNAVAIL", "REMOVED"):
         raise_to("failing")
         reasons.append({"key": "zfs_faulted", "state": zfs.get("state"), "pool": zfs.get("pool")})
+
+    test_log = (latest.get("self_test") or {}).get("log") or []
+    if test_log and test_log[0].get("status") == "failed":
+        raise_to("high")
+        reasons.append({"key": "self_test_failed"})
 
     ordered = sorted(
         (
@@ -512,6 +524,8 @@ async def record(
                 events.append(_event(disk, machine, now, "back", "info", {}))
         for kind, severity, detail in changes(previous, current, th):
             events.append(_event(disk, machine, now, kind, severity, detail))
+        for kind, severity, detail in disk_tests.finish(disk, current, now):
+            events.append(_event(disk, machine, now, kind, severity, detail))
 
         disk.kind = str(device.get("type") or "") or None
         rpm = device.get("rotation_rpm")
@@ -554,8 +568,9 @@ async def record(
             )
             await db.flush()
             disk.prediction = predict(await _recent_samples(db, disk.id, now), current, now, th)
-        elif disk.prediction is None:
-            disk.prediction = predict([], current, now, th)
+        elif disk.prediction is None or events:
+            # A disk that just failed its test is not "low" until the next sample.
+            disk.prediction = predict(await _recent_samples(db, disk.id, now), current, now, th)
 
         for event in events:
             db.add(event)
@@ -594,6 +609,8 @@ def event_text(event: DiskEvent, locale_code: str | None = None) -> str:
     if event.kind == "counter":
         name = str(detail.get("counter") or "")
         detail["counter"] = translate(locale, f"disks.counter.{name}")
+    if "test" in detail:
+        detail["test"] = translate(locale, f"disks.test.{detail['test']}")
     params = {k: ("—" if v is None else v) for k, v in detail.items()}
     return translate(locale, f"disks.event.{event.kind}", **params)
 
@@ -674,6 +691,7 @@ def disk_summary(disk: Disk) -> dict[str, Any]:
         "zfs": latest.get("zfs"),
         "prediction": disk.prediction,
         "event_count": disk.event_count,
+        "tests": disk_tests.view(disk),
     }
 
 

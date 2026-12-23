@@ -304,6 +304,9 @@ _CHECKS_TAB_RETENTION: tuple[str, ...] = (
     "notification_log_retention_days",
     "machine_update_run_retention_days",
     "dashboard_trends_retention_days",
+    "ssh_login_retention_days",
+    "disk_test_short_days",
+    "disk_test_long_days",
 )
 
 

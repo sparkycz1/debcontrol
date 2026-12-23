@@ -97,6 +97,9 @@ ACTIONS: tuple[Action, ...] = (
     Action("problems", "/health/problems", (Permission.MACHINE_VIEW,), "errors failures"),
     Action("tasks", "/tasks", (Permission.MACHINE_VIEW,), "jobs running queue progress"),
     Action("security_audit", "/security/audit", (Permission.MACHINE_VIEW,), "lynis hardening"),
+    Action("ssh_logins", "/security/logins", (Permission.MACHINE_VIEW,), "who signed in failed"),
+    Action("ssh_keys", "/security/access", (Permission.MACHINE_VIEW,), "authorized keys sudo"),
+    Action("scheduled_jobs", "/health/jobs", (Permission.MACHINE_VIEW,), "timers cron systemd"),
     Action("add_check", "/checks/new", (Permission.MACHINE_MANAGE,), "endpoint http uptime"),
     Action("add_schedule", "/scheduling/new", (Permission.SCHEDULING_MANAGE,), "cron task plan"),
     Action(

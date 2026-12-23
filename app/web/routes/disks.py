@@ -8,6 +8,8 @@ its serial number (`app.services.disk_history`), wherever it sits now.
   temperature over `?days=` (7, 30, 90 or 365), its error counters, every
   event it ever had (also from other machines) and its S.M.A.R.T.
   attributes.
+- `POST /disks/{id}/self-test` — start a short or long S.M.A.R.T. test
+  now (`action.updates`; `app.services.disk_tests`).
 - `/disks/{id}/report` — the same as one printable page (for a warranty
   claim: print it or save it as PDF from the browser).
 
@@ -19,16 +21,20 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi import APIRouter, Depends, Form, HTTPException, Query, Request, Response, status
+from fastapi.responses import RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.audit import log_event
 from app.auth.dependencies import get_current_user, require_permission
 from app.core.app_settings import get_or_create_app_settings
+from app.core.csrf import verify_csrf
 from app.db.models.disk import Disk
 from app.db.models.role import Permission
 from app.db.models.user import User
 from app.db.session import get_db
-from app.services import disk_history
+from app.services import disk_history, disk_tests
+from app.tasks.disk_tests import start_disk_test
 from app.web.templating import templates
 
 router = APIRouter(dependencies=[Depends(require_permission(Permission.MACHINE_VIEW))])
@@ -110,6 +116,7 @@ async def _detail_context(
         "thresholds": thresholds,
         "wear_level": disk_history.wear_level(latest, thresholds),
         "temperature_level": disk_history.temperature_level(latest, thresholds),
+        "tests": disk_tests.view(disk),
         "now": now,
     }
 
@@ -119,6 +126,7 @@ async def disk_page(
     request: Request,
     disk_id: uuid.UUID,
     days: int = Query(30),
+    test: str = "",
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> Response:
@@ -126,7 +134,48 @@ async def disk_page(
     if days not in DAY_CHOICES:
         days = 30
     return templates.TemplateResponse(
-        request, "disks/detail.html", await _detail_context(db, disk, days)
+        request,
+        "disks/detail.html",
+        {
+            **await _detail_context(db, disk, days),
+            "can_test": current_user.has_permission(Permission.ACTION_UPDATES),
+            "test_asked": test == "asked",
+        },
+    )
+
+
+@router.post(
+    "/disks/{disk_id}/self-test",
+    dependencies=[Depends(require_permission(Permission.ACTION_UPDATES)), Depends(verify_csrf)],
+)
+async def start_disk_self_test(
+    request: Request,
+    disk_id: uuid.UUID,
+    kind: str = Form(..., pattern="^(short|long)$"),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Response:
+    disk = await _disk_or_404(db, current_user, disk_id)
+    await ask_for_self_test(db, request, disk, kind, current_user)
+    return RedirectResponse(
+        url=f"/disks/{disk.id}?test=asked", status_code=status.HTTP_303_SEE_OTHER
+    )
+
+
+async def ask_for_self_test(
+    db: AsyncSession, request: Request, disk: Disk, kind: str, user: User
+) -> None:
+    """Start a self-test in the background and record who asked."""
+    start_disk_test.delay(str(disk.id), kind, user.username)
+    await log_event(
+        db,
+        request=request,
+        action="disk.self_test",
+        summary=f"Started a {kind} self-test of disk {disk.model} {disk.serial}",
+        target_type="machine",
+        target_id=disk.machine_id,
+        target_label=disk.machine_name,
+        details={"disk_id": str(disk.id), "serial": disk.serial, "kind": kind},
     )
 
 

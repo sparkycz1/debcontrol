@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import shlex
 
+from app.ssh.access import SUDO_GRANTS as ACCESS_GRANTS
 from app.ssh.config_backup import TAR_ARGS, TAR_BINARIES
 from app.ssh.lynis import CISOFY_REPO_SETUP, MACHINE_LOGFILE
 from app.ssh.peripherals import IPMI_SDR_ARGS, IPMI_SEL_ARGS
@@ -108,6 +109,10 @@ SUDO_COMMANDS: tuple[str, ...] = (
     "/usr/bin/fail2ban-client get * banip --with-time",
     *TAR_GRANTS,
     *RAPL_GRANTS,
+    # 0.167.0+: sshd's and cron's journal, authorized_keys, sudoers files,
+    # crontabs and password states (app.ssh.access) — reads only, each one
+    # exact command line.
+    *ACCESS_GRANTS,
 )
 SUDO_COMMAND_LIST = ", ".join(SUDO_COMMANDS)
 

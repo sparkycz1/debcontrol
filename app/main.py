@@ -29,6 +29,7 @@ from app.web.routes import (
     ai,
     api_docs,
     api_v1,
+    api_v1_access,
     api_v1_account,
     api_v1_audit,
     api_v1_backup,
@@ -79,6 +80,7 @@ from app.web.routes import (
     inform,
     live_ws,
     logs_ws,
+    machine_access,
     machine_groups,
     machines,
     maintenance,
@@ -353,6 +355,7 @@ def create_app() -> FastAPI:
     app.include_router(health.router)
     app.include_router(health_tune_up.router)
     app.include_router(disks.router)
+    app.include_router(machine_access.router)
     app.include_router(fleet_map.router)
     app.include_router(tasks.router)
     app.include_router(search.router)
@@ -386,6 +389,7 @@ def create_app() -> FastAPI:
     app.include_router(api_v1_tune_up.router)
     app.include_router(api_v1_config_backup.router)
     app.include_router(api_v1_disks.router)
+    app.include_router(api_v1_access.router)
     app.include_router(api_v1_map.router)
     app.include_router(api_v1_tasks.router)
     app.include_router(api_v1_machines_live.router)

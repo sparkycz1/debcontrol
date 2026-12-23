@@ -61,6 +61,54 @@
   <p class="hint">{{ t(request, "disks.prediction_hint") }}</p>
 </section>
 
+{% if tests.supported %}
+  <section class="panel" id="self-tests">
+    <h2>{{ t(request, "disks.test.heading") }}</h2>
+    <p>
+      {% if tests.running or tests.pending %}
+        <span class="badge badge-warn">{{ t(request, "disks.test.running") }}</span>
+        {% if tests.pending %}{{ t(request, "disks.test." ~ tests.pending.kind) }},{% endif %}
+        {% if tests.remaining_percent is not none %}{{ t(request, "disks.test.remaining", percent=tests.remaining_percent) }}{% else %}{{ t(request, "disks.test.waiting") }}{% endif %}
+      {% elif tests.log %}
+        {% set newest = tests.log[0] %}
+        {{ t(request, "disks.test.newest") }}
+        <span class="badge {{ {'passed': 'badge-ok', 'failed': 'badge-error'}.get(newest.status, '') }}">{{ t(request, "disks.test.status." ~ newest.status) }}</span>
+      {% else %}
+        {{ t(request, "disks.test.never") }}
+      {% endif %}
+    </p>
+    {% if tests.refused %}
+      <div class="alert alert-warn"><p>{{ t(request, "disks.test.refused") }}</p><pre>{{ tests.refused }}</pre></div>
+    {% endif %}
+    {% if tests.log %}
+      <table class="data-table">
+        <thead><tr>
+          <th>{{ t(request, "disks.test.kind") }}</th>
+          <th>{{ t(request, "disks.test.result") }}</th>
+          <th>{{ t(request, "disks.test.hours") }}</th>
+        </tr></thead>
+        <tbody>
+          {% for row in tests.log %}
+            <tr>
+              <td>{{ t(request, "disks.test." ~ row.kind) }}</td>
+              <td><span class="badge {{ {'passed': 'badge-ok', 'failed': 'badge-error'}.get(row.status, '') }}">{{ t(request, "disks.test.status." ~ row.status) }}</span></td>
+              <td>{{ t(request, "monitoring.smart.hours", hours=row.hours) if row.hours is not none else '—' }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% endif %}
+    {% if can_test and not report and not (tests.running or tests.pending) and disk.machine_id and not latest.missing %}
+      <form method="post" action="/disks/{{ disk.id }}/self-test" class="form-actions">
+        <input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}">
+        <button type="submit" class="button" name="kind" value="short">{{ t(request, "disks.test.start_short") }}</button>
+        <button type="submit" class="button button-secondary" name="kind" value="long">{{ t(request, "disks.test.start_long") }}</button>
+      </form>
+    {% endif %}
+    {% if not report %}<p class="hint">{{ t(request, "disks.test.hint") }}</p>{% endif %}
+  </section>
+{% endif %}
+
 {% if latest.counters %}
   <section class="panel">
     <h2>{{ t(request, "disks.counters_heading") }}</h2>

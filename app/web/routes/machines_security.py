@@ -19,7 +19,7 @@ from app.db.models.role import Permission
 from app.db.models.security_audit import SecurityAuditStatus
 from app.db.models.user import User
 from app.db.session import get_db
-from app.services import platform_expectations, security_audit
+from app.services import machine_access, platform_expectations, security_audit
 from app.services.machine_actions import trigger_security_audits
 from app.ssh import firewall
 from app.web.flash import read_flash, sign_flash
@@ -88,6 +88,7 @@ async def machine_security(
                 **context,
                 "tabs": _machine_tabs(request, machine, current_user),
                 "active_tab": "security",
+                "access": await machine_access.machine_summary(db, machine.id),
                 "fw": firewall.overview(machine.firewall, machine.fail2ban),
             },
         )
