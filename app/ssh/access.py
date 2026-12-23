@@ -2,14 +2,14 @@
 SSH round trip (`app.tasks.access`):
 
 - `LOGINS` — sshd's own lines from the journal (`app.ssh.logins`),
-- `PASSWD`, `GROUP`, `PASSWORDS`, `KEYS`, `SUDOERS` — accounts, their SSH
+- `USERS`, `GROUP`, `STATUS`, `KEYS`, `SUDOERS` — accounts, their SSH
   keys and who may use sudo (`app.ssh.accounts`),
 - `TIMERS`, `CRON`, `CRONTABS`, `CRONLOG` — systemd timers and cron jobs
   (`app.ssh.timers`).
 
 Everything is read-only. As root (or an account that may read it all) the
 plain commands are enough. The scoped `debcontrol` account needs the grants
-in `SUDO_GRANTS`: each one is a full command line without a wildcard, so
+from `sudo_grants`: each one is a full command line without a wildcard, so
 sudo allows exactly these reads and nothing else of `find`, `journalctl` or
 `passwd`. A machine set up before 0.167.0 lacks them; the sections then say
 so (`@@NOACCESS@@`) instead of passing for "nothing there".
@@ -50,7 +50,7 @@ KEYS_FIND_ARGS = (
 )
 SUDOERS_FIND_ARGS = "/etc/sudoers /etc/sudoers.d -type f -exec grep -h . {} +"
 CRONTABS_FIND_ARGS = "/var/spool/cron -type f -size -256k -exec grep -H . {} +"
-PASSWD_ARGS = "-S -a"  # noqa: S105 - arguments of the `passwd` command
+STATUS_ARGS = "-S -a"  # Arguments of the `passwd` command.
 
 
 def _escaped(args: str) -> str:
@@ -58,17 +58,20 @@ def _escaped(args: str) -> str:
     return re.sub(r"([,:=\\])", r"\\\1", args)
 
 
-SUDO_GRANTS: tuple[str, ...] = tuple(
-    f"/usr/bin/{command} {_escaped(args)}"
-    for command, args in (
-        ("journalctl", SSHD_JOURNAL_ARGS),
-        ("journalctl", CRON_JOURNAL_ARGS),
-        ("find", KEYS_FIND_ARGS),
-        ("find", SUDOERS_FIND_ARGS),
-        ("find", CRONTABS_FIND_ARGS),
-        ("passwd", PASSWD_ARGS),
+def sudo_grants() -> tuple[str, ...]:
+    """The lines a scoped account's sudoers entry needs."""
+    return tuple(
+        f"/usr/bin/{command} {_escaped(args)}"
+        for command, args in (
+            ("journalctl", SSHD_JOURNAL_ARGS),
+            ("journalctl", CRON_JOURNAL_ARGS),
+            ("find", KEYS_FIND_ARGS),
+            ("find", SUDOERS_FIND_ARGS),
+            ("find", CRONTABS_FIND_ARGS),
+            ("passwd", STATUS_ARGS),
+        )
     )
-)
+
 
 # `_dc_priv <command line>`: with sudo where that exact line is allowed
 # (as root the shim makes sudo a no-op), else not at all — status 97.
@@ -112,9 +115,9 @@ def build_command(*, logins_since: float = 0.0, cron_since: float = 0.0) -> str:
         'echo "self ${SSH_CONNECTION%% *}"; '
         "echo ===LOGINS===; "
         + _journal(SSHD_JOURNAL_ARGS, logins_since, sshd)
-        + "echo ===PASSWD===; cat /etc/passwd 2>/dev/null; "
+        + "echo ===USERS===; cat /etc/passwd 2>/dev/null; "
         "echo ===GROUP===; cat /etc/group 2>/dev/null; "
-        f"echo ===PASSWORDS===; _dc_priv passwd {PASSWD_ARGS} 2>/dev/null; "
+        f"echo ===STATUS===; _dc_priv passwd {STATUS_ARGS} 2>/dev/null; "
         "echo ===KEYS===; "
         # What the account itself can read (as root: every account's own
         # file, wherever its home is, following links as sshd does).
@@ -155,7 +158,7 @@ def build_command(*, logins_since: float = 0.0, cron_since: float = 0.0) -> str:
 
 
 SECTIONS = (
-    "CLOCK", "LOGINS", "PASSWD", "GROUP", "PASSWORDS", "KEYS", "SUDOERS",
+    "CLOCK", "LOGINS", "USERS", "GROUP", "STATUS", "KEYS", "SUDOERS",
     "TIMERS", "TIMERUNITS", "CRON", "CRONTABS", "CRONLOG",
 )
 _HEADERS = {f"==={name}===": name for name in SECTIONS}

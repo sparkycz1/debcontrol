@@ -92,7 +92,7 @@ def parse_key(line: str) -> Key | None:
     )
 
 
-def _passwd(lines: list[str]) -> list[tuple[str, int, str, str]]:
+def _users(lines: list[str]) -> list[tuple[str, int, str, str]]:
     rows = []
     for line in lines:
         fields = line.split(":")
@@ -131,22 +131,22 @@ def _sudo_rules(lines: list[str]) -> dict[str, str]:
     return rules
 
 
-_PASSWORD_STATES = {"P": "set", "PS": "set", "L": "locked", "LK": "locked", "NP": "none"}
+_STATES = {"P": "set", "PS": "set", "L": "locked", "LK": "locked", "NP": "none"}
 
 
 def parse(sections: dict[str, list[str]]) -> tuple[list[dict[str, Any]], bool]:
     """`(accounts, complete)`: `complete` is False when other accounts'
     keys or the sudoers files could not be read."""
-    users = _passwd(sections["PASSWD"])
+    users = _users(sections["USERS"])
     groups = _groups(sections["GROUP"])
     rules = _sudo_rules(
         [line for line in sections["SUDOERS"] if line not in (NO_ACCESS, READ_OK)]
     )
-    passwords = {}
-    for line in sections["PASSWORDS"]:
+    status = {}
+    for line in sections["STATUS"]:
         fields = line.split()
-        if len(fields) >= 2 and fields[1] in _PASSWORD_STATES:
-            passwords[fields[0]] = _PASSWORD_STATES[fields[1]]
+        if len(fields) >= 2 and fields[1] in _STATES:
+            status[fields[0]] = _STATES[fields[1]]
 
     by_file: dict[str, dict[str, Key]] = {}
     for line in sections["KEYS"][: MAX_KEYS * 4]:
@@ -179,7 +179,7 @@ def parse(sections: dict[str, list[str]]) -> tuple[list[dict[str, Any]], bool]:
                 "sudo": "full" if full else ("limited" if levels else None),
                 # The admin group gives it, not a line of its own.
                 "sudo_group": by_group,
-                "password": passwords.get(name),
+                "password": status.get(name),
                 "keys": [
                     {
                         "type": key.kind,

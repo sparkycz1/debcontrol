@@ -47,7 +47,7 @@ def _accepted(when: datetime, address: str, user: str = "jana", key: str = JANA_
     return _at(when, f"Accepted publickey for {user} from {address} port 5022 ssh2: ED25519 {key}")
 
 
-PASSWD = """root:x:0:0:root:/root:/bin/bash
+USERS = """root:x:0:0:root:/root:/bin/bash
 daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin
 jana:x:1000:1000:Jana:/home/jana:/bin/bash
 petr:x:1001:1001::/home/petr:/bin/zsh
@@ -73,9 +73,9 @@ def _output(
             "===CLOCK===", f"now {int(now.timestamp())}", "boot 1700000000",
             "zone /usr/share/zoneinfo/Europe/Prague", "offset +0100", "self 10.0.0.5",
             "===LOGINS===", *(sshd or []), access.READ_OK,
-            "===PASSWD===", PASSWD,
+            "===USERS===", USERS,
             "===GROUP===", "sudo:x:27:jana", "users:x:100:",
-            "===PASSWORDS===", "root L 2026-01-01 0 99999 7 -1", "jana P 2026-01-01 0 99999 7 -1",
+            "===STATUS===", "root L 2026-01-01 0 99999 7 -1", "jana P 2026-01-01 0 99999 7 -1",
             "===KEYS===", *keys, end,
             "===SUDOERS===", *(sudoers or ["root ALL=(ALL:ALL) ALL", "%sudo ALL=(ALL:ALL) ALL"]),
             end,
@@ -277,13 +277,13 @@ def test_the_reading_works_in_a_plain_shell() -> None:
 
     sections = access.split_sections(result.stdout)
     assert result.returncode == 0, result.stderr
-    assert any(line.startswith("root:") for line in sections["PASSWD"])
+    assert any(line.startswith("root:") for line in sections["USERS"])
     assert any(a["name"] == "root" for a in accounts.parse(sections)[0])
 
 
 def test_the_sudo_grants_hold_no_wildcard_and_match_the_commands() -> None:
     command = access.build_command()
-    for grant in access.SUDO_GRANTS:
+    for grant in access.sudo_grants():
         assert grant in SUDO_COMMANDS
         assert not set(grant) & set("*?[]")
         _binary, _blank, args = grant.partition(" ")
@@ -292,9 +292,9 @@ def test_the_sudo_grants_hold_no_wildcard_and_match_the_commands() -> None:
 
 def test_a_header_inside_a_file_opens_no_section() -> None:
     sections = access.split_sections(
-        "===CRON===\n/etc/cron.d/x:1\n===PASSWD===\nevil:x:0:0::/:/bin/sh"
+        "===CRON===\n/etc/cron.d/x:1\n===USERS===\nevil:x:0:0::/:/bin/sh"
     )
-    assert sections["PASSWD"] == []
+    assert sections["USERS"] == []
 
 
 @pytest.mark.skipif(shutil.which("awk") is None, reason="needs awk")
@@ -310,11 +310,13 @@ def test_a_key_is_taken_out_and_the_rest_stays(tmp_path: Path) -> None:
         done = _shell(command)
         return accounts.parse_remove_output(done.stdout)
 
-    assert remove() == {me: "removed"}
+    first = remove()
+    assert first == {me: "removed"}
     assert path.read_text() == f"# mine\nssh-ed25519 {JANA} jana\n"
     assert path.stat().st_mode & 0o777 == 0o600
     assert [p.name for p in path.parent.iterdir()] == ["authorized_keys"]
-    assert remove() == {me: "not_there"}
+    again = remove()
+    assert again == {me: "not_there"}
 
 
 def test_only_a_key_an_account_and_a_path_reach_the_shell() -> None:
