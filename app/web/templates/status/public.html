@@ -1,3 +1,4 @@
+{% from "partials/_uptime_strip.html" import uptime_strip %}
 <!doctype html>
 <html lang="{{ request.state.locale.code if request.state.locale is defined else 'en' }}" data-theme="dark">
 <head>
@@ -52,12 +53,7 @@
             {% if status.show_history %}
               <tr class="status-days-row">
                 <td colspan="{{ 4 if status.show_latency else 3 }}">
-                  <div class="status-days" role="img" aria-label="{{ t(request, 'status_page.history_label', name=item.name, days=window_days) }}">
-                    {% for day in item.days %}
-                      <span class="status-day status-day-{{ day.level }}"
-                            title="{{ day.day.isoformat() }}: {{ ('%.2f %%' % day.uptime_percent) if day.uptime_percent is not none else t(request, 'status_page.no_data') }}"></span>
-                    {% endfor %}
-                  </div>
+                  {{ uptime_strip(request, item.name, item.days) }}
                 </td>
               </tr>
             {% endif %}

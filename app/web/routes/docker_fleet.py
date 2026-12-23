@@ -10,6 +10,7 @@ Containers; the tab here links there.
 
 from __future__ import annotations
 
+from typing import NamedTuple
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
@@ -35,31 +36,45 @@ router = APIRouter(
 )
 
 
-def tabs(request: Request, user: User) -> list[tuple[str, str, str]]:
-    """Docker's own tabs: first the same ones a machine's Docker tab has
-    (containers to jobs, across every visible machine), then what is
-    fleet-wide only. Registries and shared variables (their logins and
-    secrets reach the machines' Docker) only with `action.terminal`."""
-    items = [("containers", t(request, "docker_fleet.tab.containers"), "/docker/containers")]
-    items += [
-        (kind, t(request, f"docker.nav.{kind}"), f"/docker/{kind}")
-        for kind in ("stacks", "images", "volumes", "networks", "backups")
-    ]
-    items += [
-        ("hosts", t(request, "docker_fleet.tab.hosts"), "/docker/hosts"),
-        ("jobs", t(request, "docker.nav.jobs"), "/docker/jobs"),
-    ]
-    if user.has_permission(Permission.ACTION_TERMINAL):
-        items += [
-            ("registries", t(request, "docker_fleet.tab.registries"), "/docker/registries"),
-            ("variables", t(request, "docker_fleet.tab.variables"), "/docker/variables"),
-        ]
-    items.append(
-        ("vulnerabilities", t(request, "security.containers.tab"), "/security/containers")
+class Tab(NamedTuple):
+    key: str
+    label: str
+    url: str
+
+
+class TabGroup(NamedTuple):
+    label: str
+    pages: list[Tab]
+
+
+def tabs(request: Request, user: User) -> list[TabGroup]:
+    """Docker's own pages: the ones a machine's Docker tab has (containers
+    to jobs, across every visible machine) and what is fleet-wide only, in
+    four groups. Registries and shared variables (their logins and secrets
+    reach the machines' Docker) only with `action.terminal`."""
+    terminal = user.has_permission(Permission.ACTION_TERMINAL)
+
+    def nav(kind: str) -> Tab:
+        return Tab(kind, t(request, f"docker.nav.{kind}"), f"/docker/{kind}")
+
+    def fleet(kind: str) -> Tab:
+        return Tab(kind, t(request, f"docker_fleet.tab.{kind}"), f"/docker/{kind}")
+
+    vulnerabilities = Tab(
+        "vulnerabilities", t(request, "security.containers.tab"), "/security/containers"
     )
-    if user.has_permission(Permission.SETTINGS_VIEW):
-        items.append(("settings", t(request, "docker_fleet.tab.settings"), "/docker/settings"))
-    return items
+    groups: dict[str, list[Tab]] = {
+        "run": [fleet("containers"), nav("stacks"), nav("networks")],
+        "images": [nav("images"), vulnerabilities]
+        + ([fleet("registries")] if terminal else []),
+        "data": [nav("volumes"), nav("backups")],
+        "manage": [fleet("hosts"), nav("jobs")]
+        + ([fleet("variables")] if terminal else [])
+        + ([fleet("settings")] if user.has_permission(Permission.SETTINGS_VIEW) else []),
+    }
+    return [
+        TabGroup(t(request, f"docker_fleet.group.{key}"), pages) for key, pages in groups.items()
+    ]
 
 
 @router.get("")

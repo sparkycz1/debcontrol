@@ -3,7 +3,7 @@
     paging are server-side (a GET form), so the page scales with the fleet
     and a filtered view can be bookmarked. -#}
 {% extends "base.html" %}
-{% from "partials/_tabnav.html" import render as render_tabs %}
+{% from "docker/_nav.html" import docker_nav %}
 {% from "machines/docker/_macros.html" import severity_compact, container_state, stack_state, web_links, row_menu, bulk_more, usage_cell, image_ref %}
 
 {% block title %}{{ t(request, "docker_fleet.tab.containers") }} — Docker — debcontrol{% endblock %}
@@ -22,7 +22,7 @@
       </div>
     {% endif %}
   </div>
-  {{ render_tabs(tabs, active_tab) }}
+  {{ docker_nav(request, tabs, active_tab) }}
 
   {% set flash_notice = flash(request, 'notice') %}
   {% set flash_error = flash(request, 'error') %}

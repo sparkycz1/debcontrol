@@ -62,7 +62,7 @@ from app.db.models.role import Permission
 from app.db.models.user import AuthProvider, User
 from app.db.models.webauthn_credential import WebAuthnCredential
 from app.db.session import get_db, release_request_connection
-from app.services import app_update, ssh_ca
+from app.services import app_update, settings_index, ssh_ca
 from app.services.notifications import send_smtp_message
 from app.services.settings_limits import (
     AUDIT_ACTION_BY_FIELD,
@@ -103,6 +103,7 @@ _manage = Depends(require_permission(Permission.SETTINGS_MANAGE))
 _TAB_KEYS = ["general", "checks", "security", "integrations", "ai", "update"]
 _VALID_TABS = set(_TAB_KEYS)
 _DEFAULT_TAB = "general"
+_MAX_QUERY = 100
 
 
 def _tabs(request: Request) -> list[tuple[str, str, str]]:
@@ -173,6 +174,10 @@ async def _render_settings(
         "selectable_models": await get_selectable_models(db),
         "tabs": _tabs(request),
         "active_tab": tab,
+        # The search box; its results come from `/settings/search`, or with
+        # the page itself (a link from the search in the header, no script).
+        "query": "",
+        "found": [],
         # Settings -> Security: local/LDAP accounts with neither TOTP nor a
         # passkey (OIDC accounts are the identity provider's to cover).
         "users_without_second_factor": list(without_second_factor.scalars().all()),
@@ -192,9 +197,34 @@ async def _render_settings(
 
 @router.get("")
 async def show_settings(
-    request: Request, db: AsyncSession = Depends(get_db), tab: str = _DEFAULT_TAB
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    tab: str = _DEFAULT_TAB,
+    q: str = "",
 ) -> Response:
-    return await _render_settings(request, db, [], tab=_normalize_tab(tab))
+    q = q.strip()[:_MAX_QUERY]
+    return await _render_settings(
+        request,
+        db,
+        [],
+        tab=_normalize_tab(tab),
+        query=q,
+        found=settings_index.find(current_user, q),
+    )
+
+
+@router.get("/search")
+async def search_settings(
+    request: Request, current_user: User = Depends(get_current_user), q: str = ""
+) -> Response:
+    """The search box's results alone, as it is typed into."""
+    q = q.strip()[:_MAX_QUERY]
+    return templates.TemplateResponse(
+        request,
+        "partials/settings_results.html",
+        {"query": q, "found": settings_index.find(current_user, q)},
+    )
 
 
 def _parse_retention_days(request: Request, raw: str) -> tuple[int | None, str | None]:

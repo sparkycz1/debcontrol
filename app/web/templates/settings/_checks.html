@@ -15,7 +15,7 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <p class="hint">{{ t(request, "settings.checks.background_checks_hint") }}</p>
 
-    <section class="panel-group">
+    <section class="panel-group" id="reachability">
       <h2>{{ t(request, "settings.checks.category_reachability") }}</h2>
       <div class="panel">
         <label for="ssh_connect_timeout">{{ t(request, "settings.checks.ssh_connect_timeout") }}</label>
@@ -40,7 +40,7 @@
       </div>
     </section>
 
-    <section class="panel-group">
+    <section class="panel-group" id="monitoring">
       <h2>{{ t(request, "settings.checks.category_monitoring") }}</h2>
       <div class="panel">
         <label for="monitoring_interval_seconds">{{ t(request, "settings.checks.monitoring_sample") }}</label>
@@ -72,7 +72,7 @@
         <p class="hint">{{ t(request, "settings.checks.connectivity.hint") }}</p>
         <input type="hidden" name="connectivity_checks_enabled_present" value="1">
         <label>
-          <input type="checkbox" name="connectivity_checks_enabled" value="1" {% if app_settings.connectivity_checks_enabled %}checked{% endif %}>
+          <input type="checkbox" id="connectivity_checks_enabled" name="connectivity_checks_enabled" value="1" {% if app_settings.connectivity_checks_enabled %}checked{% endif %}>
           {{ t(request, "settings.checks.connectivity.enabled") }}
         </label>
         <label for="connectivity_internet_target">{{ t(request, "settings.checks.connectivity.connectivity_internet_target") }}</label>
@@ -122,12 +122,12 @@
         <p class="hint">{{ t(request, "settings.checks.health.anomaly_hint") }}</p>
         <input type="hidden" name="health_anomaly_detection_present" value="1">
         <label>
-          <input type="checkbox" name="health_anomaly_detection" value="1" {% if app_settings.health_anomaly_detection %}checked{% endif %}>
+          <input type="checkbox" id="health_anomaly_detection" name="health_anomaly_detection" value="1" {% if app_settings.health_anomaly_detection %}checked{% endif %}>
           {{ t(request, "settings.checks.health.anomaly_detection") }}
         </label>
         <input type="hidden" name="health_anomaly_mute_usual_present" value="1">
         <label>
-          <input type="checkbox" name="health_anomaly_mute_usual" value="1" {% if app_settings.health_anomaly_mute_usual %}checked{% endif %}>
+          <input type="checkbox" id="health_anomaly_mute_usual" name="health_anomaly_mute_usual" value="1" {% if app_settings.health_anomaly_mute_usual %}checked{% endif %}>
           {{ t(request, "settings.checks.health.anomaly_mute_usual") }}
         </label>
         <label for="health_anomaly_deviations">{{ t(request, "settings.checks.health.anomaly_deviations") }}</label>
@@ -137,7 +137,7 @@
       </div>
     </section>
 
-    <section class="panel-group">
+    <section class="panel-group" id="notifications">
       <h2>{{ t(request, "settings.checks.category_notifications") }}</h2>
       <div class="panel">
         <label for="notification_condition_check_interval_seconds">{{ t(request, "settings.checks.condition_check_interval") }}</label>
@@ -154,7 +154,7 @@
       </div>
     </section>
 
-    <section class="panel-group">
+    <section class="panel-group" id="updates">
       <h2>{{ t(request, "settings.checks.category_updates") }}</h2>
       <div class="panel">
         <label for="update_timeout_seconds">{{ t(request, "settings.checks.update_timeout") }}</label>
@@ -174,7 +174,7 @@
 
         <input type="hidden" name="docker_endpoint_checks_present" value="1">
         <label>
-          <input type="checkbox" name="docker_endpoint_checks" value="1" {% if app_settings.docker_endpoint_checks %}checked{% endif %}>
+          <input type="checkbox" id="docker_endpoint_checks" name="docker_endpoint_checks" value="1" {% if app_settings.docker_endpoint_checks %}checked{% endif %}>
           {{ t(request, "settings.checks.docker_endpoint_checks") }}
         </label>
         <p class="hint">{{ t(request, "settings.checks.docker_endpoint_checks_hint") }}</p>
@@ -187,7 +187,7 @@
       </div>
     </section>
 
-    <section class="panel-group">
+    <section class="panel-group" id="dashboard-trends">
       <h2>{{ t(request, "settings.checks.category_dashboard") }}</h2>
       <div class="panel">
         <h3>{{ t(request, "settings.checks.dashboard_trends") }}</h3>

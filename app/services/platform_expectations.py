@@ -22,6 +22,8 @@ from __future__ import annotations
 import ipaddress
 from typing import Any
 
+from app.db.models.machine import Machine
+
 # systemd-detect-virt's names for container technologies.
 CONTAINERS = frozenset(
     {"lxc", "lxc-libvirt", "openvz", "systemd-nspawn", "docker", "podman", "rkt", "wsl",
@@ -59,6 +61,9 @@ FIREWALL_CHECKS = frozenset({"firewall", "intrusion_prevention", "fail2ban_ssh_p
 
 REASON_BRIDGES = "bridges"
 REASON_PRIVATE = "private_network"
+
+# The large columns `expected_audit_keys` reads, for `without_details`.
+AUDIT_COLUMNS = (Machine.network_interfaces, Machine.network_links)
 
 _CGNAT = ipaddress.ip_network("100.64.0.0/10")
 

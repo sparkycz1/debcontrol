@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import asyncio
 import time
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
@@ -12,6 +14,7 @@ from typing import Any
 import pyotp
 from sqlalchemy import func, select
 from sqlalchemy.exc import OperationalError
+from sqlalchemy.ext.asyncio import AsyncSession
 from webauthn.helpers.structs import UserVerificationRequirement
 
 from app.auth import websocket as ws_auth
@@ -320,7 +323,18 @@ async def test_a_socket_asks_for_the_second_factor_the_role_needs(db_session_fac
 async def test_revoking_the_session_ends_an_open_terminal(db_session_factory, monkeypatch):
     machine_id = await _make_machine(db_session_factory)
     token = await _make_session_token(db_session_factory, permissions={Permission.ACTION_TERMINAL})
-    ws = _FakeWebSocket(db_session_factory, token=token)
+
+    # The tests' database is one shared connection: the access check closing
+    # its session would roll back a revocation that is not committed yet.
+    # With a real database each has a connection of its own.
+    one_at_a_time = asyncio.Lock()
+
+    @asynccontextmanager
+    async def _session() -> AsyncIterator[AsyncSession]:
+        async with one_at_a_time, db_session_factory() as db:
+            yield db
+
+    ws = _FakeWebSocket(_session, token=token)
 
     class _SilentProcess(_FakeProcess):
         def __init__(self) -> None:
@@ -342,8 +356,9 @@ async def test_revoking_the_session_ends_an_open_terminal(db_session_factory, mo
     )
     await asyncio.sleep(0.3)
     assert not terminal.done()
-    async with db_session_factory() as db:
+    async with _session() as db:
         user_id = await db.scalar(select(UserSession.user_id))
+        assert user_id is not None
         await revoke_all_sessions_for_user(db, user_id)
     await asyncio.wait_for(terminal, timeout=5)
 

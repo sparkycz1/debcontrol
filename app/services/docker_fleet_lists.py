@@ -18,7 +18,9 @@ from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import InstrumentedAttribute
 
+from app.db.machine_columns import without_details
 from app.db.models.app_settings import AppSettings
 from app.db.models.docker import DockerBackup, DockerJob, DockerJobStatus, DockerStack
 from app.db.models.machine import Machine
@@ -108,13 +110,29 @@ class FleetList:
     never_read: int = 0
 
 
+# The large columns of a machine each list reads (`without_details`); the
+# stored inventory alone is some ten kilobytes a machine.
+_LIST_COLUMNS: dict[str, tuple[InstrumentedAttribute[Any], ...]] = {
+    "stacks": (Machine.docker_inventory, Machine.docker_containers),
+    "images": (Machine.docker_inventory, Machine.docker_image_updates),
+    "volumes": (Machine.docker_inventory,),
+    "networks": (Machine.docker_inventory,),
+    "backups": (),
+    "hosts": (Machine.docker_host_check, Machine.docker_daemon_state),
+    "jobs": (),
+}
+
+
 async def docker_machines(
-    db: AsyncSession, user: User, group_id: uuid.UUID | None
+    db: AsyncSession, user: User, group_id: uuid.UUID | None, *, kind: str | None = None
 ) -> list[Machine]:
-    """Visible machines whose Docker could be read (optionally one group's)."""
+    """Visible machines whose Docker could be read (optionally one group's),
+    whole or with just what the list `kind` reads."""
     query = (await machines_visible_to(db, user)).where(Machine.docker_status == "ok")
     if group_id is not None:
         query = query.where(Machine.group_id == group_id)
+    if kind is not None:
+        query = query.options(*without_details(*_LIST_COLUMNS[kind]))
     return list((await db.execute(query.order_by(Machine.name))).scalars().all())
 
 
@@ -390,7 +408,7 @@ async def _jobs(
         visible = visible.where(Machine.group_id == flt.group_id)
     query = select(DockerJob, Machine).join(Machine, Machine.id == DockerJob.machine_id).where(
         DockerJob.machine_id.in_(visible.scalar_subquery())
-    )
+    ).options(*without_details())
     if flt.show == "active":
         query = query.where(
             DockerJob.status.in_((DockerJobStatus.PENDING, DockerJobStatus.RUNNING))
@@ -444,7 +462,7 @@ async def list_items(
     settings: AppSettings | None = None,
     paged: bool = True,
 ) -> FleetList:
-    machines = await docker_machines(db, user, flt.group_id)
+    machines = await docker_machines(db, user, flt.group_id, kind=kind)
     groups = await _group_names(db, machines)
     if kind == "jobs":
         all_groups = {

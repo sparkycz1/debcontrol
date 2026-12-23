@@ -1,0 +1,13 @@
+{# What the Settings page's search box found. #}
+{% if query %}
+  {% if found %}
+    <p class="hint" role="status">{{ t(request, "settings.search.count", count=found | length) }}</p>
+    <ul class="settings-results">
+      {% for hit in found %}
+        <li><a href="{{ hit.href }}"><strong>{{ hit.label }}</strong>{% if hit.place %} <span class="table-muted">{{ hit.place }}</span>{% endif %}</a></li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p class="hint" role="status">{{ t(request, "settings.search.none", query=query) }}</p>
+  {% endif %}
+{% endif %}

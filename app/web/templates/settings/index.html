@@ -6,6 +6,14 @@
 {% block content %}
   <h1>{{ t(request, "nav.settings") }}</h1>
 
+  <form method="get" action="/settings" role="search" class="search-form settings-search">
+    <input type="search" name="q" value="{{ query }}" maxlength="100" autocomplete="off"
+           placeholder="{{ t(request, 'settings.search.placeholder') }}" aria-label="{{ t(request, 'settings.search.label') }}"
+           hx-get="/settings/search" hx-trigger="input changed delay:200ms, search" hx-target="#settings-results" hx-swap="innerHTML">
+    <noscript><button type="submit" class="button">{{ t(request, "settings.search.submit") }}</button></noscript>
+  </form>
+  <div id="settings-results">{% include "partials/settings_results.html" %}</div>
+
   {{ render_tabnav(tabs, active_tab) }}
 
   {% if errors %}

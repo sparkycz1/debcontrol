@@ -1149,6 +1149,8 @@ a:hover { color: var(--color-accent-hover); }
    see `_get_latest_monitoring_by_machine`'s own docstring for why. No
    inline `style` (CSP): the fill width is one of the fixed `-N0` classes
    below, picked by rounding to the nearest 10. --- */
+.machine-load { display: grid; gap: 0.1rem; min-width: 7.5rem; }
+.machine-load .usage-bar { font-size: 0.75rem; line-height: 1.15; }
 .machine-card-usage { display: flex; flex-direction: column; gap: 0.2rem; }
 .usage-bar { display: flex; align-items: center; gap: var(--space-2); font-size: 0.8rem; }
 .usage-bar-label { color: var(--color-muted); width: 2.2em; flex-shrink: 0; }
@@ -1167,6 +1169,9 @@ a:hover { color: var(--color-accent-hover); }
   transition: width var(--transition-fast);
 }
 .usage-bar-value { color: var(--color-muted); width: 2.4em; flex-shrink: 0; text-align: right; }
+.usage-bar-warn .usage-bar-fill { background: var(--color-warn); }
+.usage-bar-danger .usage-bar-fill { background: var(--color-danger); }
+.usage-bar-warn .usage-bar-value, .usage-bar-danger .usage-bar-value { color: var(--color-text); font-weight: 600; }
 .usage-bar-fill-0 { width: 0%; }
 .usage-bar-fill-10 { width: 10%; }
 .usage-bar-fill-20 { width: 20%; }
@@ -2840,6 +2845,13 @@ a.htmx-request, .link-button.htmx-request { opacity: 0.6; cursor: progress; }
   .machine-table tbody td:first-child { grid-column: 1; grid-row: 1 / span 5; }
   .machine-table tbody td.col-optional { display: none; }
   .machine-table tbody td.col-optional.col-card { display: block; }
+  .machine-table tbody td[data-label]::before {
+    content: attr(data-label) ": ";
+    color: var(--color-muted);
+    font-size: 0.8rem;
+  }
+  .machine-table tbody td.cell-load:has(.machine-load)::before { content: none; }
+  .machine-table .machine-load { grid-template-columns: 1fr; min-width: 0; }
 
   /* A long uppercase header ("AKTUALIZACE") may wrap rather than widen
      the column past the screen. */
@@ -3070,6 +3082,8 @@ a.calendar-entry:hover { background: var(--color-surface-raised); }
 .status-days-row td { padding-top: 0; border-top: none; }
 .data-table tr:has(+ .status-days-row) td { border-bottom: none; }
 .status-days { display: flex; gap: 2px; align-items: stretch; height: 1.5rem; }
+.checks-table .cell-uptime { min-width: 9.5rem; }
+.checks-table .status-days { gap: 1px; }
 .status-day { flex: 1 1 0; min-width: 3px; border-radius: 2px; background: var(--color-border-strong); }
 .status-day-ok { background: var(--color-ok); }
 .status-day-warn { background: var(--color-warn); }
@@ -3106,6 +3120,8 @@ a.calendar-entry:hover { background: var(--color-surface-raised); }
 /* The Docker tab's own sub-navigation, under the machine's tabs. */
 .tab-nav.tab-nav-sub { margin-top: calc(-1 * var(--space-3)); }
 .tab-nav.tab-nav-sub a { font-size: 0.85rem; padding: var(--space-1) var(--space-3); }
+/* The next group of a machine's Docker pages. */
+.tab-nav.tab-nav-sub a.tab-group-start { margin-left: var(--space-4); }
 
 .severity-counts { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); align-items: center; }
 
@@ -3763,6 +3779,26 @@ a.calendar-entry:hover { background: var(--color-surface-raised); }
 /* --- Page to page: see the end of this file (outside the layers) --- */
 .sidebar { view-transition-name: sidebar; }
 .topbar { view-transition-name: topbar; }
+
+/* --- Settings: the search box and the field a result led to --- */
+.settings-search { margin-top: var(--space-3); }
+.settings-results {
+  list-style: none;
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  max-height: 24rem;
+  overflow-y: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+
+  & a { display: block; padding: var(--space-2) var(--space-3); text-decoration: none; }
+  & a:hover, & a:focus-visible { background: var(--color-surface-raised); }
+}
+.form :target, .panel:target, .panel-group:target > .panel {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+.form :target, .panel:target, .panel-group:target { scroll-margin-top: 6rem; }
 
 /* --- Tasks (partials/tasks_badge.html, /tasks) --- */
 .tasks-badge {

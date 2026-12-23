@@ -1,0 +1,19 @@
+{# Docker's pages in four groups (app.web.routes.docker_fleet.tabs): the
+   groups on top, under them the pages of the open one. #}
+{% macro docker_nav(request, groups, active) %}
+  {% set ns = namespace(open=none) %}
+  {% for group in groups %}{% for page in group.pages if page.key == active %}{% set ns.open = group %}{% endfor %}{% endfor %}
+  {% set open = ns.open %}
+  <nav class="tab-nav" aria-label="Docker">
+    {% for group in groups %}
+      <a href="{{ group.pages[0].url }}" {% if group == open %}class="active" aria-current="true"{% endif %}>{{ group.label }}</a>
+    {% endfor %}
+  </nav>
+  {% if open %}
+    <nav class="tab-nav tab-nav-sub" aria-label="{{ open.label }}">
+      {% for page in open.pages %}
+        <a href="{{ page.url }}" {% if page.key == active %}class="active" aria-current="page"{% endif %}>{{ page.label }}</a>
+      {% endfor %}
+    </nav>
+  {% endif %}
+{% endmacro %}

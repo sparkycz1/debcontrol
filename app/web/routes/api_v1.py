@@ -3427,7 +3427,8 @@ async def security_audits_api(
     running or one that failed). `audit.active` counts the findings not
     marked OK on that machine."""
     visible = await machines_visible_to(db, user)
-    machines = list((await db.execute(visible.order_by(Machine.name))).scalars().all())
+    query = visible.options(*without_details(*platform_expectations.AUDIT_COLUMNS))
+    machines = list((await db.execute(query.order_by(Machine.name))).scalars().all())
     ids = visible.with_only_columns(Machine.id)
     latest = await security_audit.latest_by_machine(db, ids)
     succeeded = await security_audit.latest_by_machine(db, ids, succeeded_only=True)
@@ -3472,7 +3473,8 @@ async def security_firewall_api(
     nftables `rules`) and Fail2Ban totals, plus the newest current bans
     across them (`recent_bans`). Read-only; gathered with the facts."""
     visible = await machines_visible_to(db, user)
-    machines = list((await db.execute(visible.order_by(Machine.name))).scalars().all())
+    query = visible.options(*without_details(Machine.firewall, Machine.fail2ban))
+    machines = list((await db.execute(query.order_by(Machine.name))).scalars().all())
     return {
         "machines": [_firewall_to_dict(r.machine) for r in firewall_rows(machines)],
         "recent_bans": [
