@@ -1,11 +1,11 @@
-"""`app.tasks.jobs._service_usage` — per-service CPU%/peak/memory between
+"""`app.tasks.inventory_jobs._service_usage` — per-service CPU%/peak/memory between
 two consecutive services snapshots."""
 
 from __future__ import annotations
 
 from app.db.models.machine_service import MachineService
 from app.ssh.services import ServiceEntry
-from app.tasks.jobs import _service_usage
+from app.tasks.inventory_jobs import _service_usage
 
 
 def _entry(**overrides: object) -> ServiceEntry:

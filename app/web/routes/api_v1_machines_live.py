@@ -45,9 +45,9 @@ from app.db.models.user import User
 from app.db.session import get_db
 from app.services import live_overview
 from app.ssh import processes
-from app.tasks import jobs as tasks
+from app.tasks import live_jobs
 from app.tasks.wait import task_answer
-from app.web.routes.api_v1 import _get_machine_or_404
+from app.web.routes.api_v1_common import get_machine_or_404
 
 router = APIRouter(prefix="/api/v1")
 
@@ -81,7 +81,7 @@ async def machine_live_api(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_api_token_user),
 ) -> dict[str, Any]:
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     samples = await live_overview.load_recent(db, machine.id)
     cards = asdict(live_overview.build_cards(machine, samples))
     cards["sampled_at"] = cards["sampled_at"].isoformat() if cards["sampled_at"] else None
@@ -94,7 +94,7 @@ async def machine_network_api(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_api_token_user),
 ) -> dict[str, Any]:
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     samples = await live_overview.load_recent(db, machine.id)
     newest = samples[0] if samples else None
     previous = samples[1] if len(samples) > 1 else None
@@ -125,11 +125,11 @@ async def machine_processes_api(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_api_token_user),
 ) -> dict[str, Any]:
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     settings = await get_or_create_app_settings(db)
     include_args = user.has_permission(Permission.ACTION_TERMINAL)
     answer = await _wait(
-        tasks.list_machine_processes.delay(
+        live_jobs.list_machine_processes.delay(
             str(machine.id), "memory" if sort == "memory" else "cpu", limit, include_args
         ),
         settings.ssh_connect_timeout + 15,
@@ -147,12 +147,12 @@ async def machine_process_detail_api(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_api_token_user),
 ) -> dict[str, Any]:
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     if pid < 1:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
     settings = await get_or_create_app_settings(db)
     answer = await _wait(
-        tasks.machine_process_detail.delay(
+        live_jobs.machine_process_detail.delay(
             str(machine.id), pid, user.has_permission(Permission.ACTION_TERMINAL)
         ),
         settings.ssh_connect_timeout + 15,
@@ -181,12 +181,12 @@ async def signal_machine_process_api(
 ) -> dict[str, Any]:
     """`outcome` is `ok`, `gone` (the process ended, or the PID now
     belongs to another one), `denied` or `error`. Audited either way."""
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     if pid <= 1:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Bad PID.")
     settings = await get_or_create_app_settings(db)
     answer = await _wait(
-        tasks.signal_machine_process.delay(
+        live_jobs.signal_machine_process.delay(
             str(machine.id), pid, payload.start_ticks, payload.signal
         ),
         settings.ssh_connect_timeout + 15,
@@ -214,10 +214,10 @@ async def test_machine_connectivity_api(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_api_token_user),
 ) -> dict[str, Any]:
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     settings = await get_or_create_app_settings(db)
     answer = await _wait(
-        tasks.test_machine_connectivity.delay(str(machine.id)),
+        live_jobs.test_machine_connectivity.delay(str(machine.id)),
         settings.ssh_connect_timeout + 30,
     )
     if not answer.get("ok"):

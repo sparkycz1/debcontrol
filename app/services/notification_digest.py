@@ -4,7 +4,7 @@ notifications, and with `digest_fleet_status` the state of the rule's
 machines — health, the worst machines, unreachable ones, pending security
 updates, snoozed problems.
 
-Run every minute by `app.tasks.jobs.send_due_notification_digests`. Each
+Run every minute by `app.tasks.notification_jobs.send_due_notification_digests`. Each
 email recipient gets the text in their own language; push and webhook
 channels get the default language, like every other notification.
 """

@@ -53,7 +53,7 @@ from app.db.models.user import User
 from app.db.session import get_db
 from app.services import config_backup
 from app.services.access_scope import machines_visible_to
-from app.web.routes.api_v1 import _get_machine_or_404
+from app.web.routes.api_v1_common import get_machine_or_404
 
 router = APIRouter(prefix="/api/v1")
 
@@ -257,7 +257,7 @@ async def machine_config_backup_runs_api(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_api_token_user),
 ) -> list[dict[str, Any]]:
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     return [run_dict(run) for run in await config_backup.list_runs(db, machine.id)]
 
 
@@ -272,7 +272,7 @@ async def machine_config_backup_run_api(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_api_token_user),
 ) -> dict[str, Any]:
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     result = await _queue(request, db, user, [machine])
     if not result["queued"]:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="not_queued")
@@ -285,7 +285,7 @@ async def machine_config_backup_snapshots_api(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_api_token_user),
 ) -> list[dict[str, Any]]:
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     try:
         repo = await config_backup.current_repository(db)
         snaps = await config_backup.snapshots(repo, machine.id)
@@ -298,7 +298,7 @@ async def _snapshot(
     db: AsyncSession, user: User, machine_id: uuid.UUID, snapshot_id: str
 ) -> tuple[Machine, config_backup.Repository, config_backup.Snapshot,
            config_backup.Snapshot | None]:
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     try:
         repo = await config_backup.current_repository(db)
         snapshot, previous = await config_backup.find_snapshot(repo, machine.id, snapshot_id)

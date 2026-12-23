@@ -397,7 +397,7 @@ async def test_map_and_guest_api(client: Any, db_session_factory: Any, celery_ca
 
 
 async def test_set_notes_task_keeps_them(db_session_factory: Any, monkeypatch: Any) -> None:
-    from app.tasks import jobs
+    from app.tasks import command_jobs
 
     ids = await _seed(db_session_factory)
     seen: list[str] = []
@@ -410,9 +410,9 @@ async def test_set_notes_task_keeps_them(db_session_factory: Any, monkeypatch: A
         return None
 
     monkeypatch.setattr("app.db.session.AsyncSessionLocal", db_session_factory)
-    monkeypatch.setattr(jobs, "run_guest_notes", fake_run)
-    monkeypatch.setattr(jobs, "resolve_machine_credential", no_secret)
-    result = await jobs._set_proxmox_guest_notes(str(ids["host"]), 101, "Line\r\nTwo\x00")
+    monkeypatch.setattr(command_jobs, "run_guest_notes", fake_run)
+    monkeypatch.setattr(command_jobs, "resolve_machine_credential", no_secret)
+    result = await command_jobs._set_proxmox_guest_notes(str(ids["host"]), 101, "Line\r\nTwo\x00")
     assert result == {"ok": True, "notes": "Line\nTwo"}
     assert "pvesh set /nodes/pve1/qemu/101/config --description" in seen[0]
     async with db_session_factory() as db:

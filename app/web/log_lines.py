@@ -71,7 +71,7 @@ _PRIORITY_LEVELS = {
 
 def journal_log_lines(entries: list[dict[str, object]], search: str = "") -> list[LogLine]:
     """The journal's own lines (`{"text", "priority"}` from
-    `app.tasks.jobs._view_machine_journal`), styled by their real priority
+    `app.tasks.log_jobs._view_machine_journal`), styled by their real priority
     instead of the keyword guess `parse_log_lines` makes for plain text."""
     term = search.strip()
     lines: list[LogLine] = []

@@ -399,7 +399,7 @@ async def create_conversation(
 # How much of a stored command/update-run output to hand the assistant —
 # comfortably enough to diagnose most failures without burning an
 # unreasonable number of input tokens on a 200,000-char stored run (see
-# `app.tasks.jobs._MAX_STORED_OUTPUT_CHARS`). The *tail* is kept, same
+# `app.tasks.common.MAX_STORED_OUTPUT_CHARS`). The *tail* is kept, same
 # reasoning as that constant: an apt failure's actual error is almost
 # always in the last few dozen lines, not the top of a long, chatty run.
 _EXPLAIN_OUTPUT_CHARS = 6000

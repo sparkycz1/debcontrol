@@ -2,7 +2,7 @@
 a domain name's registration, or a push heartbeat), run from the debcontrol
 server itself or, with `source_machine_id`, from a managed machine — see
 `app.services.endpoint_checks` for the probes and the notification
-transitions, `app.tasks.jobs.run_due_endpoint_checks` for scheduling.
+transitions, `app.tasks.endpoint_check_jobs.run_due_endpoint_checks` for scheduling.
 
 The `last_*` columns are the latest result — "is it up right now, and
 when does its certificate expire" for the list page. Every probe is also

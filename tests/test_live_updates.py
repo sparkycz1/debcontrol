@@ -1,5 +1,5 @@
 """app/services/live_updates.py (the Redis pub/sub "something changed, go
-check" doorbell) and the jobs in app/tasks/jobs.py that ring it.
+check" doorbell) and the jobs in app/tasks that ring it.
 
 No real Redis is touched: `aioredis.from_url` is monkeypatched to a fake
 client that just records what would have been published — same "no real
@@ -19,10 +19,10 @@ import uuid
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-import app.tasks.jobs as jobs
 from app.db.models.machine import AuthMethod, Machine
 from app.services import live_updates
 from app.ssh.reachability import ReachabilityResult
+from app.tasks import inventory_jobs, reachability_jobs
 
 
 class _FakePublishedRedis:
@@ -134,9 +134,9 @@ async def test_refresh_facts_publishes_a_facts_event(
             "smart_devices": None,
         }
 
-    monkeypatch.setattr(jobs, "gather_facts", _fake_gather_facts)
+    monkeypatch.setattr(inventory_jobs, "gather_facts", _fake_gather_facts)
 
-    result = await jobs._refresh_machine_facts(str(machine_id))
+    result = await inventory_jobs._refresh_machine_facts(str(machine_id))
 
     assert result["ok"] is True
     assert [json.loads(m)["kind"] for _c, m in published] == ["facts"]
@@ -158,9 +158,9 @@ async def test_ping_all_machines_publishes_a_status_event_per_checked_machine(
     async def _fake_check_reachable(ip_address: str, port: int) -> ReachabilityResult:
         return ReachabilityResult(reachable=True, latency_ms=1.0)
 
-    monkeypatch.setattr(jobs, "check_reachable", _fake_check_reachable)
+    monkeypatch.setattr(reachability_jobs, "check_reachable", _fake_check_reachable)
 
-    await jobs._ping_all_machines()
+    await reachability_jobs._ping_all_machines()
 
     # The machine's own page, and the list: its state was unknown before.
     assert [json.loads(m)["kind"] for _c, m in published] == ["status", "status"]
@@ -200,8 +200,8 @@ async def test_a_reachability_flip_rings_the_fleet_channel_once(
     async def _unreachable(ip_address: str, port: int) -> ReachabilityResult:
         return ReachabilityResult(reachable=False, latency_ms=None)
 
-    monkeypatch.setattr(jobs, "check_reachable", _unreachable)
-    await jobs._ping_all_machines()
+    monkeypatch.setattr(reachability_jobs, "check_reachable", _unreachable)
+    await reachability_jobs._ping_all_machines()
     assert [c for c, _m in published].count(live_updates.FLEET_CHANNEL) == 1
 
     published.clear()
@@ -210,5 +210,5 @@ async def test_a_reachability_flip_rings_the_fleet_channel_once(
         assert machine is not None
         machine.last_ping_at = None
         await session.commit()
-    await jobs._ping_all_machines()  # still unreachable: no flip
+    await reachability_jobs._ping_all_machines()  # still unreachable: no flip
     assert live_updates.FLEET_CHANNEL not in [c for c, _m in published]

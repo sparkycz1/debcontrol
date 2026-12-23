@@ -23,20 +23,17 @@ from app.db.models.machine_update_run import MachineUpdateRun, UpgradeStrategy
 from app.db.models.security_audit import SecurityAudit
 from app.services import security_audit, self_host
 from app.ssh.power import PowerAction
-from app.tasks.jobs import (
-    check_machine_readiness,
-    check_machine_updates,
+from app.tasks.command_jobs import run_remote_ssh_command, send_machine_power_command, wake_machine
+from app.tasks.inventory_jobs import (
     refresh_machine_facts,
     refresh_machine_packages,
     refresh_machine_services,
-    release_held_runs,
-    run_machine_update,
-    run_remote_ssh_command,
-    run_security_audit,
-    sample_machine_monitoring,
-    send_machine_power_command,
-    wake_machine,
 )
+from app.tasks.monitoring_jobs import sample_machine_monitoring
+from app.tasks.onboarding_jobs import check_machine_readiness
+from app.tasks.security_audit_jobs import run_security_audit
+from app.tasks.update_check_jobs import check_machine_updates
+from app.tasks.update_run_jobs import release_held_runs, run_machine_update
 
 
 async def trigger_updates(
@@ -58,7 +55,7 @@ async def trigger_updates(
     left it needing one. `rolling` updates one machine at a time, in name
     order: only the first run is enqueued now, each next one once the
     previous succeeded and, after a reboot, answers again — a failure stops
-    the rest (`app.tasks.jobs._finish_update_run`). `snapshot_before` has
+    the rest (`app.tasks.update_run_jobs._finish_update_run`). `snapshot_before` has
     Proxmox snapshot each machine that is a recognised guest first
     (`app.services.update_snapshots`). `canary` updates one machine first
     and, once it succeeded (and came back, and passed the health gate), all
@@ -71,7 +68,7 @@ async def trigger_updates(
     last (`app.services.self_host`): updating them can stop the worker in
     the middle of everyone else's update. A rolling batch simply orders
     them last; a parallel one holds their runs back until every other run
-    of the batch is over (`app.tasks.jobs._release_held_runs`)."""
+    of the batch is over (`app.tasks.update_run_jobs._release_held_runs`)."""
     own = await self_host.find(db)
     eligible = sorted(
         (m for m in machines if m.host_key_fingerprint),

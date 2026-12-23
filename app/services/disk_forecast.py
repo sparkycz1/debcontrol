@@ -2,7 +2,7 @@
 mount's used bytes over the last `WINDOW` of monitoring samples,
 extrapolated to its size.
 
-Recomputed hourly per machine (`app.tasks.jobs.forecast_machine_disks`)
+Recomputed hourly per machine (`app.tasks.monitoring_jobs.forecast_machine_disks`)
 and stored on `Machine.disk_forecast`, so both the Monitoring tab and the
 `monitoring.disk_full_days` notification condition read one small JSON
 value instead of re-scanning a week of samples on every page load or

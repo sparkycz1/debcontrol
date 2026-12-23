@@ -1,7 +1,7 @@
 """A physical disk's life, followed by its serial number: readings, events
 and a failure prediction (`app.db.models.disk`).
 
-Fed from every facts refresh (`app.tasks.jobs._refresh_machine_facts`)
+Fed from every facts refresh (`app.tasks.inventory_jobs._refresh_machine_facts`)
 with the machine's S.M.A.R.T. summaries (`app.ssh.smart`) and its ZFS
 pools' device tree (`app.ssh.proxmox.parse_zfs_pools`):
 

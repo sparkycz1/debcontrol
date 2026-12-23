@@ -15,7 +15,7 @@ from sqlalchemy import select
 from app.db.models.machine_change import MachineChange
 from app.db.models.machine_watched_file import MachineWatchedFile
 from app.services import watched_files
-from app.tasks import jobs
+from app.tasks import inventory_jobs
 from tests.test_homelab_round import _add_machine
 from tests.test_notification_throttle import _capture_webhook
 from tests.test_update_history import _api_token
@@ -106,10 +106,10 @@ async def test_changes_are_recorded_announced_and_shown_as_a_diff(
 
         return _Result()
 
-    monkeypatch.setattr(jobs, "run_command", fake_run)
-    first = await jobs._check_watched_files(str(machine_id))
-    same = await jobs._check_watched_files(str(machine_id))
-    changed = await jobs._check_watched_files(str(machine_id))
+    monkeypatch.setattr(inventory_jobs, "run_command", fake_run)
+    first = await inventory_jobs._check_watched_files(str(machine_id))
+    same = await inventory_jobs._check_watched_files(str(machine_id))
+    changed = await inventory_jobs._check_watched_files(str(machine_id))
 
     assert "files_error=" in refused.headers["location"]
     assert "files_notice=" in saved.headers["location"]

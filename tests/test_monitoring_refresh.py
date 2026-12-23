@@ -1,5 +1,5 @@
 """The Monitoring tab's "Refresh now" button and its unified "Last
-checked" timestamp — see `app.tasks.jobs._check_machine_reachability_now`
+checked" timestamp — see `app.tasks.reachability_jobs._check_machine_reachability_now`
 and `app/web/routes/machines.py`'s `refresh_machine_monitoring_endpoint`.
 Real SSH/Celery dispatch stays mocked out via the autouse `celery_calls`
 fixture, same as the rest of this test suite.
@@ -116,7 +116,7 @@ async def test_check_machine_reachability_now_appends_a_sample_and_updates_statu
     from app.db.models.machine import AuthMethod, Machine
     from app.db.models.machine_reachability_sample import MachineReachabilitySample
     from app.ssh.reachability import ReachabilityResult
-    from app.tasks.jobs import _check_machine_reachability_now
+    from app.tasks.reachability_jobs import _check_machine_reachability_now
 
     monkeypatch.setattr("app.db.session.AsyncSessionLocal", db_session_factory)
 
@@ -137,7 +137,7 @@ async def test_check_machine_reachability_now_appends_a_sample_and_updates_statu
     async def fake_check_reachable(ip_address: str, port: int) -> ReachabilityResult:
         return ReachabilityResult(reachable=True, latency_ms=3.5)
 
-    monkeypatch.setattr("app.tasks.jobs.check_reachable", fake_check_reachable)
+    monkeypatch.setattr("app.tasks.reachability_jobs.check_reachable", fake_check_reachable)
 
     result = await _check_machine_reachability_now(str(machine_id))
 

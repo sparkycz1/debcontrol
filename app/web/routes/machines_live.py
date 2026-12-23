@@ -4,7 +4,7 @@ read on demand, one process's detail, sending it TERM or KILL, and the
 "Test connectivity" check run from the machine itself.
 
 Reading processes and testing connectivity run on a worker
-(`app.tasks.jobs`), so the SSH connection is the reused one and the web
+(`app.tasks.live_jobs`), so the SSH connection is the reused one and the web
 process only waits for the answer. Viewing is `machine.view`; command
 lines need `action.terminal` too (they can hold passwords); a signal needs
 `action.power` and is audited (`machine.process.signal`)."""
@@ -28,7 +28,7 @@ from app.db.models.user import User
 from app.db.session import get_db
 from app.services import live_overview
 from app.ssh import processes
-from app.tasks import jobs as tasks
+from app.tasks import live_jobs
 from app.tasks.wait import task_answer
 from app.web.messages import LocalizedText
 from app.web.routes.machines_common import _get_machine_or_404, machines_router, need_power
@@ -95,7 +95,7 @@ async def machine_processes(
     settings = await get_or_create_app_settings(db)
     include_args = current_user.has_permission(Permission.ACTION_TERMINAL)
     answer = await _wait(
-        tasks.list_machine_processes.delay(
+        live_jobs.list_machine_processes.delay(
             str(machine.id), _sort(sort), processes.DEFAULT_LIMIT, include_args
         ),
         settings.ssh_connect_timeout + 15,
@@ -128,7 +128,7 @@ async def machine_process_detail(
     settings = await get_or_create_app_settings(db)
     include_args = current_user.has_permission(Permission.ACTION_TERMINAL)
     answer = await _wait(
-        tasks.machine_process_detail.delay(str(machine.id), pid, include_args),
+        live_jobs.machine_process_detail.delay(str(machine.id), pid, include_args),
         settings.ssh_connect_timeout + 15,
         request,
     )
@@ -174,7 +174,7 @@ async def signal_machine_process(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Bad signal or PID.")
     settings = await get_or_create_app_settings(db)
     answer = await _wait(
-        tasks.signal_machine_process.delay(str(machine.id), pid, start_ticks, signal),
+        live_jobs.signal_machine_process.delay(str(machine.id), pid, start_ticks, signal),
         settings.ssh_connect_timeout + 15,
         request,
     )
@@ -212,7 +212,7 @@ async def test_machine_connectivity(
     machine = await _get_machine_or_404(machine_id, db, current_user)
     settings = await get_or_create_app_settings(db)
     answer = await _wait(
-        tasks.test_machine_connectivity.delay(str(machine.id)),
+        live_jobs.test_machine_connectivity.delay(str(machine.id)),
         settings.ssh_connect_timeout + 30,
         request,
     )

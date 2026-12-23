@@ -201,7 +201,7 @@ async def open_connection(
 
     `certificate_only` signs in with a CA certificate and nothing else — the
     check that a machine really trusts debcontrol's CA before switching it
-    over (`app.tasks.jobs._enable_ssh_certificate`)."""
+    over (`app.tasks.ssh_access_jobs._enable_ssh_certificate`)."""
     fingerprint = machine.host_key_fingerprint
     if not fingerprint:
         raise UnknownHostKeyError(

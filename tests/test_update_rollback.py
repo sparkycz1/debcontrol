@@ -1,9 +1,9 @@
 """Rolling back an update run — snapshot capture (`app.ssh.updates.
 capture_package_snapshot`, taken before every real update run) and the
-rollback itself (`app.tasks.jobs._rollback_machine_update`, which diffs a
+rollback itself (`app.tasks.update_run_jobs._rollback_machine_update`, which diffs a
 fresh snapshot against the source run's stored one and re-installs only
 what changed). See `app/web/routes/machines.py`'s
-`rollback_machine_update_endpoint` and `app/web/routes/api_v1.py`'s
+`rollback_machine_update_endpoint` and `app/web/routes/api_v1_updates.py`'s
 `rollback_machine_update_api` for the two trigger points.
 """
 
@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.db.models.machine import AuthMethod, Machine
 from app.db.models.machine_update_run import MachineUpdateRun, UpdateRunStatus, UpgradeStrategy
 from app.ssh.updates import build_rollback_command, parse_package_snapshot
-from app.tasks.jobs import _rollback_machine_update
+from app.tasks.update_run_jobs import _rollback_machine_update
 from tests.test_web import _create_machine, _pin_host_key
 
 # --- parse_package_snapshot / build_rollback_command: pure, no I/O -----

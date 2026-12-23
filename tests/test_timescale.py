@@ -12,7 +12,6 @@ from typing import Any
 import pytest
 from sqlalchemy import inspect, select, text
 
-import app.tasks.jobs as jobs
 from app.core.app_settings import get_or_create_app_settings
 from app.db import timescale
 from app.db.base import Base
@@ -22,6 +21,7 @@ from app.db.models.machine import AuthMethod, Machine
 from app.db.models.machine_monitoring_sample import MachineMonitoringSample
 from app.db.models.machine_reachability_sample import MachineReachabilitySample
 from app.services import status_page
+from app.tasks import retention_jobs
 from tests.test_update_history import _api_token
 
 
@@ -104,7 +104,7 @@ async def test_purge_drops_whole_days_only_where_every_machine_allows(
         await session.commit()
 
     before = datetime.now(UTC)
-    await jobs._purge_old_monitoring_samples()
+    await retention_jobs._purge_old_monitoring_samples()
 
     by_relation = dict(calls)
     for relation, days in (
@@ -161,7 +161,7 @@ async def test_downsampling_skips_compressed_days_on_timescaledb(db_session_fact
         app_settings.monitoring_downsample_interval_minutes = 60
         await session.commit()
 
-    await jobs._downsample_old_monitoring_samples()
+    await retention_jobs._downsample_old_monitoring_samples()
 
     assert applied == [7]
     async with db_session_factory() as session:

@@ -41,7 +41,7 @@ from app.db.models.user import User
 from app.db.session import get_db
 from app.services import fleet_map, live_overview, network_topology, proxmox_capacity
 from app.ssh import proxmox
-from app.web.routes.api_v1 import _get_machine_or_404
+from app.web.routes.api_v1_common import get_machine_or_404
 from app.web.routes.fleet_map import fit_request, visible_machines
 from app.web.routes.machines_proxmox import guest_details, set_notes
 
@@ -99,7 +99,7 @@ async def machine_topology_api(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_api_token_user),
 ) -> dict[str, Any] | None:
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     samples = await live_overview.load_recent(db, machine.id)
     topology = network_topology.of_machine(
         machine,
@@ -124,7 +124,7 @@ async def proxmox_guest_api(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_api_token_user),
 ) -> dict[str, Any]:
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     guest = _guest_or_404(machine.pve_guests, vmid)
     return {"guest": guest, "details": guest_details(machine, vmid)}
 
@@ -142,7 +142,7 @@ async def proxmox_guest_notes_api(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_api_token_user),
 ) -> dict[str, Any]:
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     guest = _guest_or_404(machine.pve_guests, vmid)
     error = await set_notes(request, db, machine, guest, body.notes)
     if error:

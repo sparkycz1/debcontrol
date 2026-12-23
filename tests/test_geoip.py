@@ -132,7 +132,7 @@ async def test_download_failure_never_leaks_the_url_or_its_license_key(monkeypat
     httpx2's own exceptions (HTTPStatusError, ConnectError, ...) put the
     full request URL straight into their str(), and that error ends up in
     the audit log (readable by anyone with audit.view, not just
-    settings.manage) via app.tasks.jobs._refresh_geoip_database. The
+    settings.manage) via app.tasks.app_jobs._refresh_geoip_database. The
     raised GeoipDownloadError's own message must never contain the URL."""
     secret_url = "https://updates.maxmind.com/geoip/databases?license_key=TOP-SECRET-KEY-123"
 

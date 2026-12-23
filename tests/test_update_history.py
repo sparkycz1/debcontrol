@@ -1,6 +1,6 @@
 """Full update-run history per machine — `GET /machines/{id}/updates` (web)
 and `GET /api/v1/machines/{id}/update-runs` (API), both paginated/filterable
-by status. See `app/web/routes/machines.py` and `app/web/routes/api_v1.py`.
+by status. See `app/web/routes/machines.py` and `app/web/routes/api_v1_updates.py`.
 """
 
 from __future__ import annotations

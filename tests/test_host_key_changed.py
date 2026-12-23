@@ -14,7 +14,7 @@ from sqlalchemy import select
 from app.db.models.audit_log import AuditLogEntry
 from app.db.models.machine import Machine
 from app.ssh.exceptions import HostKeyMismatchError, SSHConnectionError
-from app.tasks import jobs
+from app.tasks import monitoring_jobs
 from tests.test_homelab_round import _add_machine
 
 _NEW = "SHA256:" + "n" * 43
@@ -41,11 +41,11 @@ async def test_monitoring_records_a_changed_key_and_nothing_else(
     async def failing_sample(*args: object, **kwargs: object) -> dict[str, Any]:
         raise errors.pop(0)
 
-    monkeypatch.setattr(jobs, "gather_monitoring_sample", failing_sample)
+    monkeypatch.setattr(monitoring_jobs, "gather_monitoring_sample", failing_sample)
 
-    await jobs._sample_machine_monitoring(str(machine_id))
+    await monitoring_jobs._sample_machine_monitoring(str(machine_id))
     after_plain_failure = await _state(db_session_factory, machine_id)
-    await jobs._sample_machine_monitoring(str(machine_id))
+    await monitoring_jobs._sample_machine_monitoring(str(machine_id))
     after_mismatch = await _state(db_session_factory, machine_id)
 
     # An unreachable machine is not a changed key.

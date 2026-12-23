@@ -1,6 +1,6 @@
 """The AI assistant's provider turn, as a Celery job.
 
-Same two-part shape as `app.tasks.jobs` (async implementation + a one-line
+Same two-part shape as `app.tasks.common` describes (async implementation + a one-line
 synchronous task wrapper) and the same `db_session.AsyncSessionLocal()`
 through-the-module rule — see that module's docstring, and
 `app.tasks.celery_app`'s, for why both matter.
@@ -464,13 +464,13 @@ def _tail_output(text: str) -> str:
 
 async def _run_on_machine(machine_id: str, command: str, limit_seconds: int) -> dict[str, Any]:
     """One machine's run, as a result row; never raises."""
-    # Imported here: app.tasks.jobs is the big SSH job module, and only
+    # Imported here: app.tasks.monitoring_jobs brings all the SSH code, and only
     # this task needs it.
-    from app.tasks import jobs
+    from app.tasks import command_jobs
 
     try:
         async with asyncio.timeout(limit_seconds):
-            result = await jobs._run_remote_ssh_command(machine_id, command)
+            result = await command_jobs._run_remote_ssh_command(machine_id, command)
     except TimeoutError:
         return {
             "status": "timeout",
@@ -606,8 +606,9 @@ def execute_ai_actions(conversation_id: str, message_id: str, indexes: list[int]
 # tick of a *daily* Beat entry (see app.tasks.celery_app) regardless of
 # whether the configured frequency is "daily" or "weekly" — `_is_due` below
 # is what actually decides whether today's tick does anything, the same
-# "cheap sweep, real work is conditional" shape `app.tasks.jobs._refresh_all_machine_readiness`
-# and friends already use for their own settings-driven cadences.
+# "cheap sweep, real work is conditional" shape
+# `app.tasks.onboarding_jobs._refresh_all_machine_readiness` and friends already use
+# for their own settings-driven cadences.
 
 _FLEET_SUMMARY_SYSTEM_PROMPT = (
     "You are a fleet-management assistant. You are given a snapshot of a "
@@ -825,7 +826,7 @@ _FLEET_SUMMARY_PURGE_ACTOR = "retention policy (automatic)"
 
 
 async def _purge_old_fleet_summaries() -> None:
-    """Same shape as `app.tasks.jobs._purge_old_fleet_snapshots` — skipped
+    """Same shape as `app.tasks.retention_jobs._purge_old_fleet_snapshots` — skipped
     entirely when retention is unset (`None` = keep forever)."""
     async with db_session.AsyncSessionLocal() as session:
         app_settings = await get_or_create_app_settings(session)

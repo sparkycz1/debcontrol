@@ -1,7 +1,7 @@
 """The Docker host check: how the Docker Engine on a machine is set up, and
 what in it is a common cause of trouble (Docker → Host).
 
-Read with every image update check (`app.tasks.jobs.
+Read with every image update check (`app.tasks.container_jobs.
 _check_machine_image_updates`, so "Check now" refreshes it too) by
 `app.ssh.docker_host` and stored on the machine
 (`Machine.docker_host_check`). Each finding has a `code`, a `level`

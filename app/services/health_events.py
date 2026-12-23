@@ -10,7 +10,7 @@ when the previous value is unknown (a machine's first refresh, or the
 first one after an upgrade that started collecting it), so an upgrade
 doesn't page anyone about problems that were already there.
 
-The comparisons are pure functions; `app.tasks.jobs` calls the `notify_*`
+The comparisons are pure functions; the background jobs call the `notify_*`
 wrappers from the facts refresh, the monitoring sample and the hourly
 disk forecast. Also: a Proxmox Backup Server job/task failing (reported
 as a failed backup), a Mail Gateway's queue backing up, a Proxmox VE

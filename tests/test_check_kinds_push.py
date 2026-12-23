@@ -17,7 +17,6 @@ from httpx2 import AsyncClient
 from pydantic import ValidationError
 from sqlalchemy import select
 
-import app.tasks.jobs as jobs
 from app.core.app_settings import get_or_create_app_settings
 from app.db.models.endpoint_check import EndpointCheck
 from app.db.models.endpoint_check_result import EndpointCheckResult
@@ -35,6 +34,7 @@ from app.services.endpoint_checks import (
     push_overdue,
     sync_push_token,
 )
+from app.tasks import endpoint_check_jobs
 from tests.test_homelab_round import _add_machine
 from tests.test_update_history import _api_token
 
@@ -279,8 +279,8 @@ async def test_push_check_end_to_end(
     async def _fake_notify(db: Any, event_type: NotificationEventType, **kwargs: Any) -> None:
         sent.append(event_type)
 
-    monkeypatch.setattr(jobs, "notify", _fake_notify)
-    await jobs._receive_endpoint_push(*pushes[1][1])
+    monkeypatch.setattr(endpoint_check_jobs, "notify", _fake_notify)
+    await endpoint_check_jobs._receive_endpoint_push(*pushes[1][1])
     async with db_session_factory() as db:
         stored = await db.get(EndpointCheck, check.id)
         results = (await db.execute(select(EndpointCheckResult))).scalars().all()
@@ -289,7 +289,7 @@ async def test_push_check_end_to_end(
     assert len(results) == 1 and sent == [NotificationEventType.ENDPOINT_DOWN]
 
     # A "run now" while the last heartbeat is fresh keeps its verdict.
-    assert await jobs._run_endpoint_check(str(check.id)) == {"ok": True, "up": False}
+    assert await endpoint_check_jobs._run_endpoint_check(str(check.id)) == {"ok": True, "up": False}
 
 
 async def test_disabled_or_rotated_push_address_is_gone(

@@ -1,6 +1,6 @@
 """One systemd service unit on a managed machine, as of the last service
 snapshot — see `app.ssh.services` for how it's gathered and
-`app.tasks.jobs.refresh_machine_services` for how it's kept in sync.
+`app.tasks.inventory_jobs.refresh_machine_services` for how it's kept in sync.
 
 Same shape and lifecycle as `app.db.models.machine_package.MachinePackage`:
 each refresh replaces a machine's whole set of rows in one transaction

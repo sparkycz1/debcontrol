@@ -3,7 +3,7 @@ goes over 90%", as opposed to the fixed lifecycle events in
 `app.db.models.notification_rule.NotificationEventType`. See
 `app.services.condition_fields` for the curated, code-defined set of
 fields a condition can reference, and
-`app.tasks.jobs.evaluate_notification_conditions` for the periodic sweep
+`app.tasks.notification_jobs.evaluate_notification_conditions` for the periodic sweep
 that evaluates these and calls `app.services.notifications.notify(...)`
 on a match.
 
@@ -71,7 +71,7 @@ class NotificationConditionState(Base):
     condition notifies once on the true transition (and again after a
     false→true cycle) rather than on every tick that simply confirms
     "still matching" — the DB-backed equivalent of the in-memory
-    before/after compare `app.tasks.jobs._ping_all_machines` does for
+    before/after compare `app.tasks.reachability_jobs._ping_all_machines` does for
     reachability, needed here because evaluation happens on its own sweep
     rather than in the same tick that writes the underlying sample."""
 

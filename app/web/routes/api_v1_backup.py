@@ -31,7 +31,7 @@ from app.core.security import encrypt_secret
 from app.db.models.user import User
 from app.db.session import get_db
 from app.services import auto_backup, full_backup
-from app.tasks import jobs as tasks
+from app.tasks import app_jobs
 from app.web.routes.backup import can_back_up_everything
 
 router = APIRouter(prefix="/api/v1/backup", tags=["backup"])
@@ -188,7 +188,7 @@ async def run_auto_backup_api(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Automatic backups have no passphrase yet.",
         )
-    tasks.run_due_app_backup.delay(True)
+    app_jobs.run_due_app_backup.delay(True)
     return {"queued": True}
 
 

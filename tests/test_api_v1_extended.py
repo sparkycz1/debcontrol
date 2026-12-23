@@ -593,7 +593,7 @@ async def test_test_connection_api_dispatches_task(client, db_session_factory, c
 
 
 async def test_discover_host_key_api(client, db_session_factory, monkeypatch):
-    import app.web.routes.api_v1 as api_v1
+    import app.web.routes.api_v1_machine_ssh as api_v1_machine_ssh
 
     machine_id = await _create_machine(client, await _api_token(client), "discover-me")
     headers = await _api_token(client)
@@ -601,7 +601,7 @@ async def test_discover_host_key_api(client, db_session_factory, monkeypatch):
     async def _fake_discover(*args, **kwargs):
         return "SHA256:" + "a" * 43
 
-    monkeypatch.setattr(api_v1, "discover_host_key_fingerprint", _fake_discover)
+    monkeypatch.setattr(api_v1_machine_ssh, "discover_host_key_fingerprint", _fake_discover)
 
     response = await client.post(
         f"/api/v1/machines/{machine_id}/discover-host-key", headers=headers

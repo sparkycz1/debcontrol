@@ -19,7 +19,7 @@ one statement under a lock on its machine's row; resuming takes it only
 if its heartbeat is the one the sweep saw. The same job queued twice
 runs once.
 
-The same two-part shape as `app.tasks.jobs`: `async def _x()` does the
+The same two-part shape as `app.tasks.common` describes: `async def _x()` does the
 work and `@celery_app.task def x()` only `asyncio.run`s it. Sessions are
 opened through `db_session.AsyncSessionLocal()` (fork safety).
 """
@@ -400,11 +400,11 @@ async def _after_close(ctx: _Context, status: DockerJobStatus) -> None:
         DockerJobKind.IMAGE_PULL,
     ):
         # What runs changed: refresh the container list and image checks.
-        from app.tasks import jobs as machine_jobs
+        from app.tasks import container_jobs, monitoring_jobs
 
-        machine_jobs.sample_machine_monitoring.delay(str(machine.id))
+        monitoring_jobs.sample_machine_monitoring.delay(str(machine.id))
         if status == DockerJobStatus.SUCCEEDED:
-            machine_jobs.check_machine_image_updates.delay(str(machine.id))
+            container_jobs.check_machine_image_updates.delay(str(machine.id))
     await publish_machine_event(str(machine.id), KIND_DOCKER)
     await _start_next(session, machine.id)
 
@@ -1979,9 +1979,9 @@ async def _docker_image_op(
             return {"ok": False, "error": "The image could not be read."}
         return {"ok": True, "details": details.as_dict()}
     if op == "remove":
-        from app.tasks import jobs as machine_jobs
+        from app.tasks import monitoring_jobs
 
-        machine_jobs.sample_machine_monitoring.delay(machine_id)
+        monitoring_jobs.sample_machine_monitoring.delay(machine_id)
     return {"ok": True, "output": output.output.strip()[-1000:]}
 
 
@@ -2004,9 +2004,9 @@ async def _docker_container_resources(
             return _error(exc)
     if output.exit_status != 0:
         return {"ok": False, "error": output.output.strip()[-400:] or "docker update failed."}
-    from app.tasks import jobs as machine_jobs
+    from app.tasks import monitoring_jobs
 
-    machine_jobs.sample_machine_monitoring.delay(machine_id)
+    monitoring_jobs.sample_machine_monitoring.delay(machine_id)
     return {"ok": True}
 
 

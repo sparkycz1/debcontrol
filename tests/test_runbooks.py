@@ -13,7 +13,7 @@ from sqlalchemy import select
 from app.db.models.audit_log import AuditLogEntry
 from app.db.models.runbook import Runbook, RunbookRun, RunbookRunStatus
 from app.services import runbooks
-from app.tasks import jobs
+from app.tasks import command_jobs
 from tests.test_homelab_round import _add_machine
 from tests.test_update_history import _api_token
 
@@ -129,15 +129,15 @@ async def test_create_preview_run_and_see_the_result(
 
         return _Result()
 
-    monkeypatch.setattr(jobs, "run_command", fake_run)
+    monkeypatch.setattr(command_jobs, "run_command", fake_run)
     rung: list[str] = []
 
     async def fake_ring(kind: str) -> None:
         rung.append(kind)
 
-    monkeypatch.setattr(jobs, "publish_fleet_event", fake_ring)
-    await jobs._run_runbook(queued[0][1][0])
-    await jobs._run_runbook(queued[0][1][0])  # a second delivery does nothing
+    monkeypatch.setattr(command_jobs, "publish_fleet_event", fake_ring)
+    await command_jobs._run_runbook(queued[0][1][0])
+    await command_jobs._run_runbook(queued[0][1][0])  # a second delivery does nothing
     page = await client.get(batch_url)
 
     assert seen == ["sudo systemctl stop redis.service", "sudo systemctl start redis.service"]

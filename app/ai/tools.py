@@ -992,12 +992,12 @@ async def _security_audit(
 async def _service_logs(
     db: AsyncSession, user: User, machine: Machine, arguments: dict[str, Any]
 ) -> str:
-    # Imported here: app.tasks.jobs imports this module's callers.
+    # Imported here: the task modules import this module's callers.
     from app.audit import log_event
     from app.db.models.audit_log import AuditOutcome
     from app.db.session import release_request_connection
     from app.ssh import logs as ssh_logs
-    from app.tasks import jobs
+    from app.tasks import log_jobs
 
     if not machine.host_key_fingerprint:
         return f"Machine {machine.name} has no pinned host key yet, so it can't be read."
@@ -1014,7 +1014,7 @@ async def _service_logs(
     via = str(arguments.get(_VIA) or VIA_ASSISTANT)
     label = _VIA_LABELS[via]
     await release_request_connection()
-    result = await jobs._view_machine_journal(
+    result = await log_jobs._view_machine_journal(
         str(machine.id),
         lines=lines,
         search="",

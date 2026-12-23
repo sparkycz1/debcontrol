@@ -9,13 +9,13 @@ from typing import Any
 
 from sqlalchemy import select
 
-import app.tasks.jobs as jobs
 from app.db.models.machine import AuthMethod, Machine
 from app.db.models.machine_change import MachineChange
 from app.db.models.notification_rule import NotificationEventType
 from app.services import config_drift
 from app.ssh.facts import parse_facts_output
 from app.ssh.updates import UpdateCheckResult
+from app.tasks import inventory_jobs, update_check_jobs
 
 
 def test_facts_parse_listening_ports_and_accounts() -> None:
@@ -130,10 +130,10 @@ async def test_facts_refresh_records_changes_and_notifies(db_session_factory, mo
     async def _fake_notify(db, event_type, **kwargs):
         sent.append((event_type, kwargs.get("context") or {}))
 
-    monkeypatch.setattr(jobs, "gather_facts", _fake_gather)
+    monkeypatch.setattr(inventory_jobs, "gather_facts", _fake_gather)
     monkeypatch.setattr(config_drift, "notify", _fake_notify)
 
-    assert (await jobs._refresh_machine_facts(str(machine_id)))["ok"] is True
+    assert (await inventory_jobs._refresh_machine_facts(str(machine_id)))["ok"] is True
 
     async with db_session_factory() as session:
         rows = (await session.execute(select(MachineChange))).scalars().all()
@@ -144,7 +144,7 @@ async def test_facts_refresh_records_changes_and_notifies(db_session_factory, mo
 
     # A second identical refresh changes nothing.
     sent.clear()
-    await jobs._refresh_machine_facts(str(machine_id))
+    await inventory_jobs._refresh_machine_facts(str(machine_id))
     assert sent == []
 
 
@@ -160,9 +160,9 @@ async def test_first_refresh_after_upgrade_is_quiet(db_session_factory, monkeypa
     async def _fake_notify(db, event_type, **kwargs):
         sent.append(event_type)
 
-    monkeypatch.setattr(jobs, "gather_facts", _fake_gather)
+    monkeypatch.setattr(inventory_jobs, "gather_facts", _fake_gather)
     monkeypatch.setattr(config_drift, "notify", _fake_notify)
-    await jobs._refresh_machine_facts(str(machine_id))
+    await inventory_jobs._refresh_machine_facts(str(machine_id))
     assert sent == []
 
 
@@ -186,10 +186,10 @@ async def test_update_check_announces_new_security_updates(db_session_factory, m
     async def _fake_notify(db, event_type, **kwargs):
         sent.append((event_type, kwargs.get("context") or {}))
 
-    monkeypatch.setattr(jobs, "check_updates", _fake_check)
+    monkeypatch.setattr(update_check_jobs, "check_updates", _fake_check)
     monkeypatch.setattr(config_drift, "notify", _fake_notify)
 
-    assert (await jobs._check_machine_updates(str(machine_id)))["ok"] is True
+    assert (await update_check_jobs._check_machine_updates(str(machine_id)))["ok"] is True
     ((event, context),) = sent
     assert event == NotificationEventType.SECURITY_UPDATES_AVAILABLE
     assert context["package_count"] == "1"
@@ -197,7 +197,7 @@ async def test_update_check_announces_new_security_updates(db_session_factory, m
 
     # Still pending on the next check: not announced again.
     sent.clear()
-    await jobs._check_machine_updates(str(machine_id))
+    await update_check_jobs._check_machine_updates(str(machine_id))
     assert sent == []
     async with db_session_factory() as session:
         (row,) = (await session.execute(select(MachineChange))).scalars().all()

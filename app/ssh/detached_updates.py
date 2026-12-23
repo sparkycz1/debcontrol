@@ -13,7 +13,7 @@ file and its exit status to a status file next to it, under
 as. The SSH session only starts it, then reads the log every few seconds
 (`follow`). When debcontrol goes away, the update carries on; when it
 comes back, it reads the same files again and finds out how it ended
-(`app.tasks.jobs._resume_machine_update`). The files are removed once the
+(`app.tasks.update_run_jobs._resume_machine_update`). The files are removed once the
 result is recorded.
 
 Each job is named after its update run's id, so starting the same run

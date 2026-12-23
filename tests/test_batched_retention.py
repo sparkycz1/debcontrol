@@ -8,16 +8,16 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-import app.tasks.jobs as jobs
 from app.core.app_settings import get_or_create_app_settings
 from app.db.models.audit_log import AuditLogEntry
 from app.db.models.machine import AuthMethod, Machine
 from app.db.models.machine_monitoring_sample import MachineMonitoringSample
+from app.tasks import retention_jobs
 
 
 async def test_purge_deletes_everything_in_batches(db_session_factory, monkeypatch):
     monkeypatch.setattr("app.db.session.AsyncSessionLocal", db_session_factory)
-    monkeypatch.setattr(jobs, "_DELETE_BATCH_SIZE", 3)
+    monkeypatch.setattr(retention_jobs, "_DELETE_BATCH_SIZE", 3)
     now = datetime.now(UTC)
     async with db_session_factory() as session:
         machine = Machine(
@@ -45,7 +45,7 @@ async def test_purge_deletes_everything_in_batches(db_session_factory, monkeypat
         await real_commit(self)
 
     monkeypatch.setattr(AsyncSession, "commit", counting_commit)
-    await jobs._purge_old_monitoring_samples()
+    await retention_jobs._purge_old_monitoring_samples()
 
     async with db_session_factory() as session:
         left = (
@@ -114,8 +114,8 @@ async def test_purge_on_timescale_deletes_day_by_day(db_session_factory, monkeyp
 
     monkeypatch.setattr("app.db.timescale.enabled", on_timescale)
     monkeypatch.setattr("app.db.timescale.allow_decompression", allow)
-    monkeypatch.setattr(jobs, "_drop_old_history_chunks", nothing)
-    await jobs._purge_old_monitoring_samples()
+    monkeypatch.setattr(retention_jobs, "_drop_old_history_chunks", nothing)
+    await retention_jobs._purge_old_monitoring_samples()
 
     async with db_session_factory() as session:
         left = (

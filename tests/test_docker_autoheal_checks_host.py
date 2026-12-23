@@ -33,7 +33,7 @@ from app.services import (
 )
 from app.services.notifications import render_template
 from app.ssh import docker_host, monitoring
-from app.tasks import jobs
+from app.tasks import container_jobs, monitoring_jobs
 from tests.conftest import RecordedCeleryCalls
 from tests.test_docker_tasks_jobs import _add, _get, _machine
 from tests.test_docker_web_support import audit_entries, csrf_token, make_docker_machine
@@ -449,11 +449,11 @@ async def test_a_monitoring_sample_runs_autoheal_and_the_check_sync(
         healed.extend(c["name"] for c in m.docker_containers or [] if c["health"] == "unhealthy")
         return autoheal.AutohealOutcome()
 
-    monkeypatch.setattr(jobs, "gather_monitoring_sample", fake_sample)
-    monkeypatch.setattr(jobs, "resolve_machine_credential", fake_credential)
+    monkeypatch.setattr(monitoring_jobs, "gather_monitoring_sample", fake_sample)
+    monkeypatch.setattr(monitoring_jobs, "resolve_machine_credential", fake_credential)
     monkeypatch.setattr(autoheal, "apply", fake_apply)
 
-    assert (await jobs._sample_machine_monitoring(str(machine.id)))["ok"] is True
+    assert (await monitoring_jobs._sample_machine_monitoring(str(machine.id)))["ok"] is True
 
     assert healed == ["web"]
     checks = await _rows(db_session_factory, EndpointCheck)
@@ -588,11 +588,11 @@ async def test_the_image_check_also_stores_the_host_check(
     async def fake_host(*_args: Any) -> dict[str, Any]:
         return docker_host.parse_host_output(_host_raw())
 
-    monkeypatch.setattr(jobs, "check_images", fake_check)
+    monkeypatch.setattr(container_jobs, "check_images", fake_check)
     monkeypatch.setattr(image_versions, "describe", fake_describe)
-    monkeypatch.setattr(jobs, "read_docker_host", fake_host)
+    monkeypatch.setattr(container_jobs, "read_docker_host", fake_host)
 
-    await jobs._check_machine_image_updates(str(machine.id))
+    await container_jobs._check_machine_image_updates(str(machine.id))
 
     stored = await _get(db_session_factory, Machine, machine.id)
     assert stored.docker_host_check["ok"] is True
@@ -601,8 +601,8 @@ async def test_the_image_check_also_stores_the_host_check(
     async def failing_host(*_args: Any) -> dict[str, Any]:
         raise OSError("connection reset")
 
-    monkeypatch.setattr(jobs, "read_docker_host", failing_host)
-    result = await jobs._check_machine_image_updates(str(machine.id))
+    monkeypatch.setattr(container_jobs, "read_docker_host", failing_host)
+    result = await container_jobs._check_machine_image_updates(str(machine.id))
     stored = await _get(db_session_factory, Machine, machine.id)
     # The image check itself still counts.
     assert result["ok"] is True

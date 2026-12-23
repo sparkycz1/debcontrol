@@ -1,6 +1,6 @@
 [project]
 name = "debcontrol"
-version = "0.168.0"
+version = "0.168.1"
 description = "Web application for managing Debian machines over SSH"
 readme = "README.md"
 requires-python = ">=3.14"
@@ -222,7 +222,22 @@ ignore_missing_imports = true
 # checked; only the decorator itself is opaque.
 module = [
     "app.tasks.celery_app",
-    "app.tasks.jobs",
+    "app.tasks.command_jobs",
+    "app.tasks.log_jobs",
+    "app.tasks.container_jobs",
+    "app.tasks.endpoint_check_jobs",
+    "app.tasks.notification_jobs",
+    "app.tasks.ssh_access_jobs",
+    "app.tasks.onboarding_jobs",
+    "app.tasks.reachability_jobs",
+    "app.tasks.inventory_jobs",
+    "app.tasks.monitoring_jobs",
+    "app.tasks.live_jobs",
+    "app.tasks.update_run_jobs",
+    "app.tasks.update_check_jobs",
+    "app.tasks.security_audit_jobs",
+    "app.tasks.retention_jobs",
+    "app.tasks.app_jobs",
     "app.tasks.ai_jobs",
     "app.tasks.docker_jobs",
     "app.tasks.docker_extras",

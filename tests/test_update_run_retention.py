@@ -20,7 +20,7 @@ from app.db.models.machine_update_run import MachineUpdateRun, UpdateRunStatus, 
 # The async implementation behind the Celery task of the same (unprefixed)
 # name — the task itself is a thin `asyncio.run(...)` wrapper, and calling
 # that from inside a running event loop is not possible.
-from app.tasks.jobs import _purge_old_machine_update_runs
+from app.tasks.retention_jobs import _purge_old_machine_update_runs
 
 
 async def _make_run(db: AsyncSession, machine_id: uuid.UUID, *, created_at: datetime) -> None:

@@ -36,7 +36,7 @@ from app.services.endpoint_sla import (
     selectable_months,
     sla_report_csv,
 )
-from app.tasks import jobs as tasks
+from app.tasks import endpoint_check_jobs
 from app.tasks.wait import task_answer
 from app.web.templating import t, templates
 from app.web.time_window import window_from_query
@@ -284,7 +284,7 @@ async def create_check(
     if check.kind == "push":
         # Nothing to probe; its page shows the address to call.
         return RedirectResponse(url=f"/checks/{check.id}", status_code=status.HTTP_303_SEE_OTHER)
-    tasks.run_endpoint_check.delay(str(check.id))
+    endpoint_check_jobs.run_endpoint_check.delay(str(check.id))
     return RedirectResponse(url="/checks", status_code=status.HTTP_303_SEE_OTHER)
 
 
@@ -325,7 +325,7 @@ async def update_check(
         target_label=check.name,
     )
     if ask_now:
-        tasks.run_endpoint_check.delay(str(check.id))
+        endpoint_check_jobs.run_endpoint_check.delay(str(check.id))
     return RedirectResponse(url="/checks", status_code=status.HTTP_303_SEE_OTHER)
 
 
@@ -356,7 +356,7 @@ async def run_check_now(
     check = await _get_check_or_404(check_id, db)
     error: str | None = None
     try:
-        async_result = tasks.run_endpoint_check.delay(str(check.id))
+        async_result = endpoint_check_jobs.run_endpoint_check.delay(str(check.id))
         await task_answer(async_result, timeout=check.timeout_seconds * 2 + 20)
     except CeleryTimeoutError:
         error = "The check did not finish in time."

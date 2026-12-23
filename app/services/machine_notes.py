@@ -1,6 +1,6 @@
 """Add/delete a machine's history notes (`app.db.models.machine_note`) —
 shared by the History tab (`app/web/routes/machines.py`) and the REST API
-(`app/web/routes/api_v1.py`), audited identically from
+(`app/web/routes/api_v1_machine_inventory.py`), audited identically from
 both."""
 
 from __future__ import annotations

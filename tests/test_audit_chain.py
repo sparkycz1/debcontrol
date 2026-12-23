@@ -8,7 +8,7 @@ from app.audit import FIRST_KEPT, PURGE_ACTION, log_event, verify_chain
 from app.core.app_settings import get_or_create_app_settings
 from app.db import session as db_session
 from app.db.models.audit_log import AuditLogEntry
-from app.tasks import jobs
+from app.tasks import retention_jobs
 from app.web import audit_export
 
 
@@ -124,7 +124,7 @@ async def test_verify_chain_accepts_a_log_shortened_by_retention(db_session_fact
             .values(created_at=datetime.now(UTC) - timedelta(days=60))
         )
         await session.commit()
-        await jobs._purge_old_audit_log_entries()
+        await retention_jobs._purge_old_audit_log_entries()
         result = await verify_chain(session)
         assert result.ok is True
         assert result.checked == 4  # two, three, four and the purge's own

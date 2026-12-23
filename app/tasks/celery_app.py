@@ -16,7 +16,7 @@ Two things in here are less obvious than they look; both are load-bearing.
 Fork safety: why the DB engine is rebuilt in every worker child
 --------------------------------------------------------------
 Celery's default worker pool is `prefork`. The parent process imports the
-whole application (this module, `app.tasks.jobs`, and through them
+whole application (this module, the task modules, and through them
 `app.db.session`) and *then* forks N child processes. `app/db/session.py`
 builds its async engine and session factory as module-level singletons at
 import time, so without intervention every forked child would inherit the
@@ -102,7 +102,7 @@ def _bootstrap_interval_settings() -> dict[str, int]:
     `SettingInterval` schedules follow the Settings page without a restart.
 
     This module is imported identically by the web app, every Celery
-    worker, and Celery Beat (see `app.tasks.jobs`'s import of `celery_app`)
+    worker, and Celery Beat (see the task modules' import of `celery_app`)
     — but only Beat's own schedule actually depends on these three values,
     so only the `celery ... beat` process pays for the database round trip
     this needs; every other import (the web app, a worker, `alembic`, the
@@ -230,9 +230,10 @@ celery_app = Celery(
     broker=settings.redis_url,
     backend=settings.redis_url,
     # The modules holding @celery_app.task functions. Listed rather than
-    # `autodiscover_tasks()`d — there are only a few, and naming them means
-    # a broken one fails loudly at worker startup instead of quietly
-    # registering nothing.
+    # `autodiscover_tasks()`d: naming them means a broken one fails loudly at
+    # worker startup instead of quietly registering nothing. A test fails
+    # when a module with a task is missing here. The tasks of the `*_jobs`
+    # modules are called `app.tasks.jobs.<name>` (see `app.tasks.common`).
     #
     # This MUST stay a lazy `include=` list rather than plain `import`
     # statements at the bottom of this file: those task modules import (via
@@ -241,7 +242,22 @@ celery_app = Celery(
     # time is a circular import. Celery imports these itself, once, when a
     # worker or beat process boots — after this module is fully loaded.
     include=[
-        "app.tasks.jobs",
+        "app.tasks.command_jobs",
+        "app.tasks.log_jobs",
+        "app.tasks.container_jobs",
+        "app.tasks.endpoint_check_jobs",
+        "app.tasks.notification_jobs",
+        "app.tasks.ssh_access_jobs",
+        "app.tasks.onboarding_jobs",
+        "app.tasks.reachability_jobs",
+        "app.tasks.inventory_jobs",
+        "app.tasks.monitoring_jobs",
+        "app.tasks.live_jobs",
+        "app.tasks.update_run_jobs",
+        "app.tasks.update_check_jobs",
+        "app.tasks.security_audit_jobs",
+        "app.tasks.retention_jobs",
+        "app.tasks.app_jobs",
         "app.tasks.ai_jobs",
         "app.tasks.docker_jobs",
         "app.tasks.docker_extras",
@@ -272,7 +288,7 @@ celery_app.conf.update(
     # Default per-task wall-clock ceiling. The three apt-driven tasks
     # (run/check/preview update) legitimately run far longer and override
     # this with `time_limit=UPDATE_TIMEOUT_SECONDS` on their own decorator —
-    # see app/tasks/jobs.py.
+    # see app/tasks/common.py.
     task_time_limit=60,
     # One task at a time per child process. Every job here is a single SSH
     # round trip or a single DB sweep; fetching a second one to sit in a
@@ -361,7 +377,7 @@ celery_app.conf.beat_schedule = {
     # explicit "Re-check"/"Run initial setup" click) — a requirement that
     # got un-set later (ncurses-term removed by `autoremove`, a sudoers
     # grant edited away) would never surface on its own. Same cadence as
-    # the other fleet sweeps above; see app.tasks.jobs._refresh_all_machine_readiness.
+    # the other fleet sweeps above; see app.tasks.onboarding_jobs._refresh_all_machine_readiness.
     "refresh-all-machine-readiness": {
         "task": "app.tasks.jobs.refresh_all_machine_readiness",
         "schedule": SettingInterval("facts_refresh_interval_seconds"),
@@ -577,7 +593,7 @@ def _init_worker_process(**kwargs: Any) -> None:
     # — that would close those shared sockets for everyone.
     #
     # `poolclass=NullPool` matters just as much as rebuilding it: every task
-    # below runs its own `asyncio.run(...)` (see app/tasks/jobs.py), which is
+    # below runs its own `asyncio.run(...)` (see app/tasks/common.py), which is
     # a brand new event loop each time. A real connection pool would hand a
     # later task a connection opened on an earlier task's (by then closed)
     # loop, and asyncpg blows up with "attached to a different loop" the

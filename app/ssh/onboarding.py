@@ -2,12 +2,12 @@
 Ubuntu machine for debcontrol — the same steps
 `ansible/debcontrol-onboard.yml` automates for someone who'd rather run
 Ansible from their own machine, run here instead directly over SSH (see
-`app.tasks.jobs._run_machine_onboarding`, the only caller):
+`app.tasks.onboarding_jobs._run_machine_onboarding`, the only caller):
 
 1. Create a dedicated `debcontrol` user (idempotent — `id -u` first).
 2. Install this app's own SSH public key into that user's
    `authorized_keys` (idempotent — `grep -qxF` first, same convention as
-   `app.tasks.jobs._push_pending_ssh_key`).
+   `app.tasks.ssh_access_jobs._push_pending_ssh_key`).
 3. Grant it passwordless sudo, scoped to exactly what debcontrol needs
    (`SUDO_COMMANDS`, plus `flatpak`/`snap`/`docker` if present) —
    the exact sudoers line documented in

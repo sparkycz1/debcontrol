@@ -67,7 +67,7 @@ async def show_dashboard(
         # Fleet trends (Task 4) — every retained daily snapshot, oldest
         # first, so the chart partials can draw a left-to-right timeline.
         # Retention itself is enforced by the daily purge job
-        # (app.tasks.jobs.purge_old_fleet_snapshots), not filtered here —
+        # (app.tasks.retention_jobs.purge_old_fleet_snapshots), not filtered here —
         # whatever's left in the table is exactly what's meant to be shown.
         # Not shown to a restricted account at all: a snapshot is a stored
         # fleet-wide total recorded by a background job, so there is nothing

@@ -12,7 +12,7 @@ import httpx2
 from app.db.models.machine import Machine
 from app.services import image_versions
 from app.ssh.image_updates import parse_image_update_output, parse_image_versions
-from app.tasks import jobs
+from app.tasks import container_jobs
 from tests.test_homelab_round import _add_machine
 from tests.test_update_history import _api_token
 
@@ -136,10 +136,10 @@ async def test_the_check_stores_and_shows_the_newer_version(
             "app:latest": images["app:latest"],
         }
 
-    monkeypatch.setattr(jobs, "check_images", fake_check)
+    monkeypatch.setattr(container_jobs, "check_images", fake_check)
     monkeypatch.setattr(image_versions, "describe", fake_describe)
 
-    result = await jobs._check_machine_image_updates(str(machine_id))
+    result = await container_jobs._check_machine_image_updates(str(machine_id))
     page = await client.get(f"/machines/{machine_id}/docker")
     headers = await _api_token(client)
     api = (

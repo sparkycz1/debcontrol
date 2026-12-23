@@ -216,7 +216,7 @@ def test_parse_snap_upgradable_packages_extracts_names_and_versions():
 # `run_system_update` reads stdout in chunks (rather than `conn.run()`'s
 # buffer-it-all-and-return convenience) so a caller-supplied `on_output` can
 # be told the output accumulated so far as it arrives — see
-# `app.tasks.jobs._run_machine_update`, which uses this to make the
+# `app.tasks.update_run_jobs._run_machine_update`, which uses this to make the
 # update-run page show apt's output live. These fakes stand in for the
 # AsyncSSH connection/process without touching the network at all.
 

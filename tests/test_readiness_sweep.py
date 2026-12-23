@@ -1,9 +1,9 @@
-"""The periodic readiness sweep (`app.tasks.jobs._refresh_all_machine_readiness`)
+"""The periodic readiness sweep (`app.tasks.onboarding_jobs._refresh_all_machine_readiness`)
 — added because `check_machine_readiness` used to only ever run on-demand
 (right after a host key was first trusted, or an explicit "Re-check"
 click), so a requirement that got un-set later (ncurses-term removed by
 `autoremove`, a sudoers grant edited away) never surfaced on its own. See
-app/tasks/jobs.py and app/tasks/celery_app.py's beat_schedule.
+app/tasks/onboarding_jobs.py and app/tasks/celery_app.py's beat_schedule.
 """
 
 from __future__ import annotations
@@ -11,8 +11,8 @@ from __future__ import annotations
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-import app.tasks.jobs as jobs
 from app.db.models.machine import AuthMethod, Machine
+from app.tasks import onboarding_jobs
 from app.tasks.celery_app import celery_app
 from tests.test_onboarding import _make_machine
 
@@ -49,10 +49,11 @@ async def test_readiness_sweep_enqueues_only_machines_with_a_pinned_host_key(
 
     enqueued: list[str] = []
     monkeypatch.setattr(
-        jobs.check_machine_readiness, "delay", lambda machine_id: enqueued.append(machine_id)
+        onboarding_jobs.check_machine_readiness, "delay",
+        lambda machine_id: enqueued.append(machine_id),
     )
 
-    await jobs._refresh_all_machine_readiness()
+    await onboarding_jobs._refresh_all_machine_readiness()
 
     assert enqueued == [str(ready_id)]
 

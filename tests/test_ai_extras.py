@@ -5,7 +5,7 @@ and the per-conversation token count.
 
 No provider is contacted (`tests.test_ai_web.FakeClient` drives a turn, a
 `MockTransport` stands in for the provider's HTTP) and no SSH happens (the
-journal read is a fake `jobs._view_machine_journal`).
+journal read is a fake `log_jobs._view_machine_journal`).
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ from app.db.models.machine import Machine
 from app.db.models.role import Permission
 from app.db.models.security_audit import SecurityAudit, SecurityAuditStatus
 from app.services import ai_attachments, ai_export, security_audit
-from app.tasks import ai_jobs, jobs
+from app.tasks import ai_jobs, log_jobs
 from tests.test_ai_web import (
     ALL_AI_PERMISSIONS,
     create_conversation,
@@ -478,7 +478,7 @@ async def test_service_logs_read_the_journal_and_are_audited(
         seen.update(options, machine_id=machine_id)
         return {"ok": True, "output": "nginx[1]: bind() failed", "entries": [], "hidden": 0}
 
-    monkeypatch.setattr(jobs, "_view_machine_journal", fake_journal)
+    monkeypatch.setattr(log_jobs, "_view_machine_journal", fake_journal)
     user = await get_user(db_session_factory)
     async with db_session_factory() as db:
         text = await execute_read_only_tool(

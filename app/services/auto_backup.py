@@ -2,7 +2,7 @@
 
 Backup & restore → "Automatic backups": the same passphrase-encrypted file
 `app.services.full_backup` writes for a manual download, made every N
-hours by `app.tasks.jobs.run_due_app_backup` and stored under
+hours by `app.tasks.app_jobs.run_due_app_backup` and stored under
 `<SSH_DATA_DIR>/backups` (the volume the web, worker and beat containers
 share), newest N kept. The passphrase is stored encrypted in `AppSettings`
 — needed to write a backup unattended, never shown again.

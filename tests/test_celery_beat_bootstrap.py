@@ -2,7 +2,7 @@
 Beat-schedule intervals are still read "once, at process start" (see that
 function's own docstring), now from `AppSettings` instead of the
 environment. Importing this module (which the whole test suite already
-does, transitively, via `app.tasks.jobs`) must never touch a real
+does, transitively, via the task modules) must never touch a real
 database — see CLAUDE.md's "no real Postgres/Redis/Celery broker" test
 contract.
 """
@@ -49,11 +49,11 @@ def test_importing_celery_app_alone_configures_every_mapper_cleanly():
     registered in the shared declarative registry at that exact moment.
     `app.tasks.celery_app` is the very first module a `beat` process
     imports, and `_bootstrap_interval_settings` (called at that module's
-    own import time) queries `AppSettings` before `app.tasks.jobs` has had
+    own import time) queries `AppSettings` before the task modules have had
     a chance to import every other model as a side effect.
 
     A genuinely fresh subprocess is required here — the normal test
-    process has almost certainly already imported `app.tasks.jobs` (and
+    process has almost certainly already imported them (and
     therefore every model) from an earlier test, which would mask this
     bug entirely by coincidence of import order, not fix it."""
     result = subprocess.run(

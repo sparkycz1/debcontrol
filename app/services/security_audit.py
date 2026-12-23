@@ -12,7 +12,7 @@ change.
 Starting audits lives with the other machine actions
 (`app.services.machine_actions.trigger_security_audits`, one code path for
 the page, the API and a schedule); running one is
-`app.tasks.jobs._run_security_audit`, the remote side `app.ssh.lynis`.
+`app.tasks.security_audit_jobs._run_security_audit`, the remote side `app.ssh.lynis`.
 """
 
 from __future__ import annotations

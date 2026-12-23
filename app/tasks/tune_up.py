@@ -39,7 +39,16 @@ from app.db.models.tune_up import TuneUpRun
 from app.services import docker_actions, docker_jobs, machine_health, tune_up
 from app.services.live_updates import KIND_TUNE_UP, publish_fleet_event
 from app.ssh.docker_prune import PruneOptions
-from app.tasks import jobs
+from app.tasks import (
+    command_jobs,
+    container_jobs,
+    inventory_jobs,
+    monitoring_jobs,
+    onboarding_jobs,
+    security_audit_jobs,
+    update_check_jobs,
+    update_run_jobs,
+)
 from app.tasks.celery_app import celery_app
 
 logger = logging.getLogger(__name__)
@@ -166,15 +175,15 @@ async def _parts(ctx: _Ctx, parts: list[tuple[str, _Collector]]) -> Detail | Non
 
 
 async def _step_refresh(ctx: _Ctx, ref: dict[str, Any], index: int) -> StepResult:
-    failed = await _parts(ctx, [("facts", jobs._refresh_machine_facts)])
+    failed = await _parts(ctx, [("facts", inventory_jobs._refresh_machine_facts)])
     if failed:
         return tune_up.STEP_FAILED, failed
     failed = await _parts(
         ctx,
         [
-            ("packages", jobs._refresh_machine_packages),
-            ("services", jobs._refresh_machine_services),
-            ("readiness", jobs._check_machine_readiness),
+            ("packages", inventory_jobs._refresh_machine_packages),
+            ("services", inventory_jobs._refresh_machine_services),
+            ("readiness", onboarding_jobs._check_machine_readiness),
         ],
     )
     return (tune_up.STEP_FAILED, failed) if failed else (tune_up.STEP_OK, None)
@@ -194,8 +203,8 @@ async def _step_system_update(ctx: _Ctx, ref: dict[str, Any], index: int) -> Ste
             run_id = str(update_run.id)
         await _save_step(ctx.run_id, index, ref={"update_run_id": run_id})
         # A _TryLaterError: still running on the machine; waited for below.
-        with contextlib.suppress(jobs._TryLaterError):
-            await jobs._run_machine_update(run_id)
+        with contextlib.suppress(update_run_jobs._TryLaterError):
+            await update_run_jobs._run_machine_update(run_id)
     async with db_session.AsyncSessionLocal() as db:
         limit = (await get_or_create_app_settings(db)).update_timeout_seconds
 
@@ -225,7 +234,7 @@ async def _has_docker(ctx: _Ctx) -> bool:
 async def _step_image_check(ctx: _Ctx, ref: dict[str, Any], index: int) -> StepResult:
     if not await _has_docker(ctx):
         return tune_up.STEP_SKIPPED, {"code": "no_docker"}
-    result = await jobs._check_machine_image_updates(ctx.mid)
+    result = await container_jobs._check_machine_image_updates(ctx.mid)
     if not result.get("ok"):
         return tune_up.STEP_FAILED, _error(result)
     return tune_up.STEP_OK, {"code": "image_updates", "count": int(result.get("updates") or 0)}
@@ -404,7 +413,7 @@ async def _step_security_audit(ctx: _Ctx, ref: dict[str, Any], index: int) -> St
                 start_it = False
         await _save_step(ctx.run_id, index, ref={"audit_id": audit_id})
         if start_it:
-            await jobs._run_security_audit(audit_id)
+            await security_audit_jobs._run_security_audit(audit_id)
 
     async def finished() -> bool:
         async with db_session.AsyncSessionLocal() as db:
@@ -432,10 +441,10 @@ async def _step_final_refresh(ctx: _Ctx, ref: dict[str, Any], index: int) -> Ste
     failed = await _parts(
         ctx,
         [
-            ("facts", jobs._refresh_machine_facts),
-            ("packages", jobs._refresh_machine_packages),
-            ("updates", jobs._check_machine_updates),
-            ("monitoring", jobs._sample_machine_monitoring),
+            ("facts", inventory_jobs._refresh_machine_facts),
+            ("packages", inventory_jobs._refresh_machine_packages),
+            ("updates", update_check_jobs._check_machine_updates),
+            ("monitoring", monitoring_jobs._sample_machine_monitoring),
         ],
     )
     async with db_session.AsyncSessionLocal() as db:
@@ -456,7 +465,7 @@ async def _step_reboot(ctx: _Ctx, ref: dict[str, Any], index: int) -> StepResult
     machine = await _machine(ctx.machine_id)
     if machine is None or not machine.reboot_required:
         return tune_up.STEP_SKIPPED, {"code": "not_needed"}
-    result = await jobs._send_machine_power_command(ctx.mid, "reboot")
+    result = await command_jobs._send_machine_power_command(ctx.mid, "reboot")
     if not result.get("ok"):
         return tune_up.STEP_FAILED, _error(result)
     return tune_up.STEP_OK, {"code": "rebooting"}

@@ -16,7 +16,7 @@ from app.db.models.machine import Machine
 from app.db.models.machine_update_run import MachineUpdateRun, UpdateRunStatus, UpgradeStrategy
 from app.services import machine_timeline
 from app.ssh import facts, monitoring
-from app.tasks import jobs
+from app.tasks import update_run_jobs
 from tests.test_homelab_round import _add_machine
 
 
@@ -65,15 +65,15 @@ async def test_abandoned_rollbacks_are_closed_and_fresh_ones_left_alone(
     # An update run is resumed and read instead (tests/test_detached_updates.py).
     update_run = await _run(db_session_factory, machine_id, started_hours_ago=30, rollback=False)
 
-    closed = await jobs._fail_stale_update_runs()
-    again = await jobs._fail_stale_update_runs()
+    closed = await update_run_jobs._fail_stale_update_runs()
+    again = await update_run_jobs._fail_stale_update_runs()
 
     async with db_session_factory() as db:
         runs = {r.id: r for r in (await db.execute(select(MachineUpdateRun))).scalars().all()}
         actions = list((await db.execute(select(AuditLogEntry.action))).scalars().all())
     assert (closed, again) == (1, 0)
     assert runs[stale].status == UpdateRunStatus.FAILED
-    assert runs[stale].error == jobs.STALE_RUN_ERROR
+    assert runs[stale].error == update_run_jobs.STALE_RUN_ERROR
     assert runs[stale].finished_at is not None
     assert runs[fresh].status == UpdateRunStatus.RUNNING
     assert runs[done].status == UpdateRunStatus.SUCCEEDED

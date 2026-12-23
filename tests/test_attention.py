@@ -21,7 +21,7 @@ from app.db.models.notification_rule import NotificationEventType
 from app.db.models.role import Permission
 from app.db.models.user import User
 from app.services import attention, machine_health, nav_counts
-from app.tasks import jobs
+from app.tasks import reachability_jobs
 from app.web import templating
 from tests.test_acknowledgements import _capture_webhook, _rule
 from tests.test_api_v1_extended import _api_token
@@ -251,9 +251,9 @@ async def test_an_acknowledgement_that_ran_out_counts_again(
     async def still_down(*args: Any) -> ReachabilityResult:
         return ReachabilityResult(reachable=False, latency_ms=None)
 
-    monkeypatch.setattr(jobs, "check_reachable", still_down)
+    monkeypatch.setattr(reachability_jobs, "check_reachable", still_down)
     monkeypatch.setattr(db_session, "AsyncSessionLocal", db_session_factory)
-    await jobs._ping_all_machines()
+    await reachability_jobs._ping_all_machines()
 
     async with db_session_factory() as db:
         machine = await db.get(Machine, machine_id)

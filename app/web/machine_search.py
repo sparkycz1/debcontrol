@@ -69,7 +69,7 @@ def apply_tag_filter[S: Select[Machine]](query: S, tags: list[str], tag_mode: st
     carrying *any* of `tags`; `"and"` matches only a machine carrying
     *every one* of them. Shared by the web machine list
     (`app/web/routes/machines.py`) and its REST equivalent
-    (`app/web/routes/api_v1.py`) so the two filter identically.
+    (`app/web/routes/api_v1_machines.py`) so the two filter identically.
 
     `"and"` is one `.any()` clause per tag, chained as separate `.where()`
     calls rather than combined in one `and_(...)` — SQLAlchemy already ANDs

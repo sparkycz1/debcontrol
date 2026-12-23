@@ -1,5 +1,5 @@
 """One run of the apt update/upgrade/autoremove/autoclean sequence on a
-machine — see `app.ssh.updates` for the actual commands and `app.tasks.jobs`
+machine — see `app.ssh.updates` for the actual commands and `app.tasks.update_run_jobs`
 for the background job that executes and records it.
 """
 
@@ -89,7 +89,7 @@ class MachineUpdateRun(Base):
     error: Mapped[str | None] = mapped_column(String(1024), nullable=True)
 
     # Reboot the machine afterwards — only when the update left it needing
-    # one (app.tasks.jobs._finish_update_run).
+    # one (app.tasks.update_run_jobs._finish_update_run).
     reboot_if_required: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=false(), nullable=False
     )
@@ -106,7 +106,7 @@ class MachineUpdateRun(Base):
     rollout_position: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # Set on the runs of a parallel batch that must wait for all the others:
     # the machine debcontrol runs on (1), then the hypervisor under it (2) —
-    # see app.services.self_host and app.tasks.jobs._release_held_runs.
+    # see app.services.self_host and app.tasks.update_run_jobs._release_held_runs.
     hold_order: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     # Take a Proxmox snapshot of the guest first, when the machine is a
@@ -143,7 +143,7 @@ class MachineUpdateRun(Base):
     # `dpkg-query` right before the upgrade step of a real (non-rollback)
     # run — the basis for "Roll back this update" (see
     # `app.ssh.updates.capture_package_snapshot` /
-    # `app.tasks.jobs._rollback_machine_update`). NULL for a run whose
+    # `app.tasks.update_run_jobs._rollback_machine_update`). NULL for a run whose
     # snapshot capture itself failed (logged, never fatal to the update
     # itself) or one predating this feature — "Roll back" simply isn't
     # offered for those. Never populated on a rollback run itself, since a
@@ -153,7 +153,7 @@ class MachineUpdateRun(Base):
 
     # Set only on a rollback run, pointing at the original update run whose
     # `package_snapshot` it was rolled back to. `ON DELETE SET NULL` rather
-    # than CASCADE: the retention purge (`app.tasks.jobs.
+    # than CASCADE: the retention purge (`app.tasks.retention_jobs.
     # purge_old_machine_update_runs`) or a machine deletion may remove the
     # source run first — the rollback run's own history (what it did, to
     # which machine) stays meaningful without it, it just loses the
@@ -168,7 +168,7 @@ class MachineUpdateRun(Base):
     # before updates ran detached, or stopped before its job started.
     remote_job: Mapped[str | None] = mapped_column(String(64), nullable=True)
     # Refreshed every few seconds by the task following the run; one gone
-    # quiet is resumed by app.tasks.jobs._reconcile_update_runs.
+    # quiet is resumed by app.tasks.update_run_jobs._reconcile_update_runs.
     heartbeat_at: Mapped[datetime | None] = mapped_column(nullable=True)
 
     started_at: Mapped[datetime | None] = mapped_column(nullable=True)

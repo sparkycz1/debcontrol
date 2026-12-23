@@ -3,7 +3,7 @@ refresh or update check — recorded as `MachineChange` rows (the History
 tab) and announced through the `machine.config_changed` /
 `machine.security_updates` notification events.
 
-- **Facts** (`record_fact_changes`, from `app.tasks.jobs._refresh_machine_facts`):
+- **Facts** (`record_fact_changes`, from `app.tasks.inventory_jobs._refresh_machine_facts`):
   configuration *and hardware* — the CPU model and core count, RAM size
   and speed, drives by model and serial, graphics cards by PCI address —
   a snapshot of `TRACKED_FIELDS` is taken before the new facts are applied
@@ -12,7 +12,7 @@ tab) and announced through the `machine.config_changed` /
   unknown now (the command couldn't tell) is not a change — so the first
   refresh after an upgrade stays quiet.
 - **Security updates** (`record_new_security_updates`, from
-  `app.tasks.jobs._check_machine_updates`): apt security updates pending
+  `app.tasks.update_check_jobs._check_machine_updates`): apt security updates pending
   now that weren't pending at the previous check. The first check after an
   upgrade, with a stored list that predates the per-package `security`
   flag, only sets the baseline.

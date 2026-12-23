@@ -2,7 +2,7 @@
 
 Shared by the web pages (`app/web/routes/runbooks.py`) and the REST API
 (`app/web/routes/api_v1_runbooks.py`); the commands themselves run in
-`app.tasks.jobs._run_runbook`.
+`app.tasks.command_jobs._run_runbook`.
 
 **Parameters never reach a shell unchecked.** A value is limited to a
 plain set of characters (letters, digits and `_ . : / @ = + , -`; no

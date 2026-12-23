@@ -82,7 +82,7 @@ from app.ssh.docker_cli import (
 from app.ssh.docker_compose import MAX_FILE_BYTES, STACK_ACTIONS
 from app.ssh.docker_prune import PruneOptions
 from app.tasks import docker_jobs as docker_tasks
-from app.web.routes.api_v1 import _get_machine_or_404
+from app.web.routes.api_v1_common import get_machine_or_404
 from app.web.routes.machines_docker import (
     bulk_on_machine,
     bulk_permission,
@@ -331,7 +331,7 @@ async def docker_overview_api(
     auto-update and scan state, state group (`row_state`, what the tiles
     on the web page count — totals in `state_counts`), web links and image
     links (`app.services.container_links`)."""
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     settings = await docker_jobs.container_settings(db, machine.id)
     scans = await docker_scans.scans_by_image(db, machine.id)
     by_ref = {scan.image_ref: scan for scan in scans.values() if scan.image_ref}
@@ -389,7 +389,7 @@ async def docker_container_api(
     variable names only), its settings, rollback target and recent jobs."""
     if not is_container_name_valid(name):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such container.")
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     inventory = await _inventory(request, db, machine, ["inspect"])
     container = next(
         (c for c in inventory.get("containers") or [] if c.get("name") == name), None
@@ -445,7 +445,7 @@ async def docker_container_autoheal_api(
     `action.power`, like restarting it by hand."""
     if not is_container_name_valid(name):
         raise _bad("Invalid container name.")
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     try:
         await docker_jobs.check_container(db, machine, name)
     except docker_jobs.ProtectedError:
@@ -487,7 +487,7 @@ async def docker_host_api(
     first one. `daemon_settings`: how the machine's daemon.json compares
     with Docker → Settings (`in_scope`, `differences`, `restart_pending`,
     `applied_at`, `error`)."""
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     app_settings = await get_or_create_app_settings(db)
     return {
         "host_check": machine.docker_host_check,
@@ -514,7 +514,7 @@ async def docker_container_settings_api(
 ) -> dict[str, Any]:
     if not is_container_name_valid(name) or body.vulnerability_gate not in GATES:
         raise _bad("Invalid container name or vulnerability gate.")
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     await docker_jobs.save_container_setting(
         db,
         machine.id,
@@ -596,7 +596,7 @@ async def docker_container_update_api(
     doesn't stay up), optionally behind a vulnerability gate."""
     if not is_container_name_valid(name):
         raise _bad("Invalid container name.")
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     gate = body.vulnerability_gate if body else ""
     return await _update(request, db, machine, user, [name], gate)
 
@@ -610,7 +610,7 @@ async def docker_update_many_api(
     user: User = Depends(get_api_token_user),
 ) -> dict[str, Any]:
     """Update several containers, one after another."""
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     names = [n for n in body.containers if is_container_name_valid(n)]
     if body.scope == "with_update":
         updates = machine.docker_image_updates or {}
@@ -647,7 +647,7 @@ async def docker_containers_bulk_api(
     permission = bulk_permission(body.action)
     if permission is None or not user.has_permission(permission):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not allowed.")
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     _ready(machine)
     names = [n for n in body.containers if is_container_name_valid(n)]
     if not names:
@@ -717,7 +717,7 @@ async def docker_container_resources_api(
     place (`docker update`), like the Resources form on its page."""
     if not is_container_name_valid(name):
         raise _bad("Invalid container name.")
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     _ready(machine)
     outcome = await change_container_resources(
         request,
@@ -748,7 +748,7 @@ async def docker_container_rollback_api(
     """Recreate the container from the image it ran before its last update."""
     if not is_container_name_valid(name):
         raise _bad("Invalid container name.")
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     _ready(machine)
     jobs = await docker_jobs.list_jobs(db, machine.id, limit=20, target=name)
     last = docker_jobs.last_update(jobs, name)
@@ -799,7 +799,7 @@ async def docker_images_api(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_api_token_user),
 ) -> dict[str, Any]:
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     inventory = await _inventory(request, db, machine, ["images", "inspect", "df"])
     scans = await docker_scans.scans_by_image(db, machine.id)
     images = []
@@ -827,7 +827,7 @@ async def docker_images_scan_api(
     user: User = Depends(get_api_token_user),
 ) -> dict[str, Any]:
     """Scan with Trivy and Grype, both pulled fresh."""
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     _ready(machine)
     try:
         if body.image or body.image_id:
@@ -865,7 +865,7 @@ async def docker_image_vulnerabilities_api(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_api_token_user),
 ) -> dict[str, Any]:
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     scan = (
         await docker_scans.get_scan(db, machine.id, image_id)
         if is_image_id_valid(image_id)
@@ -889,7 +889,7 @@ async def docker_images_pull_api(
     user: User = Depends(get_api_token_user),
 ) -> dict[str, Any]:
     """Pull one image reference as a job; its result has the pulled `image_id`."""
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     _ready(machine)
     try:
         job = await docker_actions.pull_image(db, machine, body.ref, started_by=user.username)
@@ -922,7 +922,7 @@ async def docker_images_remove_api(
 ) -> dict[str, Any]:
     """`docker image rm`, never forced: a tag is untagged, an image a
     container uses is refused (502 with Docker's message)."""
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     _ready(machine)
     if not is_image_valid(body.image):
         raise _bad("Invalid image.")
@@ -962,7 +962,7 @@ async def docker_images_tag_api(
     user: User = Depends(get_api_token_user),
 ) -> dict[str, Any]:
     """`docker tag` an image (tag or id) under a new name."""
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     _ready(machine)
     if not is_image_valid(body.image):
         raise _bad("Invalid image.")
@@ -1001,7 +1001,7 @@ async def docker_image_api(
     """One image as the machine reports it now: tags, digests, platform,
     configuration (environment variables left out), labels and layers,
     plus the stored scan's counts."""
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     if not is_image_id_valid(image_id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such image.")
     result = await _wait(
@@ -1024,7 +1024,7 @@ async def docker_image_sbom_api(
 ) -> JSONResponse:
     """The image's packages from its latest scan as CycloneDX 1.6 JSON
     (404 before the first scan)."""
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     if not is_image_id_valid(image_id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such image.")
     scan = await docker_scans.get_scan(db, machine.id, image_id)
@@ -1054,7 +1054,7 @@ async def docker_prune_api(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_api_token_user),
 ) -> dict[str, Any]:
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     _ready(machine)
     options = PruneOptions(**body.model_dump(exclude={"confirm"}))
     if not options.anything:
@@ -1090,7 +1090,7 @@ async def docker_volumes_api(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_api_token_user),
 ) -> dict[str, Any]:
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     sections = ["volumes", "inspect"] + (["volume_sizes"] if sizes else [])
     inventory = await _inventory(request, db, machine, sections)
     return {"volumes": inventory.get("volumes") or []}
@@ -1103,7 +1103,7 @@ async def docker_networks_api(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_api_token_user),
 ) -> dict[str, Any]:
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     inventory = await _inventory(request, db, machine, ["networks", "inspect"])
     return {"networks": inventory.get("networks") or []}
 
@@ -1118,7 +1118,7 @@ async def docker_network_api(
 ) -> dict[str, Any]:
     """One network as `docker network inspect` describes it: addressing,
     options, labels and the attached containers with their addresses."""
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     if not is_network_name_valid(name):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such network.")
     inventory = await _inventory(request, db, machine, ["network_inspect"])
@@ -1137,7 +1137,7 @@ async def docker_jobs_api(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_api_token_user),
 ) -> list[dict[str, Any]]:
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     return [_job(job) for job in await docker_jobs.list_jobs(db, machine.id)]
 
 
@@ -1148,7 +1148,7 @@ async def docker_job_api(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_api_token_user),
 ) -> dict[str, Any]:
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     job = await docker_jobs.get_job(db, machine.id, job_id)
     if job is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job not found.")
@@ -1168,7 +1168,7 @@ async def docker_job_cancel_api(
     `cancelled`). 409 when the job can't be cancelled (any more). Needs the
     permission that starts the job: `action.updates`, `action.power` for a
     stack start/stop, `action.terminal` for a stack deploy or check."""
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     job = await docker_jobs.get_job(db, machine.id, job_id)
     if job is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job not found.")
@@ -1206,7 +1206,7 @@ async def docker_stacks_api(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_api_token_user),
 ) -> list[dict[str, Any]]:
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     secrets = user.has_permission(Permission.ACTION_TERMINAL)
     stacks = await docker_stacks.list_stacks(db, machine.id)
     shared = await docker_variables.resolve_many(db, stacks)
@@ -1344,7 +1344,7 @@ async def docker_stack_create_api(
     user: User = Depends(get_api_token_user),
 ) -> dict[str, Any]:
     """Create a stack; `deploy: true` also deploys it (needs `action.updates`)."""
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     _check_deploy(body, user, machine)
     app_settings = await get_or_create_app_settings(db)
     form = _stack_form(body, default_gate=app_settings.docker_default_vulnerability_gate or "off")
@@ -1398,7 +1398,7 @@ async def docker_stack_api(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_api_token_user),
 ) -> dict[str, Any]:
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     stack = await _stack_or_404(db, machine, stack_id)
     jobs = await docker_jobs.list_jobs(db, machine.id, limit=20, ref_id=stack.id)
     shared = await docker_variables.resolve(db, stack)
@@ -1421,7 +1421,7 @@ async def docker_stack_save_api(
 ) -> dict[str, Any]:
     """Change a stack (its name stays: it is the Compose project's name).
     Saving does not deploy unless `deploy: true`."""
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     stack = await _stack_or_404(db, machine, stack_id)
     _check_deploy(body, user, machine)
     form = _stack_form(body, stack)
@@ -1468,7 +1468,7 @@ async def docker_stack_deploy_api(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_api_token_user),
 ) -> dict[str, Any]:
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     stack = await _stack_or_404(db, machine, stack_id)
     return await _deploy(request, db, machine, user, stack, body.pull if body else True)
 
@@ -1487,7 +1487,7 @@ async def docker_stack_check_api(
     written in debcontrol, the `.env` by variable name only) and
     `docker compose config` on the new files. Changes nothing; the job's
     output has the result."""
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     stack = await _stack_or_404(db, machine, stack_id)
     _ready(machine)
     job = await docker_actions.check_stack(db, machine, stack, started_by=user.username)
@@ -1526,7 +1526,7 @@ async def docker_stack_transfer_api(
     (`app.services.docker_transfer`). Answers the copy job (on the target
     machine) and the new stack; 404 for a target the token can't use, 409
     when the target already has a stack of that name or the stack is busy."""
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     stack = await _stack_or_404(db, machine, stack_id)
     _ready(machine)
     details: dict[str, Any] = {
@@ -1610,7 +1610,7 @@ async def docker_stack_versions_api(
     user: User = Depends(get_api_token_user),
 ) -> list[dict[str, Any]]:
     """The kept versions, newest first (empty unless `keep_history`)."""
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     stack = await _stack_or_404(db, machine, stack_id)
     return [
         _version(version, stack, secrets=False)
@@ -1628,7 +1628,7 @@ async def docker_stack_version_api(
 ) -> dict[str, Any]:
     """One version with its compose file and the differences against the
     stack as saved now (`.env` by variable name only)."""
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     stack = await _stack_or_404(db, machine, stack_id)
     version = await docker_stacks.get_version(db, stack, version_id)
     if version is None:
@@ -1651,7 +1651,7 @@ async def docker_stack_rollback_api(
 ) -> dict[str, Any]:
     """Make a kept version the stack's settings again and deploy it (a Git
     stack at that version's commit; auto-sync is turned off)."""
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     stack = await _stack_or_404(db, machine, stack_id)
     version = await docker_stacks.get_version(db, stack, version_id)
     if version is None:
@@ -1692,7 +1692,7 @@ async def docker_stack_sync_api(
     user: User = Depends(get_api_token_user),
 ) -> dict[str, Any]:
     """Check the Git branch now and deploy a new commit."""
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     stack = await _stack_or_404(db, machine, stack_id)
     if stack.source != StackSource.GIT:
         raise _bad("Not a Git stack.")
@@ -1735,7 +1735,7 @@ async def docker_stack_webhook_api(
     user: User = Depends(get_api_token_user),
 ) -> dict[str, Any]:
     """A new webhook URL (returned only in this answer) or none."""
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     stack = await _stack_or_404(db, machine, stack_id)
     if stack.source != StackSource.GIT:
         raise _bad("Not a Git stack.")
@@ -1771,7 +1771,7 @@ async def docker_stack_delete_api(
 ) -> dict[str, Any]:
     """Take the stack down, delete its files and forget it; its named
     volumes too with `remove_volumes=true&confirm=<stack name>`."""
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     stack = await _stack_or_404(db, machine, stack_id)
     if remove_volumes and confirm.strip() != stack.name:
         await _audit(
@@ -1877,7 +1877,7 @@ async def docker_projects_api(
     user: User = Depends(get_api_token_user),
 ) -> list[dict[str, Any]]:
     """Every Compose project on the machine now, deployed by debcontrol or not."""
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     managed = {s.name: s for s in await docker_stacks.list_stacks(db, machine.id)}
     return [
         {**p, "stack_id": str(managed[p["name"]].id) if p["name"] in managed else None}
@@ -1900,7 +1900,7 @@ async def docker_project_action_api(
         raise _bad("Invalid request.")
     if not user.has_permission(_PROJECT_PERMISSION[action]):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not allowed.")
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     _ready(machine)
     managed = next(
         (s for s in await docker_stacks.list_stacks(db, machine.id) if s.name == project), None
@@ -1962,7 +1962,7 @@ async def docker_project_compose_api(
     """The compose file(s) a project on the machine was started from."""
     if not is_project_name_valid(project):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such project.")
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     found = next((p for p in await _projects(request, db, machine) if p["name"] == project), None)
     if found is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such project.")
@@ -2009,7 +2009,7 @@ async def docker_project_compose_save_api(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such project.")
     if body.up and not user.has_permission(Permission.ACTION_UPDATES):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not allowed.")
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     _ready(machine)
     content = body.content.replace("\r\n", "\n")
     if len(content.encode()) > MAX_FILE_BYTES or "\0" in content:
@@ -2176,7 +2176,7 @@ async def docker_backups_api(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_api_token_user),
 ) -> list[dict[str, Any]]:
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     commands = user.has_permission(Permission.ACTION_TERMINAL)
     return [
         _backup(b, commands=commands) for b in await docker_backups.list_backups(db, machine.id)
@@ -2191,7 +2191,7 @@ async def docker_backup_create_api(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_api_token_user),
 ) -> dict[str, Any]:
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     form = _backup_form(body)
     errors = form.validate(existing=None)
     if not errors and await docker_backups.name_taken(db, machine.id, form.name):
@@ -2222,7 +2222,7 @@ async def docker_backups_export_api(
     """Every backup's settings without secrets, as the web page's Export
     file. To import one, POST /backups with its fields plus `password`
     (and the repository when it came back as null: it had credentials)."""
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     backups = await docker_backups.list_backups(db, machine.id)
     return docker_backups.export_definitions(backups, machine)
 
@@ -2234,7 +2234,7 @@ async def docker_backup_api(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_api_token_user),
 ) -> dict[str, Any]:
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     backup = await _backup_or_404(db, machine, backup_id)
     jobs = await docker_jobs.list_jobs(db, machine.id, limit=20, ref_id=backup.id)
     commands = user.has_permission(Permission.ACTION_TERMINAL)
@@ -2251,7 +2251,7 @@ async def docker_backup_save_api(
     user: User = Depends(get_api_token_user),
 ) -> dict[str, Any]:
     """Change a backup; an empty repository, password or env keeps the stored one."""
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     backup = await _backup_or_404(db, machine, backup_id)
     form = _backup_form(body)
     errors = form.validate(existing=backup)
@@ -2283,7 +2283,7 @@ async def docker_backup_delete_api(
     user: User = Depends(get_api_token_user),
 ) -> dict[str, Any]:
     """Forget the backup here; the repository and its snapshots stay."""
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     backup = await _backup_or_404(db, machine, backup_id)
     name = backup.name
     await db.delete(backup)
@@ -2307,7 +2307,7 @@ async def docker_backup_snapshots_api(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_api_token_user),
 ) -> list[dict[str, Any]]:
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     backup = await _backup_or_404(db, machine, backup_id)
     task = docker_tasks.docker_backup_snapshots.delay(str(backup.id))
     result = await _wait(request, db, task, 330)
@@ -2336,7 +2336,7 @@ async def docker_backup_restore_api(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_api_token_user),
 ) -> dict[str, Any]:
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     backup = await _backup_or_404(db, machine, backup_id)
     if body.confirm.strip() != machine.name:
         await _audit(
@@ -2402,7 +2402,7 @@ async def docker_backup_export_api(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_api_token_user),
 ) -> dict[str, Any]:
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     backup = await _backup_or_404(db, machine, backup_id)
     return docker_backups.export_definitions([backup], machine)
 
@@ -2434,7 +2434,7 @@ async def docker_backup_restore_to_api(
 ) -> dict[str, Any]:
     """Restore `source` of any snapshot in the repository (another
     machine's too) into one volume or host directory."""
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     backup = await _backup_or_404(db, machine, backup_id)
     details = {
         "backup": backup.name,
@@ -2514,7 +2514,7 @@ async def docker_backup_job_api(
 ) -> dict[str, Any]:
     """Back up now, check the repository, prune it to the retention, or
     test-restore the newest snapshot into a temporary volume (`verify`)."""
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     backup = await _backup_or_404(db, machine, backup_id)
     _ready(machine)
     try:
@@ -2603,7 +2603,7 @@ async def docker_files_list_api(
 ) -> dict[str, Any]:
     """A folder in a container or volume (`kind`: containers / volumes)."""
     target = _target(kind, name)
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     path = _path(path)
     result, error = await _files(request, db, machine, "list", target, path)
     if error is not None:
@@ -2624,7 +2624,7 @@ async def docker_file_read_api(
     """One file, base64-encoded, with its mode and owner. Audited like a
     download."""
     target = _target(kind, name)
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     path = _path(path)
     result, error = await _files(request, db, machine, "download", target, path)
     await _audit(
@@ -2671,7 +2671,7 @@ async def docker_file_write_api(
     """Write (create or replace) one file; an existing file keeps its owner
     and mode."""
     target = _target(kind, name)
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     path = _path(body.path)
     if path == "/" or path.endswith("/"):
         raise _bad("Give a file path.")
@@ -2751,7 +2751,7 @@ async def docker_files_upload_api(
     `MAX_UPLOAD_FILES` files and `MAX_UPLOAD_BYTES` in all, new files
     owned by root (644, folders 755), existing ones replaced."""
     target = _target(kind, name)
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     directory = _path(body.path)
     files: list[tuple[str, bytes]] = []
     total = 0
@@ -2817,7 +2817,7 @@ async def docker_folder_archive_api(
     up to `MAX_DOWNLOAD_BYTES` before compression (413 beyond). Audited
     like a download."""
     target = _target(kind, name)
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     path = _path(path)
     result, error = await _files(request, db, machine, "archive", target, path)
     await _audit(
@@ -2864,7 +2864,7 @@ async def docker_file_mkdir_api(
     user: User = Depends(get_api_token_user),
 ) -> dict[str, Any]:
     target = _target(kind, name)
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     path = _path(body.path)
     folder = posixpath.basename(path)
     if path == "/" or folder in ("", ".", ".."):
@@ -2896,7 +2896,7 @@ async def docker_file_delete_api(
 ) -> dict[str, Any]:
     """Delete a file or a folder with everything in it."""
     target = _target(kind, name)
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     path = _path(path)
     if path == "/":
         raise _bad("Refusing to delete the root.")

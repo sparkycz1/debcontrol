@@ -1,6 +1,6 @@
 """Top processes on a managed machine, read on demand: the Overview's CPU
 and memory cards open the list, refreshed every few seconds only while it
-is open (`app.tasks.jobs._list_machine_processes`, on a worker so the SSH
+is open (`app.tasks.live_jobs._list_machine_processes`, on a worker so the SSH
 connection is reused).
 
 CPU use is measured, not `ps`'s lifetime average: two snapshots of every

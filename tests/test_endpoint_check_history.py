@@ -10,12 +10,12 @@ from typing import Any
 
 from sqlalchemy import select
 
-import app.tasks.jobs as jobs
 from app.core.app_settings import get_or_create_app_settings
 from app.db.models.endpoint_check import EndpointCheck
 from app.db.models.endpoint_check_result import EndpointCheckResult
 from app.services.endpoint_check_history import build_check_history
 from app.services.endpoint_checks import ProbeResult
+from app.tasks import endpoint_check_jobs, retention_jobs
 from tests.test_api_v1_extended import _api_token
 
 
@@ -74,10 +74,10 @@ async def test_job_stores_a_result_row(db_session_factory, monkeypatch):
     async def _notify(*args: object, **kwargs: object) -> None:
         return None
 
-    monkeypatch.setattr(jobs, "run_probe", _probe)
-    monkeypatch.setattr(jobs, "notify", _notify)
-    await jobs._run_endpoint_check(str(check_id))
-    await jobs._run_endpoint_check(str(check_id))
+    monkeypatch.setattr(endpoint_check_jobs, "run_probe", _probe)
+    monkeypatch.setattr(endpoint_check_jobs, "notify", _notify)
+    await endpoint_check_jobs._run_endpoint_check(str(check_id))
+    await endpoint_check_jobs._run_endpoint_check(str(check_id))
 
     async with db_session_factory() as session:
         rows = (await session.execute(select(EndpointCheckResult))).scalars().all()
@@ -116,7 +116,7 @@ async def test_purge_drops_results_past_retention(db_session_factory, monkeypatc
         app_settings.monitoring_history_retention_days = 90
         await session.commit()
 
-    await jobs._purge_old_monitoring_samples()
+    await retention_jobs._purge_old_monitoring_samples()
 
     async with db_session_factory() as session:
         remaining = (await session.execute(select(EndpointCheckResult))).scalars().all()

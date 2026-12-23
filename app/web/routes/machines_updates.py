@@ -31,7 +31,7 @@ from app.services import proxmox_guest_links, self_host, update_batches
 from app.ssh import proxmox_snapshots
 from app.ssh.security_advisories import is_safe_package_name
 from app.ssh.updates import PendingPackage
-from app.tasks import jobs as tasks
+from app.tasks import update_check_jobs, update_run_jobs
 from app.tasks.wait import task_answer
 from app.web.flash import read_flash, sign_flash
 from app.web.messages import LocalizedText
@@ -65,7 +65,7 @@ async def check_updates_endpoint(
     machine = await _get_machine_or_404(machine_id, db, current_user)
     app_settings = await get_or_create_app_settings(db)
 
-    async_result = tasks.check_machine_updates.delay(str(machine.id))
+    async_result = update_check_jobs.check_machine_updates.delay(str(machine.id))
     error: str | None = None
     try:
         result = await task_answer(async_result, timeout=app_settings.update_timeout_seconds + 5)
@@ -133,7 +133,7 @@ async def preview_machine_update(
         )
 
     app_settings = await get_or_create_app_settings(db)
-    async_result = tasks.preview_machine_update.delay(str(machine.id), strategy.value)
+    async_result = update_check_jobs.preview_machine_update.delay(str(machine.id), strategy.value)
     error: str | None = None
     to_install_or_upgrade: list[PendingPackage] = []
     to_remove: list[PendingPackage] = []
@@ -210,7 +210,7 @@ async def trigger_machine_update(
     await db.commit()
     await db.refresh(run)
 
-    tasks.run_machine_update.delay(str(run.id))
+    update_run_jobs.run_machine_update.delay(str(run.id))
 
     await log_event(
         db,
@@ -245,7 +245,7 @@ async def rollback_machine_update_endpoint(
 ) -> Response:
     """Re-install exactly the package versions `run_id` snapshotted right
     before it ran, for whatever's since changed — see
-    `app.tasks.jobs._rollback_machine_update`. Same `action.updates`
+    `app.tasks.update_run_jobs._rollback_machine_update`. Same `action.updates`
     permission as running an update itself (not a separate one — undoing
     an update isn't a higher trust level than running one), and creates a
     brand new `MachineUpdateRun` row rather than mutating the source run,
@@ -271,7 +271,7 @@ async def rollback_machine_update_endpoint(
     await db.commit()
     await db.refresh(rollback_run)
 
-    tasks.rollback_machine_update.delay(str(rollback_run.id))
+    update_run_jobs.rollback_machine_update.delay(str(rollback_run.id))
 
     await log_event(
         db,
@@ -312,7 +312,7 @@ async def set_package_hold_endpoint(
     else:
         try:
             result = await task_answer(
-                tasks.set_machine_package_hold.delay(str(machine.id), package, holding),
+                update_check_jobs.set_machine_package_hold.delay(str(machine.id), package, holding),
                 timeout=app_settings.ssh_connect_timeout + 90,
             )
             if isinstance(result, dict) and not result.get("ok"):
@@ -372,7 +372,7 @@ async def package_changelog_page(
     else:
         try:
             result = await task_answer(
-                tasks.view_package_changelog.delay(str(machine.id), package),
+                update_check_jobs.view_package_changelog.delay(str(machine.id), package),
                 timeout=app_settings.ssh_connect_timeout + 60,
             )
             if isinstance(result, dict) and result.get("ok"):
@@ -576,7 +576,7 @@ async def rollback_to_snapshot_endpoint(
     error_text: str | None = None
     try:
         result = await task_answer(
-            tasks.rollback_to_snapshot.delay(str(run.id)),
+            update_run_jobs.rollback_to_snapshot.delay(str(run.id)),
             timeout=proxmox_snapshots.TASK_WAIT_SECONDS + 120,
         )
         if isinstance(result, dict) and not result.get("ok"):

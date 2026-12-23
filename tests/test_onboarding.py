@@ -1,6 +1,6 @@
 """Onboarding a fresh machine (Settings tab's "Initial setup", for a
 PASSWORD-auth machine) — see app/ssh/onboarding.py for what the generated
-script does and app/tasks/jobs.py's _run_machine_onboarding for how it's
+script does and app/tasks/onboarding_jobs.py's _run_machine_onboarding for how it's
 run and what happens on success/failure.
 """
 
@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.models.machine import AuthMethod, Machine
 from app.ssh.onboarding import ONBOARD_SUCCESS_MARKER, ONBOARD_USERNAME, build_onboarding_command
-from app.tasks.jobs import _run_machine_onboarding
+from app.tasks.onboarding_jobs import _run_machine_onboarding
 
 # --- build_onboarding_command: pure, no I/O -----------------------------
 

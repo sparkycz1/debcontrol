@@ -20,23 +20,21 @@ bug.
 
 from __future__ import annotations
 
-# `celery_app.py`'s `include=[...]` is a *lazy* import Celery only follows
-# itself on a real worker/beat startup (see that module's own docstring —
-# it has to be lazy to avoid a circular import) — plain `import
-# app.tasks.celery_app` alone never populates `celery_app.tasks`. These
-# three explicit imports are what `test_every_beat_schedule_task_is_
-# actually_registered` below actually needs; without them that test's
-# result would depend on which *other* test modules pytest happened to
-# have already imported first, which is exactly the kind of accidental,
-# order-dependent pass this test exists to not be.
-import app.scheduling.jobs
-import app.tasks.ai_jobs
-import app.tasks.baselines
-import app.tasks.config_backup
-import app.tasks.docker_jobs
-import app.tasks.jobs
-import app.tasks.tune_up  # noqa: F401
+import importlib
+import re
+from pathlib import Path
+
 from app.tasks.celery_app import celery_app
+
+_APP_DIR = Path(__file__).parent.parent / "app"
+
+# `include=[...]` is a *lazy* import Celery only follows itself on a real
+# worker/beat startup (see that module's own docstring — it has to be lazy to
+# avoid a circular import): importing `app.tasks.celery_app` alone never
+# registers a task. Without this the tests below would depend on which other
+# test modules pytest happened to import first.
+for _module in celery_app.conf.include:
+    importlib.import_module(_module)
 
 # Every task this app expects to fire on its own, on a schedule, with no
 # human clicking a button — not just "beat_schedule has *something* in
@@ -86,8 +84,11 @@ def test_celery_app_includes_every_module_with_a_periodic_task() -> None:
     it. Silently: the message is just NACKed, no exception anywhere a
     human would see it."""
     included = set(celery_app.conf.include)
+    # The module a task is defined in, not the start of its name: most SSH
+    # tasks are called `app.tasks.jobs.<name>` wherever they live (see
+    # `app.tasks.common`).
     modules_with_periodic_tasks = {
-        task_name.rsplit(".", 1)[0] for task_name in _EXPECTED_PERIODIC_TASKS
+        celery_app.tasks[task_name].__module__ for task_name in _EXPECTED_PERIODIC_TASKS
     }
     missing = modules_with_periodic_tasks - included
     assert not missing, f"Not in celery_app's include=[...]: {sorted(missing)}"
@@ -104,3 +105,15 @@ def test_every_beat_schedule_task_is_actually_registered() -> None:
     scheduled = {entry["task"] for entry in celery_app.conf.beat_schedule.values()}
     missing = scheduled - registered
     assert not missing, f"beat_schedule refers to unregistered task(s): {sorted(missing)}"
+
+
+def test_celery_app_includes_every_module_that_defines_a_task() -> None:
+    """The same for tasks only a button or another task starts: a worker
+    never hears about a module that isn't in `include=`."""
+    modules = {
+        f"app.{'.'.join(path.relative_to(_APP_DIR).with_suffix('').parts)}"
+        for path in _APP_DIR.rglob("*.py")
+        if re.search(r"^@celery_app\.task\(", path.read_text(), re.MULTILINE)
+    }
+    assert modules
+    assert not modules - set(celery_app.conf.include) - {"app.tasks.celery_app"}

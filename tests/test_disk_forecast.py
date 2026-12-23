@@ -8,11 +8,11 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-import app.tasks.jobs as jobs
 from app.db.models.machine import AuthMethod, Machine
 from app.db.models.machine_monitoring_sample import MachineMonitoringSample
 from app.services.condition_fields import evaluate_condition
 from app.services.disk_forecast import forecast_filesystems, soonest_full_days
+from app.tasks import monitoring_jobs
 
 NOW = datetime(2026, 9, 25, 12, 0, tzinfo=UTC)
 GB = 1024**3
@@ -91,7 +91,7 @@ async def test_job_stores_the_forecast(db_session_factory, monkeypatch):
         await session.commit()
         machine_id = machine.id
 
-    result = await jobs._forecast_machine_disks(str(machine_id))
+    result = await monitoring_jobs._forecast_machine_disks(str(machine_id))
 
     assert result == {"ok": True, "mounts": 1}
     async with db_session_factory() as session:
@@ -104,4 +104,4 @@ async def test_job_stores_the_forecast(db_session_factory, monkeypatch):
 async def test_job_handles_unknown_machine(db_session_factory, monkeypatch):
     monkeypatch.setattr("app.db.session.AsyncSessionLocal", db_session_factory)
 
-    assert (await jobs._forecast_machine_disks(str(uuid.uuid4())))["ok"] is False
+    assert (await monitoring_jobs._forecast_machine_disks(str(uuid.uuid4())))["ok"] is False

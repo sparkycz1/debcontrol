@@ -26,7 +26,7 @@ slower than `max_latency_ms`.
 A **push** check is the one kind nothing probes: something else (a backup
 script, a cron job) calls `/push/<token>` (`app/web/routes/check_push.py`)
 at least every `interval_seconds`, and `push_overdue` says when it hasn't —
-`app.tasks.jobs` then records a failure, once per interval, and a single
+`app.tasks.endpoint_check_jobs` then records a failure, once per interval, and a single
 missed heartbeat is already an outage (`failures_before_down`).
 
 A **domain** check asks the registry when the name's registration runs out

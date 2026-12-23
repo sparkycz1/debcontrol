@@ -8,7 +8,7 @@ runs an action inline, for the same reason every other fan-out job in this
 app doesn't — one very large group could otherwise make the tick itself run
 long.
 
-Same two-part shape as `app.tasks.jobs`: an `async def _...` doing the real
+Same two-part shape as `app.tasks.common` describes: an `async def _...` doing the real
 work, plus a one-line synchronous `@celery_app.task` wrapper around
 `asyncio.run(...)`.
 """

@@ -25,7 +25,7 @@ from app.db.models.user import User
 from app.db.session import get_db
 from app.services import docker_daemon, self_host
 from app.services.access_scope import is_restricted
-from app.web.routes.api_v1 import _get_machine_or_404
+from app.web.routes.api_v1_common import get_machine_or_404
 from app.web.routes.docker_settings import clean_defaults, parse_group_ids, store
 
 router = APIRouter(tags=["docker"])
@@ -221,7 +221,7 @@ async def docker_daemon_apply_api(
 ) -> dict[str, Any]:
     """Write the settings into this machine's daemon.json (202-style: the
     job). 409 when the machine is not in the settings' scope."""
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     settings = await get_or_create_app_settings(db)
     if not docker_daemon.machine_status(machine, settings)["in_scope"]:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Not in scope.")
@@ -252,7 +252,7 @@ async def docker_daemon_restart_api(
 ) -> dict[str, Any]:
     """Restart Docker so it reads daemon.json (the job). 409 on the machine
     debcontrol runs on."""
-    machine = await _get_machine_or_404(machine_id, db, user)
+    machine = await get_machine_or_404(machine_id, db, user)
     if machine.id in (await self_host.find(db)).hosts:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail="debcontrol runs on this machine."

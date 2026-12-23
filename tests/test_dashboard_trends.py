@@ -17,7 +17,8 @@ from app.db.models.machine import AuthMethod, Machine
 # The async implementations behind the Celery tasks of the same (unprefixed)
 # names — the tasks themselves are thin `asyncio.run(...)` wrappers, and
 # calling those from inside a running event loop is not possible.
-from app.tasks.jobs import _purge_old_fleet_snapshots, _record_fleet_snapshot
+from app.tasks.app_jobs import _record_fleet_snapshot
+from app.tasks.retention_jobs import _purge_old_fleet_snapshots
 
 
 async def _api_token(client: AsyncClient) -> dict[str, str]:

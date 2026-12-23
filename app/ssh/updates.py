@@ -187,7 +187,7 @@ async def run_system_update(
     return-at-the-end convenience) so `on_output`, if given, can be called
     with the output accumulated *so far* as it arrives — this is what lets
     the update-run page show apt's output live instead of only once the
-    whole thing has finished. See `app.tasks.jobs._run_machine_update`,
+    whole thing has finished. See `app.tasks.update_run_jobs._run_machine_update`,
     the only caller, for what it does with each call (a throttled DB write).
     """
     script = build_update_command(strategy)
@@ -586,7 +586,7 @@ async def preview_update(
 # those versions later if an update turns out to be a mistake. Never
 # root-required to *read* (dpkg's own database is world-readable); only the
 # rollback install itself needs it, same as any other apt write. See
-# `app.tasks.jobs._run_machine_update` (captures the snapshot) and
+# `app.tasks.update_run_jobs._run_machine_update` (captures the snapshot) and
 # `_rollback_machine_update` (uses it).
 _SNAPSHOT_COMMAND = r"dpkg-query -W -f='${Package}\t${Version}\n' 2>/dev/null"
 

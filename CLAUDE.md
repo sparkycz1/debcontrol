@@ -103,11 +103,15 @@ history around v0.19.0/v0.19.1).
 
 - **The async/sync seam.** App logic is async all the way down
   (SQLAlchemy async sessions, asyncssh), but Celery tasks are synchronous.
-  Every background job in `app/tasks/jobs.py` is `async def _do_thing(...)`
-  (the real work) plus a one-line `def do_thing(...): return
+  Every background job (`app/tasks/*_jobs.py`, one module per area; the
+  shared part and the convention are in `app/tasks/common.py`) is
+  `async def _do_thing(...)` (the real work) plus a one-line `def do_thing(...): return
   asyncio.run(_do_thing(...))` wrapped in `@celery_app.task(name="...")`.
   Tests call the underscore-prefixed coroutine directly, never the sync
   wrapper (which can't run inside pytest-asyncio's already-running loop).
+  A task's name is its address in the queue, not its place in the code:
+  the older ones keep `app.tasks.jobs.<name>`, and a new module goes into
+  `include=` in `celery_app.py`.
   Periodic read-only SSH collectors use `run_in_worker_loop(...)`
   (`app/tasks/runner.py`) instead, so `app.ssh.pool` can reuse one SSH
   connection per machine; open SSH for such a collector with
@@ -139,7 +143,7 @@ history around v0.19.0/v0.19.1).
   (system update, power, a custom command) lives once in
   `app/services/machine_actions.py` and is called identically by a human's
   button click (`app/web/routes/machines_*.py`), the REST API
-  (`app/web/routes/api_v1.py`), and a cron-scheduled task
+  (`app/web/routes/api_v1_*.py`), and a cron-scheduled task
   (`app/scheduling/`) — never reimplemented per caller.
 - **The REST API mirrors the web UI, deliberately incompletely.** Every
   `api_v1_*.py` router under `app/web/routes/` uses the exact same
@@ -250,7 +254,7 @@ Before considering a change finished, not just "the code works":
    few thousand (see [Host Requirements](https://github.com/sparkycz1/debcontrol/wiki/Host-Requirements)'s
    capacity-planning math) — a new per-machine fan-out belongs in the
    already-established "enqueue one Celery task per machine, never await
-   them inline" pattern (`app/tasks/jobs.py`), and a new query should
+   them inline" pattern (`app/tasks/*_jobs.py`), and a new query should
    scale with an index, not a full-table scan, as the fleet grows.
 8. **Tag and release.** `.github/workflows/release.yml` does this
    automatically: a push to `main` that changes `app/core/version.py` gets

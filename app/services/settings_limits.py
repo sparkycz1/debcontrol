@@ -5,7 +5,7 @@ Checks & retention / AI (`app/web/routes/settings.py`) and
 can never disagree about what's allowed.
 
 Bounds on the two timeouts also keep them safely under Celery's own hard
-per-task time limits (`app.tasks.jobs._SSH_TASK_TIME_LIMIT_SECONDS` /
+per-task time limits (`app.tasks.common.SSH_TASK_TIME_LIMIT_SECONDS` /
 `_UPDATE_TASK_TIME_LIMIT_SECONDS`) — see `update_background_checks`'s
 docstring.
 """

@@ -73,13 +73,13 @@ class NotificationEventType(enum.StrEnum):
     MACHINE_REACHABLE_AGAIN = "machine.reachable_again"
     UPDATE_RUN_FAILED = "machine.update_run.failed"
     # The success counterpart of the above — fired from the same
-    # `app.tasks.jobs._run_machine_update`/`_run_group_update` call sites,
+    # `app.tasks.update_run_jobs._run_machine_update`/`_run_group_update` call sites,
     # on `UpdateRunStatus.SUCCEEDED` instead of `.FAILED`. Kept as its own
     # event type (not "update run finished either way") so a rule can opt
     # into just failures, just successes, or both.
     UPDATE_RUN_SUCCEEDED = "machine.update_run.succeeded"
     # Fired once, right after a machine finishes onboarding successfully
-    # (`app.tasks.jobs._run_onboarding`) — "a new machine just joined the
+    # (`app.tasks.onboarding_jobs._run_machine_onboarding`) — "a new machine just joined the
     # fleet," as distinct from every other event here being about a machine
     # already onboarded.
     MACHINE_ONBOARDED = "machine.onboarded"
@@ -89,7 +89,7 @@ class NotificationEventType(enum.StrEnum):
     # about it*) finishes generating a new report. Not machine-scoped — see
     # `app.tasks.ai_jobs._generate_fleet_summary`'s `notify(...)` call.
     FLEET_SUMMARY_GENERATED = "fleet_summary.generated"
-    # Fired by the condition-evaluation sweep (`app.tasks.jobs.
+    # Fired by the condition-evaluation sweep (`app.tasks.notification_jobs.
     # evaluate_notification_conditions`) whenever a rule's own
     # `NotificationCondition` row(s) — CPU/RAM/disk/facts thresholds, see
     # `app.db.models.notification_condition` and
@@ -102,7 +102,7 @@ class NotificationEventType(enum.StrEnum):
     # case for condition-based rules.
     CONDITION_MATCHED = "machine.condition_matched"
     # TLS/HTTP endpoint checks (`app.services.endpoint_checks`), fired by
-    # `app.tasks.jobs._run_endpoint_check`. Not machine-scoped — like
+    # `app.tasks.endpoint_check_jobs._run_endpoint_check`. Not machine-scoped — like
     # FLEET_SUMMARY_GENERATED, they match every rule's machine scope.
     ENDPOINT_DOWN = "endpoint.down"
     ENDPOINT_RECOVERED = "endpoint.recovered"
@@ -111,11 +111,11 @@ class NotificationEventType(enum.StrEnum):
     DOMAIN_EXPIRING = "endpoint.domain_expiring"
     # Configuration drift (`app.services.config_drift`): a facts refresh
     # saw a tracked fact change (kernel, OS, listening ports, admin/login
-    # accounts, disks, IPs, ...) — fired from `app.tasks.jobs.
+    # accounts, disks, IPs, ...) — fired from `app.tasks.inventory_jobs.
     # _refresh_machine_facts`, once per refresh with every change listed.
     MACHINE_CONFIG_CHANGED = "machine.config_changed"
     # New apt security updates became pending since the previous check,
-    # with the CVEs they fix where known — fired from `app.tasks.jobs.
+    # with the CVEs they fix where known — fired from `app.tasks.update_check_jobs.
     # _check_machine_updates`.
     SECURITY_UPDATES_AVAILABLE = "machine.security_updates"
     # Health transitions (`app.services.health_events`) — each fires once,
@@ -165,7 +165,7 @@ class NotificationEventType(enum.StrEnum):
     HEALTH_DEGRADED = "machine.health_degraded"
     HEALTH_RECOVERED = "machine.health_recovered"
     # A scheduled backup of debcontrol itself failed
-    # (`app.tasks.jobs.run_due_app_backup`). Not about a machine, so like
+    # (`app.tasks.app_jobs.run_due_app_backup`). Not about a machine, so like
     # FLEET_SUMMARY_GENERATED it matches every rule's machine scope.
     APP_BACKUP_FAILED = "app.backup_failed"
     # Docker (`app.tasks.docker_jobs._after_close`): a container update
@@ -260,7 +260,7 @@ class NotificationRule(Base):
     )
     # Condition-based triggers (CPU/RAM/disk/facts thresholds) — see
     # `app.db.models.notification_condition`. A rule with any of these is
-    # evaluated by `app.tasks.jobs.evaluate_notification_conditions` in
+    # evaluated by `app.tasks.notification_jobs.evaluate_notification_conditions` in
     # addition to (not instead of) its `event_types` above.
     conditions: Mapped[list[NotificationCondition]] = relationship(
         back_populates="rule", cascade="all, delete-orphan", lazy="selectin"

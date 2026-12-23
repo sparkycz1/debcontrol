@@ -20,7 +20,7 @@ from app.db.models.role import Role
 from app.db.models.user import User
 from app.services import host_outage
 from app.ssh.reachability import ReachabilityResult
-from app.tasks.jobs import _check_machine_reachability_now, _ping_all_machines
+from app.tasks.reachability_jobs import _check_machine_reachability_now, _ping_all_machines
 
 ADDRESSES = {"pve1": "10.0.0.1", "web": "10.0.0.2", "db": "10.0.0.3", "other": "10.0.0.9"}
 
@@ -72,7 +72,7 @@ async def fleet(db_session_factory: Any, monkeypatch: Any) -> Fleet:
         return ReachabilityResult(reachable=up, latency_ms=1.0 if up else None)
 
     monkeypatch.setattr("app.db.session.AsyncSessionLocal", db_session_factory)
-    monkeypatch.setattr("app.tasks.jobs.check_reachable", _reachable)
+    monkeypatch.setattr("app.tasks.reachability_jobs.check_reachable", _reachable)
     monkeypatch.setattr(
         notifications_module,
         "send_smtp_message",

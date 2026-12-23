@@ -149,9 +149,9 @@ async def run_bulk_action(
     on the machine and wait for its answer (`app.ssh.containers`).
     debcontrol's own containers are left out of everything but `start`
     and `unpause`."""
-    # Imported here: app.tasks.jobs imports the scheduler, which imports
+    # Imported here: the task modules import the scheduler, which imports
     # this module.
-    from app.tasks import jobs as tasks
+    from app.tasks import container_jobs
 
     if action not in BULK_ACTIONS:
         raise DockerCommandError("Unknown container action.")
@@ -172,7 +172,7 @@ async def run_bulk_action(
     if not result.names:
         return result
     try:
-        async_result = tasks.run_container_action_task.delay(
+        async_result = container_jobs.run_container_action_task.delay(
             str(machine.id), action=action, containers=result.names
         )
         answer = await task_answer(async_result, timeout=timeout)
@@ -592,9 +592,9 @@ async def trigger_power(
     started. Containers are acted on in one command per machine, queued
     and not waited for; a stack becomes a Docker job. Returns (machines
     acted on, machines skipped)."""
-    # Imported here: app.tasks.jobs imports the scheduler, which imports
+    # Imported here: the task modules import the scheduler, which imports
     # this module.
-    from app.tasks import jobs as tasks
+    from app.tasks import container_jobs
 
     if action not in POWER_ACTIONS or kind not in POWER_KINDS:
         return 0, len(machines)
@@ -616,7 +616,7 @@ async def trigger_power(
                 and (action == "start" or not protected or c.get("compose_project") != protected)
             ][:MAX_BULK_CONTAINERS]
             if chosen:
-                tasks.run_container_action_task.delay(
+                container_jobs.run_container_action_task.delay(
                     str(machine.id), action=action, containers=chosen
                 )
                 acted = True

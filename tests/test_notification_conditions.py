@@ -1,6 +1,6 @@
 """Condition-based notification rules — the field registry
 (`app.services.condition_fields`) and the evaluation sweep
-(`app.tasks.jobs._evaluate_notification_conditions`)."""
+(`app.tasks.notification_jobs._evaluate_notification_conditions`)."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from app.db.models.notification_rule import NotificationEventType, NotificationR
 from app.db.models.role import Role
 from app.db.models.user import User
 from app.services.condition_fields import evaluate_condition
-from app.tasks.jobs import _evaluate_notification_conditions
+from app.tasks.notification_jobs import _evaluate_notification_conditions
 
 
 def _machine(**overrides: object) -> Machine:

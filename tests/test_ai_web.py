@@ -38,7 +38,7 @@ from app.db.models.machine import AuthMethod, Machine
 from app.db.models.machine_group import MachineGroup
 from app.db.models.role import Permission
 from app.db.models.user import User
-from app.tasks import ai_jobs, jobs
+from app.tasks import ai_jobs, command_jobs
 from app.web.routes import settings as settings_routes
 from tests.conftest import ADMIN_USERNAME
 
@@ -690,7 +690,7 @@ async def test_confirming_a_shell_command_runs_it_and_asks_for_a_summary(
         ran.append((machine_id, command))
         return {"ok": True, "exit_status": 0, "output": "apache2 installed"}
 
-    monkeypatch.setattr(jobs, "_run_remote_ssh_command", fake_ssh)
+    monkeypatch.setattr(command_jobs, "_run_remote_ssh_command", fake_ssh)
     fake = install_fake_client(monkeypatch, [text_turn("apache2 is installed on web1.")])
     await ai_jobs._execute_ai_actions(str(conversation_id), str(message_id), [0])
 
