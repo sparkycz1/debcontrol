@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 
 {% from "partials/acknowledgement.html" import ack_badge with context %}
+{% from "partials/_uptime_strip.html" import uptime_strip %}
 {% block title %}{{ t(request, "checks.title") }} — debcontrol{% endblock %}
 {% block main_class %}container-wide{% endblock %}
 
@@ -21,44 +22,46 @@
   {% endif %}
 
   {% if checks %}
-    <div class="monitoring-table-wrap">
-      <table class="data-table">
+    <div class="monitoring-table-wrap table-cards-wrap">
+      <table class="data-table table-cards checks-table">
         <thead>
           <tr>
             <th>{{ t(request, "checks.status") }}</th>
             <th>{{ t(request, "checks.name") }}</th>
             <th>{{ t(request, "checks.type") }}</th>
             <th>{{ t(request, "checks.target") }}</th>
+            <th>{{ t(request, "checks.uptime_30") }}</th>
             <th>{{ t(request, "checks.response") }}</th>
             <th>{{ t(request, "checks.certificate") }}</th>
             <th>{{ t(request, "checks.last_checked") }}</th>
-            {% if can_manage %}<th><span class="visually-hidden">{{ t(request, "monitoring.containers.actions") }}</span></th>{% endif %}
+            {% if can_manage %}<th class="cell-menu"><span class="visually-hidden">{{ t(request, "monitoring.containers.actions") }}</span></th>{% endif %}
           </tr>
         </thead>
         <tbody>
           {% for c in checks %}
             <tr{% if ran == (c.id | string) %} class="row-highlight"{% endif %}>
-              <td>
+              <td data-label="{{ t(request, 'checks.status') }}">
                 {% if not c.enabled %}<span class="badge">{{ t(request, "checks.disabled") }}</span>
                 {% elif c.last_ok is sameas true %}<span class="badge badge-ok">{{ t(request, "checks.up") }}</span>
                 {% elif c.last_ok is sameas false %}<span class="badge badge-error" title="{{ c.last_error or '' }}">{{ t(request, "checks.down") }}</span>
                 {% else %}<span class="badge">{{ t(request, "checks.pending") }}</span>{% endif %}
                 {{ ack_badge(request, c) }}
               </td>
-              <td><a href="/checks/{{ c.id }}"><strong>{{ c.name }}</strong></a>{% if c.last_ok is sameas false and c.last_error %}<div class="table-summary">{{ c.last_error }}</div>{% endif %}</td>
-              <td><span class="badge">{{ c.kind | upper }}</span></td>
-              <td class="cell-truncate" title="{{ c.target }}">
+              <td class="cell-name"><a href="/checks/{{ c.id }}"><strong>{{ c.name }}</strong></a>{% if c.last_ok is sameas false and c.last_error %}<div class="table-summary">{{ c.last_error }}</div>{% endif %}</td>
+              <td data-label="{{ t(request, 'checks.type') }}"><span class="badge">{{ c.kind | upper }}</span></td>
+              <td class="cell-truncate" data-label="{{ t(request, 'checks.target') }}" title="{{ c.target }}">
                 {% if c.kind == 'push' %}
                   <span class="table-muted">{{ t_ago(request, "checks.push.last", c.last_push_at) if c.last_push_at else t(request, "checks.push.none_yet") }}</span>
                 {% else %}<code>{{ c.target }}</code>{% endif %}
                 {% if c.source_machine %}<div class="table-summary">{{ t(request, "checks.from_machine", machine=c.source_machine.name) }}{% if c.auto_key %} <span class="badge badge-tag" title="{{ t(request, 'checks.auto_hint') }}">{{ t(request, "checks.auto") }}</span>{% endif %}</div>{% endif %}
               </td>
-              <td>
+              <td class="cell-uptime" data-label="{{ t(request, 'checks.uptime_30') }}">{{ uptime_strip(request, c.name, uptime.get(c.id, ())) }}</td>
+              <td data-label="{{ t(request, 'checks.response') }}">
                 {% if c.last_status_code %}HTTP {{ c.last_status_code }}{% endif %}
                 {% if c.last_latency_ms is number %}<span class="table-muted">{{ c.last_latency_ms | chart_value('ms') }}</span>{% endif %}
                 {% if not c.last_status_code and c.last_latency_ms is not number %}—{% endif %}
               </td>
-              <td>
+              <td data-label="{{ t(request, 'checks.certificate') }}">
                 {% if c.cert_expires_at %}
                   {% set days = cert_days(c.cert_expires_at) %}
                   <span class="badge {{ 'badge-error' if days < 7 else ('badge-warn' if days <= c.cert_warn_days else 'badge-ok') }}"
@@ -67,19 +70,28 @@
                   </span>
                 {% else %}—{% endif %}
               </td>
-              <td class="table-muted">{{ c.last_checked_at | ago if c.last_checked_at else '—' }}</td>
+              <td class="table-muted" data-label="{{ t(request, 'checks.last_checked') }}">{{ c.last_checked_at | ago if c.last_checked_at else '—' }}</td>
               {% if can_manage %}
-                <td class="container-actions">
-                  <form method="post" action="/checks/{{ c.id }}/run" class="inline-form">
-                    <input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}">
-                    <button type="submit" class="button button-secondary log-small-button">{{ t(request, "checks.run_now") }}</button>
-                  </form>
-                  <a class="button button-secondary log-small-button" href="/checks/{{ c.id }}/edit">{{ t(request, "checks.edit") }}</a>
-                  <form method="post" action="/checks/{{ c.id }}/delete" class="inline-form"
-                        data-confirm="{{ t(request, 'checks.delete_confirm', name=c.name) }}">
-                    <input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}">
-                    <button type="submit" class="button button-danger log-small-button">{{ t(request, "checks.delete") }}</button>
-                  </form>
+                <td class="cell-menu">
+                  <button type="button" class="row-menu-button" popovertarget="check-menu-{{ loop.index }}"
+                          aria-label="{{ t(request, 'docker.row_menu.label', name=c.name) }}" title="{{ t(request, 'docker.row_menu.label', name=c.name) }}">⋯</button>
+                  <div id="check-menu-{{ loop.index }}" popover class="row-menu">
+                    <div class="row-menu-card">
+                      <p class="row-menu-title"><strong>{{ c.name }}</strong></p>
+                      <form method="post" action="/checks/{{ c.id }}/run" class="row-menu-list">
+                        <input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}">
+                        <button type="submit" class="row-menu-item">{{ t(request, "checks.run_now") }}</button>
+                      </form>
+                      <div class="row-menu-links">
+                        <a class="row-menu-item" href="/checks/{{ c.id }}/edit">{{ t(request, "checks.edit") }}</a>
+                      </div>
+                      <form method="post" action="/checks/{{ c.id }}/delete" class="row-menu-list"
+                            data-confirm="{{ t(request, 'checks.delete_confirm', name=c.name) }}">
+                        <input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}">
+                        <button type="submit" class="row-menu-item row-menu-danger">{{ t(request, "checks.delete") }}</button>
+                      </form>
+                    </div>
+                  </div>
                 </td>
               {% endif %}
             </tr>

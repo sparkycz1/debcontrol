@@ -51,18 +51,23 @@ SUB_PAGES = (
 )
 
 
+SUBNAV_GROUP_STARTS = ("images", "volumes", "host")
+
+
 def docker_base(machine: Machine) -> str:
     return f"/machines/{machine.id}/docker"
 
 
 def docker_subnav(request: Request, machine: Machine) -> list[tuple[str, str, str]]:
+    """In the order of the fleet's groups (`docker_fleet.tabs`); the template
+    leaves a gap where the next one begins (`SUBNAV_GROUP_STARTS`)."""
     base = docker_base(machine)
     return [
         ("containers", t(request, "docker.nav.containers"), base),
         ("stacks", t(request, "docker.nav.stacks"), f"{base}/stacks"),
+        ("networks", t(request, "docker.nav.networks"), f"{base}/networks"),
         ("images", t(request, "docker.nav.images"), f"{base}/images"),
         ("volumes", t(request, "docker.nav.volumes"), f"{base}/volumes"),
-        ("networks", t(request, "docker.nav.networks"), f"{base}/networks"),
         ("backups", t(request, "docker.nav.backups"), f"{base}/backups"),
         ("host", t(request, "docker.nav.host"), f"{base}/host"),
         ("jobs", t(request, "docker.nav.jobs"), f"{base}/jobs"),
@@ -95,6 +100,7 @@ def render(
             "active_tab": "docker",
             "subnav": docker_subnav(request, machine),
             "active_sub": sub,
+            "subnav_group_starts": SUBNAV_GROUP_STARTS,
             "csrf_token": csrf_token,
             "docker_base": docker_base(machine),
             "can_power": user.has_permission(Permission.ACTION_POWER),

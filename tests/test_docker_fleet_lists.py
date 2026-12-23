@@ -134,9 +134,10 @@ async def test_every_fleet_tab_lists_every_machine(
 
     assert response.status_code == 200
     text = response.text
-    # The same tabs as a machine's Docker tab, then the fleet-only ones.
-    for tab in KINDS:
+    # The tab groups, and its own page among those of the open one.
+    for tab in ("containers", "images", "volumes", "hosts"):
         assert f'href="/docker/{tab}"' in text
+    assert f'<a href="/docker/{kind}" class="active" aria-current="page">' in text
     expected = {
         "stacks": [f'value="{first}/site"', f'value="{second}/site"'],
         "images": [f'value="{first}/nginx:1.27"', f'value="{second}/busybox:1.37"'],

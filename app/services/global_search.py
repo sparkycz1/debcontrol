@@ -5,7 +5,8 @@ Looks for the query in the names (and a few other identifying fields) of
 machines (and their addresses), machine groups, disks (model, serial
 number), Docker containers (name, image) and stacks, Proxmox guests (name,
 VMID, IP addresses), endpoint checks, scheduled tasks, runbooks,
-notification rules and users, and returns links to them, grouped by kind.
+notification rules, users and settings (`app.services.settings_index`),
+and returns links to them, grouped by kind.
 First come **actions** (`ACTIONS`): "add a machine", "run a tune-up",
 "new scheduled task"... — each a link to the page where that is done
 (never the deed itself: a GET never changes anything), offered only to
@@ -26,7 +27,6 @@ matching entries out of just those.
 
 from __future__ import annotations
 
-import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -49,6 +49,8 @@ from app.db.models.user import User
 from app.i18n import get_locale, translate
 from app.services.access_scope import groups_visible_to, machines_visible_to
 from app.services.disk_history import visible_disks_query
+from app.services.settings_index import find as find_settings
+from app.services.settings_index import plain
 from app.web.machine_search import machine_search_clause
 
 MIN_QUERY_LENGTH = 2
@@ -132,15 +134,9 @@ def actions_for(user: User, query: str) -> list[SearchHit]:
         haystack = " ".join(
             (label, detail, translate(english, f"search.action.{action.key}"), action.words)
         )
-        if all(word in _plain(haystack) for word in _plain(query).split()):
+        if all(word in plain(haystack) for word in plain(query).split()):
             hits.append(SearchHit(label, detail, action.href))
     return hits
-
-
-def _plain(text: str) -> str:
-    """Lower case without diacritics: "přidat" is found as "pridat"."""
-    decomposed = unicodedata.normalize("NFKD", text.lower())
-    return "".join(c for c in decomposed if not unicodedata.combining(c))
 
 
 def normalize(query: str) -> str:
@@ -334,6 +330,12 @@ async def search(db: AsyncSession, user: User, query: str) -> list[SearchGroup]:
                 for u in users
             ],
         )
+
+    add(
+        "settings",
+        [SearchHit(f.label, f.place, f.href) for f in find_settings(user, query)],
+        f"/settings?q={quote(query)}" if user.has_permission(Permission.SETTINGS_VIEW) else None,
+    )
 
     return groups
 

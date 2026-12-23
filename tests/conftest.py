@@ -48,7 +48,7 @@ from app.db.models.user import AuthProvider, User
 from app.db.models.user_machine_group_access import UserMachineGroupAccess
 from app.db.session import get_db
 from app.main import app
-from app.services import nav_counts
+from app.services import endpoint_uptime, nav_counts
 
 ADMIN_USERNAME = "test-admin"
 
@@ -103,10 +103,12 @@ def _fresh_sign_in_policy() -> Iterator[None]:
     session_policy.invalidate()
     invalidate_ai_availability()
     nav_counts.reset()
+    endpoint_uptime.reset()
     yield
     session_policy.invalidate()
     invalidate_ai_availability()
     nav_counts.reset()
+    endpoint_uptime.reset()
 
 
 @pytest.fixture(autouse=True)

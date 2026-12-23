@@ -6,6 +6,15 @@
 {% block title %}{{ t(request, 'machines.title') }} — debcontrol{% endblock %}
 {% block main_class %}container-wide{% endblock %}
 
+{% macro host_key_badge(machine) %}
+  {# A pinned key is the normal state and says nothing: only a problem shows. #}
+  {% if machine.host_key_changed_fingerprint %}
+    <span class="badge badge-error" title="{{ t(request, 'host_key_changed.badge_hint') }}">{{ t(request, "host_key_changed.badge") }}</span>
+  {% elif not machine.host_key_fingerprint %}
+    <span class="badge badge-warn" title="{{ t(request, 'machines.host_key.unconfirmed_hint') }}">{{ t(request, "machines.host_key.unconfirmed_badge") }}</span>
+  {% endif %}
+{% endmacro %}
+
 {% macro status_badge(machine) %}
   {% if machine.is_reachable is none %}
     <span class="badge badge-warn">{{ t(request, "groups.status.unknown") }}</span>
@@ -17,32 +26,36 @@
   {# Only a problem is worth a second badge here. #}
   {% if machine.is_reachable is not sameas false %}{{ health_badge(machine.health_status, quiet_ok=true) }}{% endif %}
   {{ ack_badge(request, machine) }}
+  {{ host_key_badge(machine) }}
 {% endmacro %}
 
-{% macro host_key_badge(machine) %}
-  {% if machine.host_key_changed_fingerprint %}
-    <span class="badge badge-error" title="{{ t(request, 'host_key_changed.badge_hint') }}">{{ t(request, "host_key_changed.badge") }}</span>
-  {% elif machine.host_key_fingerprint %}
-    <span class="badge badge-ok">{{ t(request, "machines.host_key.pinned") }}</span>
-  {% else %}
-    <span class="badge badge-warn">{{ t(request, "machines.host_key.unconfirmed") }}</span>
-  {% endif %}
-{% endmacro %}
-
-{% macro usage_bar(label, percent) %}
+{% macro usage_bar(label, percent, hint="") %}
   {# No inline `style` (CSP has no 'unsafe-inline' for style-src) — the
      fill width comes from one of 11 fixed `.usage-bar-fill-N0` classes
      (0/10/.../100), picked by rounding to the nearest 10. #}
   {% if percent is not none %}
     {% set clamped = [[percent, 100] | min, 0] | max %}
     {% set rounded = ((clamped / 10) | round | int) * 10 %}
-    <div class="usage-bar" role="img" aria-label="{{ label }}: {{ '%.0f' % percent }}%">
+    <div class="usage-bar{{ ' usage-bar-danger' if percent >= 90 else (' usage-bar-warn' if percent >= 75 else '') }}" role="img"{% if hint %} title="{{ hint }}"{% endif %} aria-label="{{ label }}: {{ '%.0f' % percent }}%">
       <span class="usage-bar-label">{{ label }}</span>
       <span class="usage-bar-track">
         <span class="usage-bar-fill usage-bar-fill-{{ rounded }}"></span>
       </span>
       <span class="usage-bar-value">{{ '%.0f' % percent }}%</span>
     </div>
+  {% endif %}
+{% endmacro %}
+
+{% macro load(machine) %}
+  {% set now = loads.get(machine.id) %}
+  {% if now and now.is_known and machine.is_reachable is not sameas false %}
+    <div class="machine-load">
+      {{ usage_bar(t(request, "machines.load.cpu"), now.cpu_percent) }}
+      {{ usage_bar(t(request, "machines.load.memory"), now.ram_percent) }}
+      {{ usage_bar(t(request, "machines.load.disk"), now.disk_percent, now.disk_mount or "") }}
+    </div>
+  {% else %}
+    <span class="hint">—</span>
   {% endif %}
 {% endmacro %}
 
@@ -237,17 +250,8 @@
               <div class="machine-card-badges">
                 {{ status_badge(machine) }}
                 {% include "partials/machine_update_status_cell.html" %}
-                {{ host_key_badge(machine) }}
               </div>
-              {% set sample = latest_monitoring.get(machine.id) %}
-              {% if sample %}
-                <div class="machine-card-usage">
-                  {{ usage_bar('CPU', sample.cpu_percent) }}
-                  {% if sample.ram_used_bytes is not none and sample.ram_total_bytes %}
-                    {{ usage_bar('RAM', sample.ram_used_bytes / sample.ram_total_bytes * 100) }}
-                  {% endif %}
-                </div>
-              {% endif %}
+              <div class="machine-card-usage">{{ load(machine) }}</div>
               {% if machine.tags %}
                 <div class="machine-card-tags">{{ tag_chips(machine) }}</div>
               {% endif %}
@@ -271,7 +275,7 @@
               <th class="col-optional">{{ t(request, 'machines.table.tags') }}</th>
               <th>{{ t(request, 'machines.table.status') }}</th>
               <th>{{ t(request, 'machines.table.updates') }}</th>
-              <th class="col-optional">{{ t(request, 'machines.table.host_key') }}</th>
+              <th>{{ t(request, 'machines.table.load') }}</th>
               <th class="col-optional"></th>
             </tr>
           </thead>
@@ -301,8 +305,8 @@
                   {% endif %}
                 </td>
                 <td>{{ status_badge(machine) }}</td>
-                <td>{% include "partials/machine_update_status_cell.html" %}</td>
-                <td class="col-optional col-card">{{ host_key_badge(machine) }}</td>
+                <td data-label="{{ t(request, 'machines.table.updates') }}">{% include "partials/machine_update_status_cell.html" %}</td>
+                <td class="cell-load" data-label="{{ t(request, 'machines.table.load') }}">{{ load(machine) }}</td>
                 <td class="col-optional"><a href="/machines/{{ machine.id }}">{{ t(request, 'machines.table.details') }}</a></td>
               </tr>
             {% endfor %}
