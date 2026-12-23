@@ -185,7 +185,7 @@
         {{ chart_card(
              t(request, "monitoring.availability.heading"),
              t(request, "monitoring.card.availability_hint", interval=interval_text(machine.reachability_check_interval_seconds, app_settings.reachability_check_interval_seconds if app_settings else none)),
-             chart([(t(request, "monitoring.availability.uptime"), availability.uptime_percent)], ats, fmt='percent', fixed_max=100, time_format=tf, colors=(chart_palette[1],)),
+             chart([(t(request, "monitoring.availability.uptime"), availability.uptime_percent)], ats, fmt='percent', fixed_max=100, steps=true, time_format=tf, colors=(chart_palette[1],)),
              footer=(t(request, "monitoring.availability.latest_check") ~ ' ' ~ (t(request, "monitoring.availability.reachable") if availability.latest_reachable else t(request, "monitoring.availability.unreachable")) if availability.latest_reachable is not none else none),
              empty_text=t(request, "monitoring.no_data")) }}
         {{ chart_card(
