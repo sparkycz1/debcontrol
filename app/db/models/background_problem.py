@@ -5,8 +5,9 @@ operator can see what broke, why, since when and how often
 (**Health → Problems**, `app.services.background_problems`).
 
 One open row per (machine, source): a repeat of the same failure updates
-it (`count`, `last_at`, the newest `message`), the next success closes it
-(`resolved_at`). Closed rows are kept for `RETENTION_DAYS`.
+it (`count`, `last_at`, the newest `message`). It closes (`resolved_at`,
+`closed_by` says how) with the next success, when it has not happened again
+for `QUIET_DAYS`, or by hand. Closed rows are kept for `RETENTION_DAYS`.
 """
 
 from __future__ import annotations
@@ -20,6 +21,12 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.db.base import Base
 
 RETENTION_DAYS = 30
+QUIET_DAYS = 7
+
+# `BackgroundProblem.closed_by`: how it was closed.
+CLOSED_SUCCESS = "success"
+CLOSED_QUIET = "quiet"
+CLOSED_MANUAL = "manual"
 
 
 class BackgroundProblem(Base):
@@ -52,4 +59,7 @@ class BackgroundProblem(Base):
     first_at: Mapped[datetime] = mapped_column(nullable=False)
     last_at: Mapped[datetime] = mapped_column(nullable=False)
     resolved_at: Mapped[datetime | None] = mapped_column(nullable=True)
+    # How it was closed: `CLOSED_*`. None while open, and for the ones closed
+    # before 1.1.0.
+    closed_by: Mapped[str | None] = mapped_column(String(16), nullable=True)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now(), nullable=False)

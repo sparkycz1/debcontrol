@@ -228,12 +228,18 @@ async def _check_debcontrol_snapshots(machine_id: str) -> int:
         )
 
 
-@celery_app.task(name="app.tasks.jobs.check_debcontrol_snapshots")
+@celery_app.task(
+    name="app.tasks.jobs.check_debcontrol_snapshots",
+    time_limit=SSH_TASK_TIME_LIMIT_SECONDS,
+)
 def check_debcontrol_snapshots(machine_id: str) -> int:
     return asyncio.run(_check_debcontrol_snapshots(machine_id))
 
 
-@celery_app.task(name="app.tasks.jobs.refresh_machine_facts")
+@celery_app.task(
+    name="app.tasks.jobs.refresh_machine_facts",
+    time_limit=SSH_TASK_TIME_LIMIT_SECONDS,
+)
 def refresh_machine_facts(machine_id: str) -> dict[str, Any]:
     return run_in_worker_loop(_refresh_machine_facts(machine_id))
 
@@ -320,7 +326,10 @@ async def _refresh_machine_packages(machine_id: str) -> dict[str, Any]:
         return {"ok": True, "package_count": len(packages)}
 
 
-@celery_app.task(name="app.tasks.jobs.refresh_machine_packages")
+@celery_app.task(
+    name="app.tasks.jobs.refresh_machine_packages",
+    time_limit=SSH_TASK_TIME_LIMIT_SECONDS,
+)
 def refresh_machine_packages(machine_id: str) -> dict[str, Any]:
     return run_in_worker_loop(_refresh_machine_packages(machine_id))
 
@@ -454,7 +463,10 @@ async def _refresh_machine_services(machine_id: str) -> dict[str, Any]:
         return {"ok": True, "service_count": len(services)}
 
 
-@celery_app.task(name="app.tasks.jobs.refresh_machine_services")
+@celery_app.task(
+    name="app.tasks.jobs.refresh_machine_services",
+    time_limit=SSH_TASK_TIME_LIMIT_SECONDS,
+)
 def refresh_machine_services(machine_id: str) -> dict[str, Any]:
     return run_in_worker_loop(_refresh_machine_services(machine_id))
 

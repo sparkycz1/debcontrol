@@ -130,15 +130,66 @@ async def background_problems_page(
     rows = await background_problems.listing(
         db, machine_ids, include_fleet=include_fleet and only is None, machine_id=only
     )
+    close_machines, close_fleet = await background_problems.closable_by(db, current_user)
+    closable = {
+        r.problem.id
+        for r in rows
+        if r.problem.resolved_at is None
+        and (
+            close_fleet
+            if r.problem.machine_id is None
+            else close_machines is None or r.problem.machine_id in close_machines
+        )
+    }
     return templates.TemplateResponse(
         request,
         "health/problems.html",
         {
             "rows": rows,
+            "closable": closable,
+            "split_message": background_problems.summary_and_details,
             "open_count": sum(1 for r in rows if r.problem.resolved_at is None),
             "only": only,
             "proxy_trust": proxy_trust.find() if include_fleet and only is None else None,
             "tabs": health_tabs(request),
             "active_tab": "problems",
         },
+    )
+
+
+@router.post("/health/problems/close", dependencies=[Depends(verify_csrf)])
+async def close_background_problems(
+    request: Request,
+    problem: str = Form(""),
+    machine: str = Form(""),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Response:
+    """Close one problem by hand (`problem`), or every open one the account
+    may close (`machine`: of that machine only). One that is still there
+    opens again the next time it happens. Problems of a machine need
+    `machine.manage`, those of no machine `settings.manage`."""
+    machine_ids, include_fleet = await background_problems.closable_by(db, current_user)
+    if not include_fleet and machine_ids is not None and not machine_ids:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Not allowed to close problems.")
+    try:
+        problem_id = uuid.UUID(problem) if problem else None
+        machine_id = uuid.UUID(machine) if machine else None
+    except ValueError:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Not a valid id."
+        ) from None
+    closed = await background_problems.close(
+        db,
+        machine_ids,
+        include_fleet=include_fleet,
+        problem_id=problem_id,
+        machine_id=machine_id,
+    )
+    if closed:
+        await db.commit()
+        await log_event(db, request=request, **background_problems.close_audit(closed))
+    return RedirectResponse(
+        url="/health/problems" + (f"?machine={machine_id}" if machine_id else ""),
+        status_code=status.HTTP_303_SEE_OTHER,
     )

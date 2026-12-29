@@ -68,6 +68,12 @@ updates:
     groups:
       docker-compose:
         patterns: ["*"]
+    ignore:
+      # A new PostgreSQL major version cannot open the old one's data
+      # directory: it needs a dump or pg_upgrade on every instance, and a
+      # TimescaleDB image for it. Done by hand when both are there.
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]
 
   # Every action pinned by SHA (with the version kept as a trailing
   # comment, e.g. `uses: actions/checkout@<sha>  # v7`) across every

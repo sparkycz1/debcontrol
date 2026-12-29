@@ -64,6 +64,9 @@ SSH_COMMAND_EXTRA_SECONDS = 60
 # validation), never tightened just because an admin configured a shorter
 # timeout.
 SSH_TASK_TIME_LIMIT_SECONDS = 600
+# The nightly clean-ups and the GeoIP download: work whose length
+# grows with the history kept, not with one machine's answer.
+MAINTENANCE_TASK_TIME_LIMIT_SECONDS = 60 * 60
 UPDATE_TASK_TIME_LIMIT_SECONDS = 4 * 60 * 60 + 600  # 4.5 hours
 
 

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import uuid
+
 from pydantic import BaseModel, Field
 
 from app.services import machine_health
@@ -21,3 +23,11 @@ class HealthGroupSnoozeRequest(BaseModel):
     # None = until the problem is gone.
     hours: int | None = Field(default=None, ge=1, le=machine_health.MAX_SNOOZE_HOURS)
     note: str | None = Field(default=None, max_length=500)
+
+
+class BackgroundProblemsCloseRequest(BaseModel):
+    """Which open background problems to close: one, those of a machine, or
+    (neither given) all."""
+
+    id: uuid.UUID | None = None
+    machine_id: uuid.UUID | None = None

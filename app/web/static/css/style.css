@@ -2581,6 +2581,27 @@ a.state-tile { text-decoration: none; }
 /* The containers tables grow with the page instead of scrolling inside a
    fixed-height box, which cut the last row off mid-way. */
 .containers-section .monitoring-table-wrap { max-height: none; }
+/* Health → Problems: the page scrolls, not a box inside it. */
+.problems-table { max-height: none; }
+.problems-table {
+  & .table-summary { overflow-wrap: anywhere; }
+  & td { vertical-align: top; }
+  & .nowrap { white-space: nowrap; }
+}
+.problems-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+  & h2 { margin: 0; }
+}
+.problem-details {
+  margin-top: var(--space-1);
+  & summary { cursor: pointer; color: var(--color-muted); font-size: 0.85rem; }
+  & pre { margin: var(--space-2) 0 0; max-height: 14rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+}
 
 /* Docker -> Containers (the whole fleet). */
 .fleet-docker-filters {

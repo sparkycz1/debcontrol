@@ -67,6 +67,7 @@ from celery import Celery
 from celery.schedules import crontab, schedule
 from celery.signals import (
     task_failure,
+    task_success,
     worker_before_create_process,
     worker_process_init,
     worker_ready,
@@ -605,6 +606,7 @@ def _init_worker_process(**kwargs: Any) -> None:
         child_settings.database_url,
         poolclass=NullPool,
         echo=False,
+        hide_parameters=True,  # see app/db/session.py
     )
     db_session.AsyncSessionLocal = async_sessionmaker(
         bind=db_session.engine,
@@ -676,5 +678,31 @@ def _record_task_failure(
             logger.warning("Could not record the failure of %s", name, exc_info=True)
 
     worker = threading.Thread(target=_write, name="record-task-failure", daemon=True)
+    worker.start()
+    worker.join(timeout=15)
+
+
+@task_success.connect
+def _note_task_success(sender: Any = None, **_: Any) -> None:
+    """A task that finished closes the problem its earlier crash opened.
+    The database is asked at most once a minute per process unless this
+    task has one open (`background_problems.may_close`). Same thread and
+    loop arrangement as above. Never raises."""
+    from app.services import background_problems
+
+    name = str(getattr(sender, "name", None) or "")
+    if not name or not background_problems.may_close(name):
+        return
+    request = getattr(sender, "request", None)
+    args = list(getattr(request, "args", None) or ())
+    kwargs = dict(getattr(request, "kwargs", None) or {})
+
+    def _write() -> None:
+        try:
+            asyncio.run(background_problems.note_task_success(name, args, kwargs))
+        except Exception:
+            logger.warning("Could not close the problems of %s", name, exc_info=True)
+
+    worker = threading.Thread(target=_write, name="note-task-success", daemon=True)
     worker.start()
     worker.join(timeout=15)

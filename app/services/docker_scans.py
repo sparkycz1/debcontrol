@@ -19,6 +19,8 @@ from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import delete, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.docker import DockerImageScan
@@ -45,6 +47,26 @@ async def get_scan(
     return result.scalar_one_or_none()
 
 
+async def _add_row(db: AsyncSession, machine_id: uuid.UUID, image_id: str) -> DockerImageScan:
+    """The row for an image not scanned before. Another job on the same
+    machine may store the same image at the same moment (a job resumed after
+    a restart next to a new one): whoever comes second waits for the first
+    and then updates its row, instead of failing on the unique constraint."""
+    insert = sqlite_insert if db.get_bind().dialect.name == "sqlite" else pg_insert
+    await db.execute(
+        insert(DockerImageScan)
+        .values(id=uuid.uuid4(), machine_id=machine_id, image_id=image_id, image_ref="")
+        .on_conflict_do_nothing(index_elements=["machine_id", "image_id"])
+    )
+    return (
+        await db.execute(
+            select(DockerImageScan).where(
+                DockerImageScan.machine_id == machine_id, DockerImageScan.image_id == image_id
+            )
+        )
+    ).scalar_one()
+
+
 async def store(
     db: AsyncSession,
     machine_id: uuid.UUID,
@@ -62,7 +84,9 @@ async def store(
     acceptances = await docker_acceptances.active(db)
     stored: list[tuple[DockerImageScan, ImageScanResult]] = []
     now = datetime.now(UTC)
-    for result in results:
+    # In one order for every job, so two of them storing the same images can
+    # only wait for each other, never deadlock.
+    for result in sorted(results, key=lambda r: image_ids.get(r.image) or r.image):
         image_id = image_ids.get(result.image) or (
             result.image if is_image_id_valid(result.image) else ""
         )
@@ -73,9 +97,7 @@ async def store(
             continue
         row = existing.get(image_id)
         if row is None:
-            row = DockerImageScan(machine_id=machine_id, image_id=image_id)
-            db.add(row)
-            existing[image_id] = row
+            row = existing[image_id] = await _add_row(db, machine_id, image_id)
         row.image_ref = result.image[:512]
         row.scanners = dict(result.scanners)
         row.counts = dict(result.counts)

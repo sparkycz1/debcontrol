@@ -20,6 +20,7 @@ from app.services import auto_backup, machine_health
 from app.services.fleet_stats import compute_fleet_stats
 from app.services.notifications import notify
 from app.tasks.celery_app import celery_app
+from app.tasks.common import MAINTENANCE_TASK_TIME_LIMIT_SECONDS
 
 logger = logging.getLogger(__name__)
 
@@ -115,7 +116,11 @@ async def _run_due_app_backup(*, force: bool = False) -> dict[str, Any]:
         return {"ok": error is None, "error": error, "file": stored.name if stored else None}
 
 
-@celery_app.task(name="app.tasks.jobs.run_due_app_backup")
+@celery_app.task(
+    name="app.tasks.jobs.run_due_app_backup",
+    # Beat asks every ten minutes: over before the next one could start.
+    time_limit=9 * 60,
+)
 def run_due_app_backup(force: bool = False) -> dict[str, Any]:
     return asyncio.run(_run_due_app_backup(force=force))
 
@@ -185,6 +190,9 @@ async def _refresh_geoip_database(*, force: bool = False) -> None:
         )
 
 
-@celery_app.task(name="app.tasks.jobs.refresh_geoip_database")
+@celery_app.task(
+    name="app.tasks.jobs.refresh_geoip_database",
+    time_limit=MAINTENANCE_TASK_TIME_LIMIT_SECONDS,
+)
 def refresh_geoip_database(*, force: bool = False) -> None:
     asyncio.run(_refresh_geoip_database(force=force))

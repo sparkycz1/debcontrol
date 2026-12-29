@@ -18,6 +18,8 @@ machines the token's account can see.
 - `GET /api/v1/machines/{id}/health/usual` — the machine's usual behavior
   at this hour of the week (`app.services.machine_baseline`) next to its
   readings now; `?week=true` adds all 168 hours of each metric.
+- `GET /api/v1/background-problems`, `POST /api/v1/background-problems/close`
+  — what debcontrol could not do in the background, and closing it by hand.
 
 Each problem carries its message key (`health.finding.<message>`) with
 its parameters, plus `text`: the sentence in the token owner's language.
@@ -37,7 +39,11 @@ from app.auth.dependencies import get_api_token_user, require_api_permission
 from app.db.models.role import Permission
 from app.db.models.user import User
 from app.db.session import get_db
-from app.schemas.machine_health import HealthGroupSnoozeRequest, HealthSnoozeRequest
+from app.schemas.machine_health import (
+    BackgroundProblemsCloseRequest,
+    HealthGroupSnoozeRequest,
+    HealthSnoozeRequest,
+)
 from app.services import attention, background_problems, machine_health
 from app.services.access_scope import allowed_group_ids
 from app.web.routes.api_v1_common import get_machine_or_404
@@ -252,7 +258,8 @@ async def background_problems_api(
     first, then the ones fixed in the last 7 days, each with `source`
     (facts, packages, services, readiness, updates, monitoring or
     `task:<name>`), `kind` (timeout, connection, auth, host_key, error),
-    `message`, `count`, `first_at`, `last_at` and `resolved_at`. Problems of
+    `message`, `count`, `first_at`, `last_at`, `resolved_at` and `closed_by`
+    (success, quiet = not seen again for 7 days, manual). Problems of
     no machine (a crashed task) need `settings.view`. `?machine_id=` for
     one machine."""
     machine_ids, include_fleet = await background_problems.scope_of(db, user)
@@ -265,3 +272,37 @@ async def background_problems_api(
         machine_id=machine_id,
     )
     return [background_problems.to_dict(r) for r in rows]
+
+
+@router.post("/background-problems/close")
+async def close_background_problems_api(
+    payload: BackgroundProblemsCloseRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_api_token_user),
+) -> dict[str, int]:
+    """Close open problems by hand: the one with this `id`, the ones of one
+    `machine_id`, or with neither every open one this account may close.
+    Problems of a machine need `machine.manage`, those of no machine
+    `settings.manage`. A problem that is still there opens again the next
+    time it happens. 404 when `id` is not an open problem in reach."""
+    machine_ids, include_fleet = await background_problems.closable_by(db, user)
+    if not include_fleet and machine_ids is not None and not machine_ids:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Not allowed to close problems.")
+    if payload.machine_id is not None:
+        await get_machine_or_404(payload.machine_id, db, user)
+    closed = await background_problems.close(
+        db,
+        machine_ids,
+        include_fleet=include_fleet,
+        problem_id=payload.id,
+        machine_id=payload.machine_id,
+    )
+    if payload.id is not None and not closed:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="No such open problem.")
+    if closed:
+        await db.commit()
+        await log_event(
+            db, request=request, **background_problems.close_audit(closed, via_api=True)
+        )
+    return {"closed": len(closed)}
