@@ -16,7 +16,7 @@
   <form method="get" action="/security/access" class="search-form">
     <input type="search" name="q" value="{{ q }}" maxlength="100" placeholder="{{ t(request, 'access.keys.search') }}" aria-label="{{ t(request, 'access.keys.search') }}">
     {% if machine_id %}<input type="hidden" name="machine" value="{{ machine_id }}">{% endif %}
-    <button type="submit" class="button">{{ t(request, "machines.search.submit") }}</button>
+    <button type="submit" class="button button-secondary">{{ t(request, "machines.search.submit") }}</button>
   </form>
 
   {{ no_access_note(partial) }}

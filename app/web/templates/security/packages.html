@@ -23,7 +23,7 @@
       <option value="snap" {% if pkg_source == 'snap' %}selected{% endif %}>snap</option>
       <option value="docker" {% if pkg_source == 'docker' %}selected{% endif %}>{{ t(request, "security.packages.images_source") }}</option>
     </select>
-    <button type="submit" class="button">{{ t(request, "machines.search.submit") }}</button>
+    <button type="submit" class="button button-secondary">{{ t(request, "machines.search.submit") }}</button>
   </form>
 
   {% if q and pkg_source != 'docker' %}

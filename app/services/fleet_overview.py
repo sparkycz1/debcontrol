@@ -8,11 +8,12 @@ recent monitoring sample (one batched window query, see
 from __future__ import annotations
 
 import uuid
+from collections.abc import Set as AbstractSet
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from typing import Any, Literal
 
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -232,3 +233,51 @@ def build_fleet_row(machine: Machine, sample: MachineMonitoringSample | None) ->
 async def build_fleet_overview(db: AsyncSession, machines: list[Machine]) -> list[FleetRow]:
     samples = await latest_monitoring_samples(db, [m.id for m in machines])
     return [build_fleet_row(m, samples.get(m.id)) for m in machines]
+
+
+StripState = Literal["offline", "critical", "warning", "unknown", "ok"]
+# How many machines the Dashboard's strip shows before it points to the list.
+STRIP_LIMIT = 60
+
+
+@dataclass(frozen=True)
+class StripCell:
+    machine_id: uuid.UUID
+    name: str
+    state: StripState
+
+
+def _strip_state(is_reachable: bool | None, health_status: str | None) -> StripState:
+    if is_reachable is False:
+        return "offline"
+    if health_status == "critical":
+        return "critical"
+    if health_status == "warning":
+        return "warning"
+    return "unknown" if health_status is None else "ok"
+
+
+async def fleet_strip(
+    db: AsyncSession, group_ids: AbstractSet[uuid.UUID] | None = None, limit: int = STRIP_LIMIT
+) -> list[StripCell]:
+    """One cell an active machine for the strip on top of the Dashboard, by
+    name so a machine keeps its place; a fleet larger than `limit` shows its
+    worst. `group_ids`: the groups a restricted account may see, or None."""
+    worst_first = case(
+        (Machine.is_reachable.is_(False), 0),
+        (Machine.health_status == "critical", 1),
+        (Machine.health_status == "warning", 2),
+        (Machine.health_status.is_(None), 3),
+        else_=4,
+    )
+    query = select(
+        Machine.id, Machine.name, Machine.is_reachable, Machine.health_status
+    ).where(Machine.is_active)
+    if group_ids is not None:
+        query = query.where(Machine.group_id.in_(group_ids))
+    rows = (await db.execute(query.order_by(worst_first, Machine.name).limit(limit))).all()
+    cells = [
+        StripCell(machine_id, name, _strip_state(is_reachable, health_status))
+        for machine_id, name, is_reachable, health_status in rows
+    ]
+    return sorted(cells, key=lambda cell: cell.name.lower())

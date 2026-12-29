@@ -13,7 +13,7 @@
 
   <form method="get" action="/security/containers" class="search-form">
     <input type="search" name="q" value="{{ q }}" placeholder="{{ t(request, 'security.containers.search') }}" aria-label="{{ t(request, 'security.containers.search') }}">
-    <button type="submit" class="button">{{ t(request, "machines.search.submit") }}</button>
+    <button type="submit" class="button button-secondary">{{ t(request, "machines.search.submit") }}</button>
   </form>
 
   {% if truncated %}

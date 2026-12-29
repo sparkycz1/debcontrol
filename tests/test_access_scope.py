@@ -880,16 +880,17 @@ async def test_api_dashboard_trends_are_empty_for_a_restricted_account(
 # --- The Dashboard -----------------------------------------------------------
 
 
-def _stat_values(html: str) -> list[str]:
-
-    return [v.strip() for v in re.findall(r'<span class="stat-value">([^<]+)</span>', html)]
-
-
-def _group_count(html: str) -> str:
-
-    match = re.search(r'href="/machine-groups">\s*(\d+) groups?\b', html)
+def _figure(html: str, href: str) -> str:
+    """The number of the Dashboard's fleet strip that links to `href`."""
+    match = re.search(
+        rf'href="{re.escape(href)}">\s*<span class="fleet-figure-value">(\d+)</span>', html
+    )
     assert match is not None, html
     return match.group(1)
+
+
+def _strip_size(html: str) -> int:
+    return html.count('class="fleet-cell ')
 
 
 async def test_dashboard_counts_reflect_only_the_visible_fleet(
@@ -900,14 +901,16 @@ async def test_dashboard_counts_reflect_only_the_visible_fleet(
     unrestricted = await client.get("/dashboard")
     assert unrestricted.status_code == 200
     # Total machines is the first stat tile.
-    assert _stat_values(unrestricted.text)[0] == "3"
-    assert _group_count(unrestricted.text) == "2"
+    assert _figure(unrestricted.text, "/machines") == "3"
+    assert _strip_size(unrestricted.text) == 3
+    assert _figure(unrestricted.text, "/machine-groups") == "2"
 
     await login_as(client, permissions=_ALL_PERMISSIONS, group_ids={seeded.group_a})
     page = await client.get("/dashboard")
     assert page.status_code == 200
-    assert _stat_values(page.text)[0] == "1"
-    assert _group_count(page.text) == "1"
+    assert _figure(page.text, "/machines") == "1"
+    assert _strip_size(page.text) == 1
+    assert _figure(page.text, "/machine-groups") == "1"
 
 
 # --- The audit log is deliberately NOT scoped --------------------------------

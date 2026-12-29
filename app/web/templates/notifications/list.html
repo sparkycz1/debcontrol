@@ -61,7 +61,7 @@
               <form method="post" action="/notifications/rules/{{ rule.id }}/delete" class="inline-form"
                     data-confirm="{{ t(request, 'notifications.delete_confirm', name=(rule.name | e)) | safe }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <button type="submit" class="button button-danger">{{ t(request, "notifications.delete") }}</button>
+                <button type="submit" class="button button-danger-quiet button-small">{{ t(request, "notifications.delete") }}</button>
               </form>
             </td>
           </tr>

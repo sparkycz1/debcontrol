@@ -60,64 +60,44 @@
   {% endif %}
   {% elif section_key == 'machines' %}
   {% if machine_stats %}
-  <section class="panel">
-    <h2>{{ t(request, "nav.machines") }}</h2>
-    {# Each tile opens the Machines list filtered to exactly what it counts. #}
-    {% macro tile(value, label, href, level='') %}
-      <a class="stat-card stat-card-link{% if level and value %} stat-card-{{ level }}{% endif %}" href="{{ href }}">
-        <span class="stat-value">{{ value }}</span>
-        <span class="stat-label">{{ label }}</span>
-      </a>
-    {% endmacro %}
-    <div class="stat-grid">
-      {{ tile(machine_stats.total, t(request, "dashboard.stats.total"), "/machines") }}
-      {{ tile(machine_stats.online, t(request, "dashboard.stats.online"), "/machines?status=online") }}
-      {{ tile(machine_stats.offline, t(request, "dashboard.stats.offline"), "/machines?status=offline", "danger") }}
-      {{ tile(machine_stats.needs_updates, t(request, "dashboard.stats.need_updates"), "/machines?status=updates", "warn") }}
-      {{ tile(machine_stats.needs_security_updates, t(request, "dashboard.stats.security_updates"), "/security/updates", "danger") }}
-      {{ tile(machine_stats.needs_reboot, t(request, "dashboard.stats.reboot_required"), "/machines?status=reboot", "warn") }}
+  {# The fleet at a glance: the numbers, each opening the list of exactly
+     what it counts, and one cell a machine coloured by its health. #}
+  {% macro figure(value, label, href, level='') %}
+    <a class="fleet-figure{% if level and value %} fleet-figure-{{ level }}{% elif not value %} fleet-figure-none{% endif %}" href="{{ href }}">
+      <span class="fleet-figure-value">{{ value }}</span> {{ label }}
+    </a>
+  {% endmacro %}
+  <section class="panel" id="fleet-strip" aria-label="{{ t(request, 'dashboard.section.machines') }}">
+    <div class="fleet-figures">
+      {% set score = fleet_health.score %}
+      {% if score is not none %}
+        {{ figure(score, t(request, "dashboard.strip.score"), "/health", '' if score >= 90 else ('warn' if score >= 60 else 'danger')) }}
+      {% endif %}
+      {{ figure(machine_stats.total, t(request, "dashboard.strip.machines", count=machine_stats.total), "/machines") }}
+      {{ figure(machine_stats.offline, t(request, "dashboard.strip.offline"), "/machines?status=offline", "danger") }}
+      {{ figure(fleet_health.counts.critical, t(request, "dashboard.strip.critical"), "/machines?status=critical", "danger") }}
+      {{ figure(fleet_health.counts.warning, t(request, "dashboard.strip.warning"), "/machines?status=warning", "warn") }}
+      {{ figure(machine_stats.needs_security_updates, t(request, "dashboard.strip.security_updates"), "/security/updates", "danger") }}
+      {{ figure(machine_stats.needs_updates, t(request, "dashboard.strip.updates"), "/machines?status=updates", "warn") }}
+      {{ figure(machine_stats.needs_reboot, t(request, "dashboard.strip.reboot", count=machine_stats.needs_reboot), "/machines?status=reboot", "warn") }}
       {% if machine_stats.pending_count %}
-        {{ tile(machine_stats.pending_count, t(request, "dashboard.stats.pending_review"), "/machines#pending", "warn") }}
+        {{ figure(machine_stats.pending_count, t(request, "dashboard.strip.pending", count=machine_stats.pending_count), "/machines#pending", "warn") }}
+      {% endif %}
+      {% if group_count is defined and group_count %}
+        {{ figure(group_count, t(request, "dashboard.strip.groups", count=group_count), "/machine-groups") }}
       {% endif %}
     </div>
-    <p class="hint">
-      <a href="/machines">{{ t(request, "dashboard.all_machines") }}</a>{% if group_count is not none %} · <a href="/machine-groups">{{ t(request, "dashboard.group_count", count=group_count) }}</a>{% endif %}
-      {% if machine_stats.pending_count %} · <a href="/machines">{{ t(request, "dashboard.pending_self_registrations", count=machine_stats.pending_count) }}</a>{% endif %}
-    </p>
-  </section>
-  {% endif %}
-  {% elif section_key == 'health' %}
-  {% if fleet_health is defined %}
-  <section class="panel">
-    <h2>{{ t(request, "dashboard.section.health") }}</h2>
-    {% set score = fleet_health.score %}
-    <div class="stat-grid">
-      <a class="stat-card stat-card-link" href="/health">
-        <span class="stat-value health-score health-score-{{ 'ok' if score is none or score >= 90 else ('warning' if score >= 60 else 'critical') }}">{{ score if score is not none else '—' }}</span>
-        <span class="stat-label">{{ t(request, "health.score") }}</span>
-      </a>
-      <a class="stat-card stat-card-link{% if fleet_health.counts.critical %} stat-card-danger{% endif %}" href="/machines?status=critical">
-        <span class="stat-value">{{ fleet_health.counts.critical }}</span>
-        <span class="stat-label">{{ t(request, "health.status.critical") }}</span>
-      </a>
-      <a class="stat-card stat-card-link{% if fleet_health.counts.warning %} stat-card-warn{% endif %}" href="/machines?status=warning">
-        <span class="stat-value">{{ fleet_health.counts.warning }}</span>
-        <span class="stat-label">{{ t(request, "health.status.warning") }}</span>
-      </a>
-      <a class="stat-card stat-card-link" href="/health">
-        <span class="stat-value">{{ fleet_health.counts.ok + fleet_health.counts.info }}</span>
-        <span class="stat-label">{{ t(request, "health.status.ok") }}</span>
-      </a>
-    </div>
-    {% if health_trend is defined %}
-      {% set health_label = t(request, "health.score") %}
-      <div class="monitoring-grid">
-        {{ chart_card(health_label, none,
-             chart([(health_label, health_trend)], trend_timestamps,
-                   fixed_max=100, time_format='%d.%m.', colors=(chart_palette[1],))) }}
-      </div>
+    {% if strip %}
+      <ul class="fleet-strip">
+        {% for cell in strip %}
+          {% set state = t(request, "dashboard.strip.state." ~ cell.state) %}
+          <li><a class="fleet-cell fleet-cell-{{ cell.state }}" href="/machines/{{ cell.machine_id }}" title="{{ cell.name }}: {{ state }}">{{ cell.name }}<span class="visually-hidden">: {{ state }}</span></a></li>
+        {% endfor %}
+      </ul>
+      {% if machine_stats.total > strip | length %}
+        <p class="hint"><a href="/machines">{{ t(request, "dashboard.strip.more", shown=strip | length, total=machine_stats.total) }}</a></p>
+      {% endif %}
     {% endif %}
-    <p class="hint"><a href="/health">{{ t(request, "health.panel.fleet_link") }}</a></p>
   </section>
   {% endif %}
   {% elif section_key == 'summary' %}
@@ -149,6 +129,12 @@
       {{ chart_card(updates_label, none,
            chart([(updates_label, fleet_snapshots | map(attribute='needs_updates') | list)], trend_timestamps,
                  time_format='%d.%m.', colors=(chart_palette[3],))) }}
+      {% if health_trend is defined %}
+        {% set health_label = t(request, "health.score") %}
+        {{ chart_card(health_label, none,
+             chart([(health_label, health_trend)], trend_timestamps,
+                   fixed_max=100, time_format='%d.%m.', colors=(chart_palette[1],))) }}
+      {% endif %}
     </div>
   </section>
   {% endif %}

@@ -28,6 +28,7 @@ from app.scheduling.targets import task_within_scope
 from app.services import attention, dashboard_layout, dashboard_widgets, machine_health
 from app.services.access_scope import allowed_group_ids, count_visible_groups
 from app.services.dashboard_cache import cached_fleet_stats
+from app.services.fleet_overview import fleet_strip
 from app.web.routes.fleet import fleet_grid_context
 from app.web.templating import templates
 
@@ -63,6 +64,7 @@ async def show_dashboard(
         context["attention_total"] = len(entries)
         # The machine cards at the bottom of the page (formerly /fleet).
         context.update(await fleet_grid_context(db, user))
+        context["strip"] = await fleet_strip(db, scope)
 
         # Fleet trends (Task 4) — every retained daily snapshot, oldest
         # first, so the chart partials can draw a left-to-right timeline.
@@ -161,7 +163,6 @@ async def show_dashboard(
     present = {
         "attention": "machine_stats" in context,
         "machines": "machine_stats" in context,
-        "health": "machine_stats" in context,
         "fleet": "machine_stats" in context,
         "summary": bool(context.get("fleet_summary")),
         "trends": "fleet_snapshots" in context,

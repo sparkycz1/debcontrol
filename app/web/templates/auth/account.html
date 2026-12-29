@@ -53,7 +53,7 @@
     <dl class="detail-list">
       <dt>{{ t(request, "account.profile.username") }}</dt><dd>{{ user.username }}</dd>
       <dt>{{ t(request, "account.profile.role") }}</dt><dd>{{ user.role.name }}</dd>
-      <dt>{{ t(request, "account.profile.login_method") }}</dt><dd>{{ user.auth_provider.value }}</dd>
+      <dt>{{ t(request, "account.profile.login_method") }}</dt><dd>{{ t(request, "users.provider." ~ user.auth_provider.value) }}</dd>
     </dl>
     <form method="post" action="/account/display-name" class="form" autocomplete="off">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -193,7 +193,7 @@
                 <form method="post" action="/account/webauthn/{{ credential.id }}/delete" class="inline-form"
                       data-confirm="{{ t(request, 'account.passkeys.remove_confirm') }}">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                  <button type="submit" class="button button-danger">{{ t(request, "groups.detail.remove") }}</button>
+                  <button type="submit" class="button button-danger-quiet button-small">{{ t(request, "groups.detail.remove") }}</button>
                 </form>
               </td>
             </tr>
@@ -263,7 +263,7 @@
               <form method="post" action="/account/api-tokens/{{ token.id }}/revoke" class="inline-form"
                     data-confirm="{{ t(request, 'account.api_tokens.revoke_confirm') }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <button type="submit" class="button button-danger">{{ t(request, "users.edit.revoke") }}</button>
+                <button type="submit" class="button button-danger-quiet button-small">{{ t(request, "users.edit.revoke") }}</button>
               </form>
             </td>
           </tr>

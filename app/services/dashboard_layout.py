@@ -24,9 +24,8 @@ from typing import Any
 
 # In the order they appear when an account has not arranged anything.
 SECTIONS = (
-    "attention",
     "machines",
-    "health",
+    "attention",
     "summary",
     "trends",
     "scheduling",
@@ -39,6 +38,10 @@ SECTIONS = (
 )
 # Widgets: hidden until the account shows them.
 OPTIONAL = frozenset({"unusual", "top_machines", "latency", "links"})
+# Sections that became part of another one: still accepted from an API
+# client that knows them, never stored again. "Fleet health" is in the
+# "machines" section since 1.2.0.
+MERGED = {"health": "machines"}
 
 
 class UnknownSectionError(ValueError):
@@ -83,8 +86,15 @@ def resolve(stored: Any) -> Layout:
         # below everything the account did arrange.
         order.insert(0, "attention")
     order.extend(key for key in SECTIONS if key not in order)
+    raw_hidden = raw_hidden if isinstance(raw_hidden, list) else []
+    # An account that hid one of two merged sections still wants the other.
+    wanted = {
+        target
+        for key, target in MERGED.items()
+        if key in (raw_order if isinstance(raw_order, list) else []) and key not in raw_hidden
+    }
     hidden = frozenset(
-        key for key in (raw_hidden if isinstance(raw_hidden, list) else []) if key in SECTIONS
+        key for key in raw_hidden if key in SECTIONS and key not in wanted
     ) | unmentioned
     return Layout(order=tuple(order), hidden=hidden)
 

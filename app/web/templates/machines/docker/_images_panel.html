@@ -69,7 +69,7 @@
                             data-confirm="{{ t(request, 'docker.image.remove_confirm', image=(i.ref or i.id[7:19])) }}">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                         <input type="hidden" name="image" value="{{ i.ref or i.id }}">
-                        <button type="submit" class="button button-danger log-small-button">{{ t(request, "docker.image.remove_short") }}</button>
+                        <button type="submit" class="button button-danger-quiet log-small-button">{{ t(request, "docker.image.remove_short") }}</button>
                       </form>
                     {% endif %}
                   </td>

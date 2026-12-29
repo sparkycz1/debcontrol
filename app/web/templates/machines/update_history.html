@@ -69,7 +69,7 @@
         </option>
       {% endfor %}
     </select>
-    <button type="submit" class="button">{{ t(request, "machine.filter") }}</button>
+    <button type="submit" class="button button-secondary">{{ t(request, "machine.filter") }}</button>
     {% if status_filter %}
       <a class="button button-secondary" href="/machines/{{ machine.id }}/updates">{{ t(request, "machines.search.clear") }}</a>
     {% endif %}

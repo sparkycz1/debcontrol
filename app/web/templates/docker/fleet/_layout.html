@@ -57,7 +57,7 @@
         {% for s in shows %}<option value="{{ s }}" {% if flt.show == s %}selected{% endif %}>{{ t(request, "docker_fleet.show." ~ kind ~ "." ~ s) }}</option>{% endfor %}
       </select>
     {% endif %}
-    <button type="submit" class="button">{{ t(request, "docker_fleet.apply") }}</button>
+    <button type="submit" class="button button-secondary">{{ t(request, "docker_fleet.apply") }}</button>
     {% if flt.q or flt.group_id or flt.show %}
       <a href="/docker/{{ kind }}" class="button button-secondary">{{ t(request, "docker_fleet.clear") }}</a>
     {% endif %}

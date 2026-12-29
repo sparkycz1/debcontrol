@@ -119,7 +119,7 @@
                     {% if managed %}<a href="/machines/{{ managed.id }}" class="badge badge-tag" title="{{ t(request, 'proxmox.guest_is_machine', name=managed.name) }}">{{ t(request, "proxmox.guest.managed") }}</a>{% endif %}
                   </td>
                   <td>{{ 'VM' if g.type == 'qemu' else 'CT' }}{% if g.template %} · {{ t(request, "proxmox.template") }}{% endif %}</td>
-                  <td><span class="badge {{ 'badge-ok' if g.status == 'running' else ('badge-warn' if g.status in ('paused', 'suspended') else '') }}">{{ g.status }}</span></td>
+                  <td><span class="badge {{ 'badge-ok' if g.status == 'running' else ('badge-warn' if g.status in ('paused', 'suspended') else '') }}">{{ t_or(request, 'proxmox.' ~ g.status, g.status) }}</span></td>
                   <td data-sort-value="{{ g.cpu_percent if g.cpu_percent is not none else -1 }}">{{ ('%.1f %%' % g.cpu_percent) if g.cpu_percent is not none and g.status == 'running' else '—' }}</td>
                   <td data-sort-value="{{ g.mem_bytes or 0 }}">
                     {% if g.status == 'running' and g.mem_bytes is not none %}{{ g.mem_bytes | bytes }} / {{ g.maxmem_bytes | bytes }}{% elif g.maxmem_bytes %}{{ g.maxmem_bytes | bytes }}{% else %}—{% endif %}
