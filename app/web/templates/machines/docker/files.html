@@ -58,7 +58,7 @@
                         data-confirm="{{ t(request, 'docker.files.delete_confirm_dir' if e.kind == 'dir' else 'docker.files.delete_confirm', name=e.name) }}">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                     <input type="hidden" name="path" value="{{ full }}">
-                    <button type="submit" class="button button-danger log-small-button">{{ t(request, "docker.files.delete") }}</button>
+                    <button type="submit" class="button button-danger-quiet log-small-button">{{ t(request, "docker.files.delete") }}</button>
                   </form>
                 {% endif %}
               </td>

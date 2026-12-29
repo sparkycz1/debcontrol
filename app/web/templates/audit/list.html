@@ -53,7 +53,7 @@
     </select>
     <input type="hidden" name="target_type" value="{{ target_type }}">
     <input type="hidden" name="target_id" value="{{ target_id }}">
-    <button type="submit" class="button">{{ t(request, "machines.search.submit") }}</button>
+    <button type="submit" class="button button-secondary">{{ t(request, "machines.search.submit") }}</button>
     {% if q or outcome or target_type %}
       <a class="button button-secondary" href="/audit">{{ t(request, "machines.search.clear") }}</a>
     {% endif %}

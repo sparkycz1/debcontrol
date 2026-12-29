@@ -383,7 +383,8 @@ async def test_web_dashboard_list_filter_and_page(client: Any, db_session_factor
         await db.commit()
 
     dashboard = await client.get("/dashboard")
-    assert "Fleet health" in dashboard.text and "Health score" in dashboard.text
+    assert "Fleet at a glance" in dashboard.text and "health score" in dashboard.text
+    assert "fleet-cell-warning" in dashboard.text and "fleet-cell-ok" in dashboard.text
     listed = await client.get("/machines?status=unhealthy")
     assert f"/machines/{machine_id}" in listed.text and "healthy</a>" not in listed.text
     critical = await client.get("/machines?status=critical")

@@ -60,7 +60,7 @@
       <input type="search" name="q" value="{{ search }}" maxlength="200"
              aria-label="{{ t(request, 'ai.search.label') }}"
              placeholder="{{ t(request, 'ai.search.placeholder') }}">
-      <button type="submit" class="button">{{ t(request, "machines.search.submit") }}</button>
+      <button type="submit" class="button button-secondary">{{ t(request, "machines.search.submit") }}</button>
       {% if search %}<a class="button button-secondary" href="/ai">{{ t(request, "machines.search.clear") }}</a>{% endif %}
     </form>
     {% if conversations %}
@@ -87,7 +87,7 @@
                       class="inline-form"
                       data-confirm="{{ t(request, 'ai.delete_confirm', title=(conversation.title | e)) | safe }}">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                  <button type="submit" class="button button-danger">{{ t(request, "scheduling.delete") }}</button>
+                  <button type="submit" class="button button-danger-quiet button-small">{{ t(request, "scheduling.delete") }}</button>
                 </form>
               </td>
             </tr>

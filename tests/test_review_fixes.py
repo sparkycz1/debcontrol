@@ -302,11 +302,11 @@ def test_translate_picks_the_plural_form():
     cs = i18n.get_locale("cs")
     en = i18n.get_locale("en")
 
-    assert i18n.translate(cs, "dashboard.group_count", count=1) == "1 skupina"
-    assert i18n.translate(cs, "dashboard.group_count", count=3) == "3 skupiny"
-    assert i18n.translate(cs, "dashboard.group_count", count=0) == "0 skupin"
-    assert i18n.translate(en, "dashboard.group_count", count=1) == "1 group"
-    assert i18n.translate(en, "dashboard.group_count", count=2) == "2 groups"
+    assert i18n.translate(cs, "dashboard.strip.groups", count=1) == "skupina"
+    assert i18n.translate(cs, "dashboard.strip.groups", count=3) == "skupiny"
+    assert i18n.translate(cs, "dashboard.strip.groups", count=0) == "skupin"
+    assert i18n.translate(en, "dashboard.strip.groups", count=1) == "group"
+    assert i18n.translate(en, "dashboard.strip.groups", count=2) == "groups"
 
 
 async def test_audit_descriptions_are_localized_for_czech(client, db_session_factory):

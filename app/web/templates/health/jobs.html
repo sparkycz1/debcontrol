@@ -22,7 +22,7 @@
       {% endfor %}
     </select>
     {% if machine_id %}<input type="hidden" name="machine" value="{{ machine_id }}">{% endif %}
-    <button type="submit" class="button">{{ t(request, "machines.search.submit") }}</button>
+    <button type="submit" class="button button-secondary">{{ t(request, "machines.search.submit") }}</button>
   </form>
 
   {{ no_access_note(unreadable) }}

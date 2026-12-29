@@ -45,7 +45,7 @@ async def test_dashboard_tiles_link_to_filtered_lists(client):
 
     assert 'href="/machines?status=offline"' in response.text
     assert 'href="/machines?status=updates"' in response.text
-    assert 'href="/machines?status=online"' in response.text
+    assert 'href="/machines?status=critical"' in response.text
 
 
 async def test_online_status_filter(client, db_session_factory):

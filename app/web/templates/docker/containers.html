@@ -51,7 +51,7 @@
     <label class="inline-check"><input type="checkbox" name="update" value="1" {% if flt.update %}checked{% endif %}> {{ t(request, "docker_fleet.with_update") }}</label>
     {% if flt.state %}<input type="hidden" name="state" value="{{ flt.state }}">{% endif %}
     {% if flt.stack %}<input type="hidden" name="stack" value="{{ flt.stack }}">{% endif %}
-    <button type="submit" class="button">{{ t(request, "docker_fleet.apply") }}</button>
+    <button type="submit" class="button button-secondary">{{ t(request, "docker_fleet.apply") }}</button>
     {% if flt.q or flt.group_id or flt.vulns or flt.update or flt.state or flt.stack %}
       <a href="/docker/containers" class="button button-secondary">{{ t(request, "docker_fleet.clear") }}</a>
     {% endif %}

@@ -18,7 +18,7 @@
   <div class="panel-header">
     <h2>
       {{ 'VM' if guest.type == 'qemu' else 'CT' }} {{ guest.vmid }} · {{ guest.name or '—' }}
-      <span class="badge {{ 'badge-ok' if guest.status == 'running' else ('badge-warn' if guest.status in ('paused', 'suspended') else '') }}">{{ guest.status }}</span>
+      <span class="badge {{ 'badge-ok' if guest.status == 'running' else ('badge-warn' if guest.status in ('paused', 'suspended') else '') }}">{{ t_or(request, 'proxmox.' ~ guest.status, guest.status) }}</span>
       {% if guest.template %}<span class="badge">{{ t(request, "proxmox.template") }}</span>{% endif %}
     </h2>
     <div class="page-header-actions">

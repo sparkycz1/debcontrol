@@ -90,7 +90,7 @@
                   <form method="post" action="/backup/auto/files/{{ backup.name }}/delete" class="inline-form"
                         data-confirm="{{ t(request, 'backup.auto.delete_confirm', name=backup.name) }}">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                    <button type="submit" class="button button-danger log-small-button">{{ t(request, "backup.auto.delete") }}</button>
+                    <button type="submit" class="button button-danger-quiet log-small-button">{{ t(request, "backup.auto.delete") }}</button>
                   </form>
                 </td>
               </tr>

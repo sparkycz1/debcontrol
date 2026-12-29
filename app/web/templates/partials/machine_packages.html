@@ -31,7 +31,7 @@
         <input type="checkbox" name="held_only" value="1" {% if held_only %}checked{% endif %}>
         {{ t(request, "machine.packages.held_only") }}
       </label>
-      <button type="submit" class="button">{{ t(request, "machine.filter") }}</button>
+      <button type="submit" class="button button-secondary">{{ t(request, "machine.filter") }}</button>
       {% if pkg_q or pkg_source or held_only %}
         <a
           class="button button-secondary"

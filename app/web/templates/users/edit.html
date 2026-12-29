@@ -130,7 +130,7 @@
                       action="/users/{{ target_user.id }}/temporary-permissions/{{ grant.id }}/revoke"
                       class="inline-form" data-confirm="{{ t(request, 'users.edit.revoke_confirm') }}">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                  <button type="submit" class="button button-danger">{{ t(request, "users.edit.revoke") }}</button>
+                  <button type="submit" class="button button-danger-quiet button-small">{{ t(request, "users.edit.revoke") }}</button>
                 </form>
               </td>
             </tr>

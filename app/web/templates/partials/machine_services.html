@@ -27,7 +27,7 @@
         <option value="failed" {% if svc_state == 'failed' %}selected{% endif %}>failed</option>
         <option value="inactive" {% if svc_state == 'inactive' %}selected{% endif %}>inactive</option>
       </select>
-      <button type="submit" class="button">{{ t(request, "machine.filter") }}</button>
+      <button type="submit" class="button button-secondary">{{ t(request, "machine.filter") }}</button>
       {% if svc_q or svc_state %}
         <a
           class="button button-secondary"

@@ -9,8 +9,10 @@ from typing import Any
 from httpx2 import AsyncClient
 from sqlalchemy import select
 
+from app.db.models.machine import AuthMethod, Machine
 from app.db.models.user import User
 from app.services import dashboard_layout
+from app.services.fleet_overview import fleet_strip
 from tests.test_homelab_round import _add_machine
 from tests.test_update_history import _api_token
 
@@ -23,7 +25,7 @@ def test_a_stored_layout_survives_added_and_removed_sections() -> None:
     # Known keys in the stored order, then every section it did not mention
     # — the widgets among them hidden, since this layout never picked them.
     assert layout.order == (
-        "attention", "fleet", "machines", "health", "summary", "trends", "scheduling", "activity",
+        "attention", "fleet", "machines", "summary", "trends", "scheduling", "activity",
         "unusual", "top_machines", "latency", "links",
     )
     assert layout.hidden == frozenset({"trends"}) | dashboard_layout.OPTIONAL
@@ -32,14 +34,59 @@ def test_a_stored_layout_survives_added_and_removed_sections() -> None:
     assert dashboard_layout.resolve("nonsense") == dashboard_layout.DEFAULT
 
 
+def test_the_health_section_became_part_of_machines() -> None:
+    # Hid the counts, kept the health: the section that has both now shows.
+    kept = dashboard_layout.resolve({"order": ["machines", "health"], "hidden": ["machines"]})
+    neither = dashboard_layout.resolve(
+        {"order": ["machines", "health"], "hidden": ["machines", "health"]}
+    )
+
+    assert "machines" in kept.visible and "health" not in kept.order
+    assert "machines" in neither.hidden
+    # Hiding it afterwards sticks.
+    hidden = dashboard_layout.to_store(
+        dashboard_layout.set_hidden(kept, "machines", hidden=True)
+    )
+    assert "machines" in dashboard_layout.resolve(hidden).hidden
+
+
+async def test_the_strip_shows_the_worst_machines_by_name(db_session_factory: Any) -> None:
+    async with db_session_factory() as db:
+        for name, reachable, health in (
+            ("delta", True, "ok"),
+            ("alpha", True, "critical"),
+            ("charlie", False, "ok"),
+            ("bravo", True, None),
+            ("echo", True, "warning"),
+        ):
+            db.add(
+                Machine(
+                    name=name, ip_address=f"10.0.0.{ord(name[0])}", username="root",
+                    auth_method=AuthMethod.PASSWORD,
+                    is_reachable=reachable, health_status=health,
+                )
+            )
+        await db.commit()
+        every = await fleet_strip(db)
+        worst = await fleet_strip(db, limit=3)
+        nobody = await fleet_strip(db, set())
+
+    assert [(c.name, c.state) for c in every] == [
+        ("alpha", "critical"), ("bravo", "unknown"), ("charlie", "offline"),
+        ("delta", "ok"), ("echo", "warning"),
+    ]
+    assert [c.name for c in worst] == ["alpha", "charlie", "echo"]
+    assert nobody == []
+
+
 def test_moving_and_hiding() -> None:
     layout = dashboard_layout.DEFAULT
 
     moved = dashboard_layout.move(layout, "fleet", up=True)
-    at_top = dashboard_layout.move(layout, "attention", up=True)
+    at_top = dashboard_layout.move(layout, "machines", up=True)
     hidden = dashboard_layout.set_hidden(moved, "summary", hidden=True)
 
-    assert moved.order[6:8] == ("fleet", "activity")
+    assert moved.order[5:7] == ("fleet", "activity")
     assert at_top == layout
     assert hidden.hidden == frozenset({"summary"}) | dashboard_layout.OPTIONAL
     assert dashboard_layout.to_store(layout) is None
@@ -86,7 +133,6 @@ async def test_arranging_the_dashboard(client: AsyncClient, db_session_factory: 
         ("up", "fleet"),
         ("up", "fleet"),
         ("up", "fleet"),
-        ("up", "fleet"),
         ("hide", "activity"),
     ):
         response = await client.post(
@@ -101,7 +147,7 @@ async def test_arranging_the_dashboard(client: AsyncClient, db_session_factory: 
     )
 
     body = sections(arranged.text)
-    assert body.index('id="fleet"') < body.index("stat-card")
+    assert body.index('id="fleet"') < body.index('id="fleet-strip"')
     # The activity section is gone from the page, but still listed to bring back.
     assert 'href="/audit"' not in body
     assert "<details class=\"dashboard-arrange\" open>" in arranged.text
@@ -126,6 +172,10 @@ async def test_dashboard_layout_api(client: AsyncClient) -> None:
     saved = await client.put(
         url, headers=headers, json={"order": ["fleet", "machines"], "hidden": ["trends"]}
     )
+    # A client written for 1.1 still names the section that was merged.
+    older = await client.put(
+        url, headers=headers, json={"order": ["machines", "health"], "hidden": ["health"]}
+    )
     bad = await client.put(url, headers=headers, json={"order": ["nope"]})
     reset = await client.put(url, headers=headers, json={})
 
@@ -134,5 +184,6 @@ async def test_dashboard_layout_api(client: AsyncClient) -> None:
     assert saved.status_code == 200
     assert saved.json()["order"][:3] == ["attention", "fleet", "machines"]
     assert saved.json()["hidden"] == ["trends", "unusual", "top_machines", "latency", "links"]
+    assert older.status_code == 200 and "health" not in older.json()["order"]
     assert bad.status_code == 422
     assert reset.json()["order"] == reset.json()["sections"]

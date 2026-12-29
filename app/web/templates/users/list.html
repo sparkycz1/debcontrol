@@ -88,8 +88,10 @@
   </table>
   </div>
 
-  <div class="page-header-actions bulk-bar" id="bulk-actions-bar">
-      <span class="hint">{{ t(request, "users.bulk.with_selected") }}</span>
+  <div class="bulk-bar" id="bulk-actions-bar" data-bulk-bar="user_ids" data-bulk-form="bulk-actions-form">
+    <p class="hint bulk-when-empty">{{ t(request, "users.bulk.select_hint") }}</p>
+    <div class="bulk-when-selected">
+      <span class="hint">{{ t(request, "users.bulk.with_selected") }} <strong data-bulk-count>0</strong></span>
       <button type="submit" form="bulk-actions-form" formaction="/users/bulk/deactivate" class="button button-secondary">
         {{ t(request, "users.bulk.deactivate") }}
       </button>
@@ -107,5 +109,6 @@
       <button type="submit" form="bulk-actions-form" formaction="/users/bulk/role" class="button">
         {{ t(request, "users.bulk.set_role") }}
       </button>
+    </div>
   </div>
 {% endblock %}

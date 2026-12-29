@@ -280,7 +280,6 @@
               <th>{{ t(request, 'machines.table.status') }}</th>
               <th>{{ t(request, 'machines.table.updates') }}</th>
               <th>{{ t(request, 'machines.table.load') }}</th>
-              <th class="col-optional col-details"><span class="visually-hidden">{{ t(request, 'docker.row_menu.heading') }}</span></th>
             </tr>
           </thead>
           <tbody>
@@ -311,7 +310,6 @@
                 <td>{{ status_badge(machine) }}</td>
                 <td data-label="{{ t(request, 'machines.table.updates') }}">{% include "partials/machine_update_status_cell.html" %}</td>
                 <td class="cell-load" data-label="{{ t(request, 'machines.table.load') }}">{{ load(machine) }}</td>
-                <td class="col-optional col-details"><a href="/machines/{{ machine.id }}">{{ t(request, 'machines.table.details') }}</a></td>
               </tr>
             {% endfor %}
           </tbody>

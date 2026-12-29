@@ -45,7 +45,7 @@
               <form method="post" action="/scheduling/maintenance/{{ w.id }}/delete" class="inline-form"
                     data-confirm="{{ t(request, 'maintenance.delete_confirm', name=w.name) }}">
                 <input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}">
-                <button type="submit" class="button button-danger log-small-button">{{ t(request, "maintenance.delete") }}</button>
+                <button type="submit" class="button button-danger-quiet log-small-button">{{ t(request, "maintenance.delete") }}</button>
               </form>
             </td>
           {% endif %}

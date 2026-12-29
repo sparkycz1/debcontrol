@@ -495,7 +495,11 @@ async def set_dashboard_layout_api(
     """Replace the layout. An unknown section key is refused; an empty
     `order` and `hidden` go back to the default. A widget (`optional`) is
     shown only when it is in `order` and not in `hidden`."""
-    unknown = sorted(set(payload.order + payload.hidden) - set(dashboard_layout.SECTIONS))
+    unknown = sorted(
+        set(payload.order + payload.hidden)
+        - set(dashboard_layout.SECTIONS)
+        - set(dashboard_layout.MERGED)
+    )
     if unknown:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,

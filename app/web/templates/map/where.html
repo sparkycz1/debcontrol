@@ -22,7 +22,7 @@
             <ul class="map-tree">
               {% for c in stack.containers %}
                 <li>
-                  <span class="badge {{ 'badge-ok' if c.state == 'running' else '' }}">{{ c.state or '—' }}</span>
+                  <span class="badge {{ 'badge-ok' if c.state == 'running' else '' }}">{{ t_or(request, 'docker.state.' ~ c.state, c.state) if c.state else '—' }}</span>
                   <a href="/machines/{{ entry.machine.id }}/docker/containers/{{ c.name | urlencode }}">{{ c.name }}</a>
                   <span class="table-muted">{{ c.image }}</span>
                   {% for link in c.links %}<a class="badge badge-tag" href="{{ link.url }}" target="_blank" rel="noopener noreferrer">{{ link.label }} ↗</a>{% endfor %}
@@ -45,7 +45,7 @@
 
   <form method="get" action="/map" class="search-form">
     <input type="search" name="q" value="{{ q }}" placeholder="{{ t(request, 'map.where.search') }}" aria-label="{{ t(request, 'map.where.search') }}">
-    <button type="submit" class="button">{{ t(request, "machines.search.submit") }}</button>
+    <button type="submit" class="button button-secondary">{{ t(request, "machines.search.submit") }}</button>
   </form>
 
   {% if not entries %}
@@ -67,7 +67,7 @@
             <li>
               <span class="map-kind">{{ 'VM' if g.type == 'qemu' else 'CT' }} {{ g.vmid }}</span>
               <a href="/machines/{{ m.id }}/proxmox/guests/{{ g.vmid }}">{{ g.name or g.vmid }}</a>
-              <span class="badge {{ 'badge-ok' if g.status == 'running' else '' }}">{{ g.status }}</span>
+              <span class="badge {{ 'badge-ok' if g.status == 'running' else '' }}">{{ t_or(request, 'proxmox.' ~ g.status, g.status) }}</span>
               {% for ip in g.ips[:2] %}<code class="table-muted">{{ ip }}</code> {% endfor %}
               {% if g.machine %}
                 → {{ health_dot(g.machine.machine) }}<a href="/machines/{{ g.machine.machine.id }}">{{ g.machine.machine.name }}</a>

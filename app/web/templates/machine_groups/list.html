@@ -11,7 +11,7 @@
 
   <form method="get" action="/machine-groups" class="search-form">
     <input type="search" name="q" value="{{ q }}" placeholder="{{ t(request, 'groups.search.placeholder') }}">
-    <button type="submit" class="button">{{ t(request, "machines.search.submit") }}</button>
+    <button type="submit" class="button button-secondary">{{ t(request, "machines.search.submit") }}</button>
     {% if q %}<a class="button button-secondary" href="/machine-groups">{{ t(request, "machines.search.clear") }}</a>{% endif %}
   </form>
 
