@@ -29,6 +29,7 @@ from app.db.models.notification_log import NotificationLog
 from app.db.models.terminal_recording import TerminalRecording
 from app.services import background_problems, power_costs, vanished_series
 from app.tasks.celery_app import celery_app
+from app.tasks.common import MAINTENANCE_TASK_TIME_LIMIT_SECONDS
 
 _MONITORING_SAMPLE_PURGE_ACTOR = "retention policy (automatic)"
 
@@ -237,7 +238,10 @@ async def _purge_old_monitoring_samples() -> None:
         )
 
 
-@celery_app.task(name="app.tasks.jobs.purge_old_monitoring_samples")
+@celery_app.task(
+    name="app.tasks.jobs.purge_old_monitoring_samples",
+    time_limit=MAINTENANCE_TASK_TIME_LIMIT_SECONDS,
+)
 def purge_old_monitoring_samples() -> None:
     asyncio.run(_purge_old_monitoring_samples())
 
@@ -367,7 +371,10 @@ async def _downsample_old_monitoring_samples() -> None:
         )
 
 
-@celery_app.task(name="app.tasks.jobs.downsample_old_monitoring_samples")
+@celery_app.task(
+    name="app.tasks.jobs.downsample_old_monitoring_samples",
+    time_limit=MAINTENANCE_TASK_TIME_LIMIT_SECONDS,
+)
 def downsample_old_monitoring_samples() -> None:
     asyncio.run(_downsample_old_monitoring_samples())
 
@@ -420,7 +427,10 @@ async def _purge_old_audit_log_entries() -> None:
         )
 
 
-@celery_app.task(name="app.tasks.jobs.purge_old_audit_log_entries")
+@celery_app.task(
+    name="app.tasks.jobs.purge_old_audit_log_entries",
+    time_limit=MAINTENANCE_TASK_TIME_LIMIT_SECONDS,
+)
 def purge_old_audit_log_entries() -> None:
     asyncio.run(_purge_old_audit_log_entries())
 
