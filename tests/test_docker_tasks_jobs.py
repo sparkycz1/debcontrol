@@ -1054,3 +1054,32 @@ async def test_writing_a_compose_file_sends_it_on_standard_input(
         str(machine.id), "app", "/etc/passwd", "x", "/srv/app", files
     )
     assert refused["ok"] is False
+
+
+async def test_a_failed_write_still_ends_the_job(
+    db_session_factory: Any, machine_shell: FakeMachine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """After a database error the session refuses everything until it is
+    rolled back; the job must still be closed as failed, not left running."""
+    async with db_session_factory() as db:
+        machine = _machine()
+        db.add(machine)
+        job = DockerJob(
+            machine_id=machine.id, kind=DockerJobKind.IMAGE_SCAN, status=DockerJobStatus.PENDING,
+            target="",
+        )
+        db.add(job)
+        await db.commit()
+        job_id = job.id
+
+    async def write_twice(ctx: Any) -> None:
+        for _ in range(2):
+            ctx.session.add(DockerImageScan(machine_id=ctx.machine.id, image_id=OLD_ID))
+        await ctx.session.flush()
+
+    monkeypatch.setitem(tasks._HANDLERS, DockerJobKind.IMAGE_SCAN, write_twice)
+    await tasks._run_docker_job(str(job_id))
+    async with db_session_factory() as db:
+        done = await db.get(DockerJob, job_id)
+        assert done.status == DockerJobStatus.FAILED
+        assert "Unexpected error" in done.error

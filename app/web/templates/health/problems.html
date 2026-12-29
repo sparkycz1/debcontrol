@@ -29,9 +29,19 @@
   {% endif %}
 
   <section class="panel">
-    <h2>{{ t(request, "background_problems.open_heading", count=open_count) }}</h2>
+    <div class="problems-head">
+      <h2>{{ t(request, "background_problems.open_heading", count=open_count) }}</h2>
+      {% if closable | length > 1 %}
+        <form method="post" action="/health/problems/close" class="inline-form"
+              data-confirm="{{ t(request, "background_problems.close_all_confirm", count=closable | length) }}">
+          <input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}">
+          {% if only %}<input type="hidden" name="machine" value="{{ only }}">{% endif %}
+          <button type="submit" class="button button-secondary log-small-button">{{ t(request, "background_problems.close_all", count=closable | length) }}</button>
+        </form>
+      {% endif %}
+    </div>
     {% if rows %}
-      <div class="monitoring-table-wrap table-cards-wrap">
+      <div class="monitoring-table-wrap problems-table table-cards-wrap">
         <table class="data-table table-cards">
           <thead>
             <tr>
@@ -41,6 +51,7 @@
               <th>{{ t(request, "background_problems.col.why") }}</th>
               <th>{{ t(request, "background_problems.col.when") }}</th>
               <th>{{ t(request, "background_problems.col.count") }}</th>
+              {% if closable %}<th><span class="visually-hidden">{{ t(request, "background_problems.close") }}</span></th>{% endif %}
             </tr>
           </thead>
           <tbody>
@@ -51,7 +62,7 @@
                   {% if p.resolved_at is none %}
                     <span class="badge badge-error">{{ t(request, "background_problems.state.open") }}</span>
                   {% else %}
-                    <span class="badge badge-ok">{{ t(request, "background_problems.state.resolved") }}</span>
+                    <span class="badge badge-ok">{{ t(request, "background_problems.closed_by." ~ (p.closed_by or "success")) }}</span>
                     <div class="table-muted">{{ p.resolved_at | local_time('%d.%m. %H:%M') }}</div>
                   {% endif %}
                 </td>
@@ -64,7 +75,7 @@
                 </td>
                 <td>
                   {% if p.source.startswith('task:') %}
-                    {{ t(request, "background_problems.source.task") }} <code>{{ p.source[5:] }}</code>
+                    {{ t(request, "background_problems.source.task") }} <br><code title="{{ p.source[5:] }}">{{ p.source.split(".") | last }}</code>
                   {% elif p.source.startswith('csp:') %}
                     {{ t(request, "background_problems.source.csp") }} <code>{{ p.source[4:] }}</code>
                   {% else %}
@@ -73,12 +84,37 @@
                 </td>
                 <td>
                   <strong>{{ t(request, "background_problems.kind." ~ p.kind) }}</strong>
-                  <div class="table-summary">{{ p.message }}</div>
+                  {% set reason, details = split_message(p.message) %}
+                  <div class="table-summary">{{ reason }}</div>
+                  {% if details %}
+                    <details class="problem-details">
+                      <summary>{{ t(request, "background_problems.details") }}</summary>
+                      <pre><code>{{ details }}</code></pre>
+                    </details>
+                  {% endif %}
                 </td>
                 <td>
-                  {{ t(request, "background_problems.since", first=(p.first_at | local_time('%d.%m. %H:%M')), last=(p.last_at | local_time('%d.%m. %H:%M'))) }}
+                  {% set first, last = p.first_at | local_time('%d.%m. %H:%M'), p.last_at | local_time('%d.%m. %H:%M') %}
+                  {% if first == last %}
+                    <span class="nowrap">{{ last }}</span>
+                  {% else %}
+                    <span class="nowrap">{{ t(request, "background_problems.last", at=last) }}</span><br>
+                    <span class="nowrap table-muted">{{ t(request, "background_problems.first", at=first) }}</span>
+                  {% endif %}
                 </td>
                 <td>{{ p.count }}</td>
+                {% if closable %}
+                  <td class="container-actions">
+                    {% if p.id in closable %}
+                      <form method="post" action="/health/problems/close" class="inline-form">
+                        <input type="hidden" name="csrf_token" value="{{ request.state.csrf_token }}">
+                        <input type="hidden" name="problem" value="{{ p.id }}">
+                        {% if only %}<input type="hidden" name="machine" value="{{ only }}">{% endif %}
+                        <button type="submit" class="button button-secondary log-small-button">{{ t(request, "background_problems.close") }}</button>
+                      </form>
+                    {% endif %}
+                  </td>
+                {% endif %}
               </tr>
             {% endfor %}
           </tbody>

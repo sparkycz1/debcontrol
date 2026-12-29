@@ -269,3 +269,31 @@ def test_docker_notifications_name_what_they_are_about_in_every_locale(
     assert "the-target" in subject + body
     assert "docker1" in subject
     assert "{" not in subject + body  # every placeholder is one the job provides
+
+
+async def test_two_jobs_storing_the_same_image_share_its_row(
+    db_session_factory: Any, monkeypatch: Any
+) -> None:
+    """A resumed job next to a new one: the second does not know yet about
+    the row the first just wrote, and updates it instead of failing."""
+    async with db_session_factory() as db:
+        machine = Machine(
+            name="twice", ip_address="10.0.0.9", port=22, username="root",
+            auth_method=AuthMethod.SSH_KEY,
+        )
+        db.add(machine)
+        await db.commit()
+        image = "sha256:" + "a" * 64
+        few = {"critical": 0, "high": 1, "medium": 0, "low": 0, "unknown": 0}
+        await docker_scans.store(db, machine.id, [_result("nginx:1", few)], {"nginx:1": image})
+        await db.commit()
+
+        async def none_yet(*_: Any) -> dict[str, Any]:
+            return {}
+
+        monkeypatch.setattr(docker_scans, "scans_by_image", none_yet)
+        more = {**few, "high": 2}
+        await docker_scans.store(db, machine.id, [_result("nginx:1", more)], {"nginx:1": image})
+        await db.commit()
+        scan = (await db.execute(select(DockerImageScan))).scalar_one()
+        assert scan.counts == more

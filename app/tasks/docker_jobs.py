@@ -1654,6 +1654,7 @@ async def _execute(session: AsyncSession, job: DockerJob) -> None:
         await _close(ctx, DockerJobStatus.FAILED, "No pinned host key fingerprint yet.")
         return
     ctx.secret = await resolve_machine_credential(machine, session)
+    job_id, job_kind = job.id, job.kind
     async with _heartbeat(job.id):
         try:
             await handler(ctx)
@@ -1677,7 +1678,12 @@ async def _execute(session: AsyncSession, job: DockerJob) -> None:
         except (SSHConnectionError, TimeoutError, OSError) as exc:
             await _close(ctx, DockerJobStatus.FAILED, str(exc) or type(exc).__name__)
         except Exception:
-            logger.exception("Docker job %s (%s) failed unexpectedly", job.id, job.kind)
+            logger.exception("Docker job %s (%s) failed unexpectedly", job_id, job_kind)
+            # A failed write leaves the transaction unusable: without this,
+            # closing the job would fail too and leave it running for ever.
+            await session.rollback()
+            await session.refresh(job)
+            await session.refresh(machine)
             await _close(ctx, DockerJobStatus.FAILED, "Unexpected error — see the worker log.")
 
 

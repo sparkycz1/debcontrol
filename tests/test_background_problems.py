@@ -14,6 +14,7 @@ import asyncssh
 import pytest
 from sqlalchemy import select
 
+from app.db.models.audit_log import AuditLogEntry
 from app.db.models.background_problem import BackgroundProblem
 from app.db.models.machine import AuthMethod, Machine
 from app.services import background_problems, security_audit
@@ -214,3 +215,156 @@ def test_a_repeated_lynis_finding_is_shown_and_counted_once() -> None:
     view = security_audit.annotate(audit, set())
     assert sum(len(g.findings) for g in view["suggestions"]) == 1
     assert security_audit.counts(audit, set()).suggestions == 1
+
+
+@pytest.fixture
+def forget_open_tasks(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(background_problems, "_open_tasks", background_problems._OpenTasks())
+
+
+async def _open_sources(db_session_factory: Any) -> set[tuple[str, uuid.UUID | None]]:
+    async with db_session_factory() as db:
+        rows = await db.execute(
+            select(BackgroundProblem).where(BackgroundProblem.resolved_at.is_(None))
+        )
+        return {(p.source, p.machine_id) for p in rows.scalars()}
+
+
+async def test_the_next_run_of_a_crashed_task_closes_its_problem(
+    db_session_factory: Any, monkeypatch: pytest.MonkeyPatch, forget_open_tasks: None
+) -> None:
+    monkeypatch.setattr("app.db.session.AsyncSessionLocal", db_session_factory)
+    one = await _machine(db_session_factory, "one")
+    two = await _machine(db_session_factory, "two")
+    crash = RuntimeError("boom")
+    await background_problems.record_task_failure("sweep", crash, [], {})
+    await background_problems.record_task_failure("other", crash, [], {})
+    await background_problems.record_task_failure("collect", crash, [str(one)], {})
+    await background_problems.record_task_failure("collect", crash, [str(two)], {})
+
+    await background_problems.note_task_success("sweep", [], {})
+    await background_problems.note_task_success("collect", [str(one)], {})
+    assert await _open_sources(db_session_factory) == {("task:other", None), ("task:collect", two)}
+    async with db_session_factory() as db:
+        closed = (
+            await db.execute(
+                select(BackgroundProblem).where(BackgroundProblem.source == "task:sweep")
+            )
+        ).scalar_one()
+        assert closed.closed_by == "success"
+
+    # The list is fresh now: a task with nothing open costs no query.
+    assert background_problems.may_close("other") is True
+    assert background_problems.may_close("sweep") is False
+
+
+def test_a_finished_task_reaches_the_problems(
+    monkeypatch: pytest.MonkeyPatch, forget_open_tasks: None
+) -> None:
+    from types import SimpleNamespace
+
+    from app.tasks import celery_app as module
+
+    seen: list[tuple[str, list[Any], dict[str, Any]]] = []
+
+    async def note(name: str, args: list[Any], kwargs: dict[str, Any]) -> None:
+        seen.append((name, args, kwargs))
+
+    monkeypatch.setattr(background_problems, "note_task_success", note)
+    request = SimpleNamespace(args=["a"], kwargs={"b": 1})
+    module._note_task_success(sender=SimpleNamespace(name="sweep", request=request))
+    assert seen == [("sweep", ["a"], {"b": 1})]
+
+
+async def test_a_problem_that_stopped_happening_closes(db_session_factory: Any) -> None:
+    now = datetime.now(UTC)
+    async with db_session_factory() as db:
+        await background_problems.record(db, None, "task:gone", "x", now - timedelta(days=8))
+        await background_problems.record(db, None, "task:recent", "x", now - timedelta(days=6))
+        await background_problems.purge(db, now)
+        rows = {
+            p.source: p.closed_by for p in (await db.execute(select(BackgroundProblem))).scalars()
+        }
+    assert rows == {"task:gone": "quiet", "task:recent": None}
+
+
+async def test_closing_by_hand(client: Any, db_session_factory: Any) -> None:
+    machine_id = await _machine(db_session_factory, "box")
+    async with db_session_factory() as db:
+        await background_problems.record(db, machine_id, "facts", "Connection refused")
+        await background_problems.record(
+            db, None, "task:a", "OperationalError: limit exceeded [SQL: DELETE FROM x]"
+        )
+        await background_problems.record(db, None, "task:b", "x")
+        task_a = (
+            await db.execute(select(BackgroundProblem).where(BackgroundProblem.source == "task:a"))
+        ).scalar_one()
+    page = await client.get("/health/problems")
+    assert "Close all (3)" in page.text and "<details class=\"problem-details\">" in page.text
+    token = page.text.split('name="csrf_token" value="')[1].split('"')[0]
+
+    refused = await client.post("/health/problems/close", data={"problem": str(task_a.id)})
+    assert refused.status_code == 403
+    done = await client.post(
+        "/health/problems/close", data={"csrf_token": token, "problem": str(task_a.id)}
+    )
+    assert done.status_code == 303
+    assert await _open_sources(db_session_factory) == {("facts", machine_id), ("task:b", None)}
+    assert "Closed by hand" in (await client.get("/health/problems")).text
+
+    headers = await _api_token(client)
+    url = "/api/v1/background-problems/close"
+    again = await client.post(url, json={"id": str(task_a.id)}, headers=headers)
+    assert again.status_code == 404
+    one = await client.post(url, json={"machine_id": str(machine_id)}, headers=headers)
+    assert one.json() == {"closed": 1}
+    rest = await client.post(url, json={}, headers=headers)
+    assert rest.json() == {"closed": 1}
+    assert await _open_sources(db_session_factory) == set()
+    async with db_session_factory() as db:
+        entries = (
+            (
+                await db.execute(
+                    select(AuditLogEntry).where(AuditLogEntry.action == "background_problem.close")
+                )
+            )
+            .scalars()
+            .all()
+        )
+    assert len(entries) == 3
+
+
+async def test_closing_needs_the_right_to_change_that_thing(db_session_factory: Any) -> None:
+    from types import SimpleNamespace
+
+    from app.db.models.permission import Permission
+
+    machine_id = await _machine(db_session_factory)
+
+    def user(*held: Permission) -> Any:
+        return SimpleNamespace(has_permission=lambda p: p in held, is_superuser=False, role=None)
+
+    async with db_session_factory() as db:
+        await background_problems.record(db, machine_id, "facts", "x")
+        await background_problems.record(db, None, "task:a", "x")
+        assert await background_problems.close(db, set(), include_fleet=False) == []
+        assert [
+            r.problem.source for r in await background_problems.close(db, set(), include_fleet=True)
+        ] == ["task:a"]
+        assert [
+            r.machine_name for r in await background_problems.close(db, None, include_fleet=False)
+        ] == ["m1"]
+
+
+def test_the_sql_is_kept_apart_from_the_reason() -> None:
+    split = background_problems.summary_and_details
+    assert split("OperationalError: limit [SQL: DELETE]") == ("OperationalError: limit",
+                                                             "[SQL: DELETE]")
+    assert split("E: (sqlalchemy.dialects.postgresql.asyncpg.E) limit [SQL: X]")[0] == "E: limit"
+    assert split("Connection refused") == ("Connection refused", "")
+
+
+def test_database_errors_leave_out_the_values() -> None:
+    from app.db import session
+
+    assert session.engine.sync_engine.hide_parameters is True

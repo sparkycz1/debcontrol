@@ -4,8 +4,16 @@ Each periodic collector (facts, packages, services, readiness, update
 check, monitoring sample) reports its outcome through `track`: a failure
 opens (or bumps) a `BackgroundProblem` for that machine and source, the
 next success closes it. A Celery task that crashes outright is recorded
-by `record_task_failure` (the worker's `task_failure` signal). The
-**Health → Problems** page and `GET /api/v1/background-problems` list
+by `record_task_failure` (the worker's `task_failure` signal) and closed by
+`note_task_success` when the same task next finishes (`task_success`).
+
+Not everything gets a next success: a job is not started again, a machine
+is no longer watched, a browser stops reporting. So a problem that has not
+happened again for `QUIET_DAYS` closes by itself (`purge`, once a day), and
+a person can close one by hand (`close`). Closing only tidies up: a problem
+that is still there opens again the next time it happens.
+
+The **Health → Problems** page and `GET /api/v1/background-problems` list
 them; closed ones are purged after `RETENTION_DAYS`.
 
 Recording never raises: a broken bookkeeping write must not cost the job
@@ -16,17 +24,26 @@ from __future__ import annotations
 
 import functools
 import logging
+import re
+import time
 import uuid
 from collections.abc import Callable, Coroutine, Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy import ColumnElement, delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import session as db_session
-from app.db.models.background_problem import RETENTION_DAYS, BackgroundProblem
+from app.db.models.background_problem import (
+    CLOSED_MANUAL,
+    CLOSED_QUIET,
+    CLOSED_SUCCESS,
+    QUIET_DAYS,
+    RETENTION_DAYS,
+    BackgroundProblem,
+)
 from app.db.models.machine import Machine
 
 logger = logging.getLogger(__name__)
@@ -38,10 +55,14 @@ SOURCES = (
 KINDS = ("timeout", "connection", "auth", "host_key", "error", "csp")
 # A Content-Security-Policy violation a browser reported
 # (`app.web.routes.csp_report`): source `csp:<directive>`, no machine.
-# Nothing "succeeds" to close one, so it closes by itself once the browser
-# has stopped reporting it for `CSP_QUIET_DAYS`.
+# Nothing "succeeds" to close one, only quiet days or a person do.
 CSP_SOURCE_PREFIX = "csp:"
-CSP_QUIET_DAYS = 7
+TASK_SOURCE_PREFIX = "task:"
+# How long a worker process trusts its list of tasks with an open problem.
+# A task that crashed in another process less than this ago may miss one
+# success; the one after it closes the problem.
+_OPEN_TASKS_TTL_SECONDS = 60.0
+_DRIVER_CLASS = re.compile(r"\(sqlalchemy\.dialects\.[\w.]+\) ")
 # Not a breakage: a machine that was never set up for SSH yet.
 _NOT_A_PROBLEM = ("no pinned host key", "machine not found")
 
@@ -119,7 +140,7 @@ async def resolve(
             BackgroundProblem.source == source,
             BackgroundProblem.resolved_at.is_(None),
         )
-        .values(resolved_at=now or datetime.now(UTC))
+        .values(resolved_at=now or datetime.now(UTC), closed_by=CLOSED_SUCCESS)
         .execution_options(synchronize_session=False)
     )
     if getattr(result, "rowcount", 0):
@@ -191,6 +212,73 @@ def _machine_of(args: Iterable[Any], kwargs: dict[str, Any]) -> uuid.UUID | None
     return None
 
 
+def _task_source(task_name: str) -> str:
+    return f"{TASK_SOURCE_PREFIX}{task_name}"[:128]
+
+
+@dataclass
+class _OpenTasks:
+    """The `task:` sources with an open problem, as this worker process last
+    read them, so a task that succeeds (thousands an hour) costs no query."""
+
+    sources: frozenset[str] = frozenset()
+    read_at: float | None = None
+
+    def fresh(self) -> bool:
+        return (
+            self.read_at is not None
+            and time.monotonic() - self.read_at < _OPEN_TASKS_TTL_SECONDS
+        )
+
+
+_open_tasks = _OpenTasks()
+
+
+def may_close(task_name: str) -> bool:
+    """Whether a success of this task is worth a look at the database: its
+    list of open problems is old, or has this task on it."""
+    return not _open_tasks.fresh() or _task_source(task_name) in _open_tasks.sources
+
+
+async def note_task_success(
+    task_name: str, args: Iterable[Any], kwargs: dict[str, Any]
+) -> None:
+    """A Celery task finished: close what its earlier crash opened, for the
+    same machine, or the one of no machine. Never raises."""
+    source = _task_source(task_name)
+    try:
+        async with db_session.AsyncSessionLocal() as db:
+            machine_id = _machine_of(args, kwargs)
+            await db.execute(
+                update(BackgroundProblem)
+                .where(
+                    BackgroundProblem.source == source,
+                    BackgroundProblem.resolved_at.is_(None),
+                    or_(
+                        BackgroundProblem.machine_id.is_(None),
+                        BackgroundProblem.machine_id == machine_id,
+                    )
+                    if machine_id is not None
+                    else BackgroundProblem.machine_id.is_(None),
+                )
+                .values(resolved_at=datetime.now(UTC), closed_by=CLOSED_SUCCESS)
+                .execution_options(synchronize_session=False)
+            )
+            await db.commit()
+            still_open = await db.execute(
+                select(BackgroundProblem.source)
+                .where(
+                    BackgroundProblem.resolved_at.is_(None),
+                    BackgroundProblem.source.startswith(TASK_SOURCE_PREFIX),
+                )
+                .distinct()
+            )
+            _open_tasks.sources = frozenset(still_open.scalars())
+            _open_tasks.read_at = time.monotonic()
+    except Exception:
+        logger.warning("Could not close the problems of %s", task_name, exc_info=True)
+
+
 async def record_task_failure(
     task_name: str, exc: BaseException, args: Iterable[Any], kwargs: dict[str, Any]
 ) -> None:
@@ -202,7 +290,7 @@ async def record_task_failure(
             if machine_id is not None and await db.get(Machine, machine_id) is None:
                 machine_id = None
             message = f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
-            await record(db, machine_id, f"task:{task_name}", message)
+            await record(db, machine_id, _task_source(task_name), message)
     except Exception:
         logger.warning("Could not record the failure of %s", task_name, exc_info=True)
 
@@ -220,10 +308,37 @@ async def scope_of(db: AsyncSession, user: Any) -> tuple[set[uuid.UUID] | None, 
     return machine_ids, bool(user.has_permission(Permission.SETTINGS_VIEW))
 
 
+async def closable_by(db: AsyncSession, user: Any) -> tuple[set[uuid.UUID] | None, bool]:
+    """What `user` may close by hand, in the shape of `scope_of`: the
+    problems of machines they see with `machine.manage`, the ones of no
+    machine with `settings.manage`."""
+    from app.db.models.permission import Permission
+
+    machine_ids, _ = await scope_of(db, user)
+    if not user.has_permission(Permission.MACHINE_MANAGE):
+        machine_ids = set()
+    return machine_ids, bool(user.has_permission(Permission.SETTINGS_MANAGE))
+
+
 @dataclass
 class ProblemRow:
     problem: BackgroundProblem
     machine_name: str | None
+
+
+def _visible(
+    machine_ids: set[uuid.UUID] | None, include_fleet: bool
+) -> ColumnElement[bool]:
+    """The problems of these machines (None = every machine) and, with
+    `include_fleet`, the ones of no machine."""
+    of_machines = (
+        BackgroundProblem.machine_id.is_not(None)
+        if machine_ids is None
+        else BackgroundProblem.machine_id.in_(machine_ids)
+    )
+    return or_(of_machines, BackgroundProblem.machine_id.is_(None)) if include_fleet else (
+        of_machines
+    )
 
 
 async def listing(
@@ -248,24 +363,72 @@ async def listing(
     )
     if machine_id is not None:
         query = query.where(BackgroundProblem.machine_id == machine_id)
-    elif machine_ids is not None:
-        scope = BackgroundProblem.machine_id.in_(machine_ids) if machine_ids else None
-        if include_fleet:
-            query = query.where(
-                or_(scope, BackgroundProblem.machine_id.is_(None))
-                if scope is not None
-                else BackgroundProblem.machine_id.is_(None)
-            )
-        elif scope is not None:
-            query = query.where(scope)
-        else:
-            return []
-    elif not include_fleet:
-        query = query.where(BackgroundProblem.machine_id.is_not(None))
+    else:
+        query = query.where(_visible(machine_ids, include_fleet))
     query = query.order_by(
         BackgroundProblem.resolved_at.is_not(None), BackgroundProblem.last_at.desc()
     ).limit(limit)
     return [ProblemRow(p, name) for p, name in (await db.execute(query)).all()]
+
+
+async def close(
+    db: AsyncSession,
+    machine_ids: set[uuid.UUID] | None,
+    *,
+    include_fleet: bool,
+    problem_id: uuid.UUID | None = None,
+    machine_id: uuid.UUID | None = None,
+) -> list[ProblemRow]:
+    """Close by hand the open problem `problem_id`, the open ones of one
+    machine, or every open one within the scope (see `listing`). What was
+    closed; the caller commits."""
+    query = (
+        select(BackgroundProblem, Machine.name)
+        .outerjoin(Machine, Machine.id == BackgroundProblem.machine_id)
+        .where(BackgroundProblem.resolved_at.is_(None), _visible(machine_ids, include_fleet))
+    )
+    if problem_id is not None:
+        query = query.where(BackgroundProblem.id == problem_id)
+    if machine_id is not None:
+        query = query.where(BackgroundProblem.machine_id == machine_id)
+    rows = [ProblemRow(p, name) for p, name in (await db.execute(query)).all()]
+    now = datetime.now(UTC)
+    for row in rows:
+        row.problem.resolved_at = now
+        row.problem.closed_by = CLOSED_MANUAL
+    return rows
+
+
+def close_audit(rows: list[ProblemRow], *, via_api: bool = False) -> dict[str, Any]:
+    """The audit entry for `close`: what was closed and where, never the
+    messages (they can quote a command's output)."""
+    where = sorted({r.machine_name for r in rows if r.machine_name})
+    first = rows[0]
+    summary = (
+        f'Closed the problem "{first.problem.source}"'
+        + (f' of "{first.machine_name}"' if first.machine_name else "")
+        if len(rows) == 1
+        else f"Closed {len(rows)} background problems"
+    )
+    return {
+        "action": "background_problem.close",
+        "summary": summary + (" (REST API)" if via_api else ""),
+        "target_type": "background_problem",
+        "details": {
+            "count": len(rows),
+            "sources": sorted({r.problem.source for r in rows})[:100],
+            "machines": where[:100],
+        },
+    }
+
+
+def summary_and_details(message: str) -> tuple[str, str]:
+    """What went wrong, and the rest to unfold: SQLAlchemy puts the driver's
+    class before the reason and the whole statement after it."""
+    head, marker, rest = message.partition("[SQL:")
+    if not marker or not head.strip():
+        return message, ""
+    return _DRIVER_CLASS.sub("", head).strip(), marker + rest
 
 
 async def open_count(db: AsyncSession, machine_id: uuid.UUID) -> int:
@@ -298,22 +461,22 @@ def to_dict(row: ProblemRow) -> dict[str, Any]:
         "first_at": iso(p.first_at),
         "last_at": iso(p.last_at),
         "resolved_at": iso(p.resolved_at),
+        "closed_by": p.closed_by,
         "open": p.resolved_at is None,
     }
 
 
 async def purge(db: AsyncSession, now: datetime | None = None) -> int:
-    """Close CSP reports nobody has sent for `CSP_QUIET_DAYS`, then delete
-    problems closed more than `RETENTION_DAYS` ago. Commits."""
+    """Close problems that have not happened again for `QUIET_DAYS`, then
+    delete the ones closed more than `RETENTION_DAYS` ago. Commits."""
     now = now or datetime.now(UTC)
     await db.execute(
         update(BackgroundProblem)
         .where(
-            BackgroundProblem.source.startswith(CSP_SOURCE_PREFIX),
             BackgroundProblem.resolved_at.is_(None),
-            BackgroundProblem.last_at < now - timedelta(days=CSP_QUIET_DAYS),
+            BackgroundProblem.last_at < now - timedelta(days=QUIET_DAYS),
         )
-        .values(resolved_at=now)
+        .values(resolved_at=now, closed_by=CLOSED_QUIET)
         .execution_options(synchronize_session=False)
     )
     cutoff = now - timedelta(days=RETENTION_DAYS)
