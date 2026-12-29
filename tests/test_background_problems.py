@@ -334,26 +334,34 @@ async def test_closing_by_hand(client: Any, db_session_factory: Any) -> None:
     assert len(entries) == 3
 
 
-async def test_closing_needs_the_right_to_change_that_thing(db_session_factory: Any) -> None:
+async def test_closing_needs_the_right_to_change_that_thing(
+    db_session_factory: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
     from types import SimpleNamespace
 
     from app.db.models.permission import Permission
 
+    async def sees_everything(*_: Any) -> tuple[None, bool]:
+        return None, True
+
+    monkeypatch.setattr(background_problems, "scope_of", sees_everything)
     machine_id = await _machine(db_session_factory)
 
-    def user(*held: Permission) -> Any:
-        return SimpleNamespace(has_permission=lambda p: p in held, is_superuser=False, role=None)
+    async def closed_with(db: Any, *held: Permission) -> list[str]:
+        user = SimpleNamespace(has_permission=lambda p: p in held)
+        machines, fleet = await background_problems.closable_by(db, user)
+        rows = await background_problems.close(db, machines, include_fleet=fleet)
+        return [r.problem.source for r in rows]
 
     async with db_session_factory() as db:
         await background_problems.record(db, machine_id, "facts", "x")
         await background_problems.record(db, None, "task:a", "x")
-        assert await background_problems.close(db, set(), include_fleet=False) == []
-        assert [
-            r.problem.source for r in await background_problems.close(db, set(), include_fleet=True)
-        ] == ["task:a"]
-        assert [
-            r.machine_name for r in await background_problems.close(db, None, include_fleet=False)
-        ] == ["m1"]
+        nothing = await closed_with(db, Permission.MACHINE_VIEW, Permission.SETTINGS_VIEW)
+        whole_app = await closed_with(db, Permission.SETTINGS_MANAGE)
+        of_machines = await closed_with(db, Permission.MACHINE_MANAGE)
+    assert nothing == []
+    assert whole_app == ["task:a"]
+    assert of_machines == ["facts"]
 
 
 def test_the_sql_is_kept_apart_from_the_reason() -> None:
