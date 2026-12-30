@@ -7,7 +7,7 @@
 
   {% if errors %}
     <div class="alert alert-error" role="alert">
-      {% for error in errors %}<p>{{ error }}</p>{% endfor %}
+      {% for error in errors %}<p>{{ message_text(request, error) }}</p>{% endfor %}
     </div>
   {% endif %}
 
@@ -78,7 +78,9 @@
               placeholder="{{ t(request, 'machine.edit.runbook_placeholder') }}">{{ form.runbook or '' }}</textarea>
     <p class="hint">{{ t(request, "machine.edit.runbook_hint") }}</p>
 
-    <button type="submit" class="button">{{ t(request, "common.save") }}</button>
-    <a class="button button-secondary" href="/machines">{{ t(request, "common.cancel") }}</a>
+    <div class="button-row">
+      <button type="submit" class="button">{{ t(request, "common.save") }}</button>
+      <a class="button button-secondary" href="/machines">{{ t(request, "common.cancel") }}</a>
+    </div>
   </form>
 {% endblock %}

@@ -19,14 +19,14 @@
     {% if i.containers is not none %}{{ t(request, "docker.host.containers_value", running=(i.running if i.running is not none else '—'), total=i.containers) }}{% else %}—{% endif %}
   </td>
   <td data-label="{{ t(request, 'docker.host.findings') }}">
-    {% if i.check_error %}<span class="badge badge-error" title="{{ i.check_error }}">{{ t(request, "docker.settings.state_error") }}</span>
+    {% if i.check_error %}<span class="badge badge-error" title="{{ message_text(request, i.check_error) }}">{{ t(request, "docker.settings.state_error") }}</span>
     {% elif not i.checked_at %}<span class="table-muted">{{ t(request, "docker_fleet.hosts.not_checked") }}</span>
     {% elif i.warnings %}<a class="badge badge-warn" href="{{ base }}/host">{{ t(request, "docker_fleet.hosts.warnings", count=i.warnings) }}</a>
     {% else %}<span class="badge badge-ok">{{ t(request, "docker.host.all_good") }}</span>{% endif %}
     {% if i.checked_at %}<div class="table-summary">{{ t_ago(request, "docker.host.checked_at", i.checked_at) }}</div>{% endif %}
   </td>
   <td data-label="{{ t(request, 'docker_fleet.hosts.settings') }}">
-    {% if d.error %}<span class="badge badge-error" title="{{ d.error }}">{{ t(request, "docker.settings.state_error") }}</span>
+    {% if d.error %}<span class="badge badge-error" title="{{ message_text(request, d.error) }}">{{ t(request, "docker.settings.state_error") }}</span>
     {% elif d.restart_pending and i.self_host %}<span class="badge badge-warn" title="{{ t(request, 'docker.settings.state_restart_self_hint') }}">{{ t(request, "docker.settings.state_restart_self") }}</span>
     {% elif d.restart_pending %}<span class="badge badge-warn">{{ t(request, "docker.settings.state_restart") }}</span>
     {% elif not d.in_scope %}<span class="table-muted">{{ t(request, "docker_fleet.hosts.not_in_scope") }}</span>

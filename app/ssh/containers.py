@@ -52,12 +52,6 @@ class ContainerActionError(Exception):
     access) or docker reported a failure."""
 
 
-def build_container_action_command(action: str, container: str) -> str:
-    if action not in CONTAINER_ACTIONS:
-        raise ContainerActionError(f'Unknown container action "{action}".')
-    return build_containers_action_command(action, [container])
-
-
 def build_containers_action_command(action: str, containers: list[str]) -> str:
     """One docker command for every container (docker runs them side by
     side); the names are validated, then shell-quoted."""
@@ -114,4 +108,3 @@ async def run_container_action(
         result = await conn.run(with_root_shim(command), check=False, timeout=timeout_seconds + 60)
     stdout = result.stdout or ""
     return parse_container_action_output(stdout if isinstance(stdout, str) else stdout.decode())
-

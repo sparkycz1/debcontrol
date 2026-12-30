@@ -38,7 +38,7 @@
             {% elif run.health_gate and run.health_outcome is none and run.status.value == 'succeeded' %}
               <div class="table-summary">{{ t(request, "health_gate.outcome.pending") }}</div>
             {% endif %}
-            {% if run.error %}<div class="table-summary">{{ run.error }}</div>{% endif %}
+            {% if run.error %}<div class="table-summary">{{ message_text(request, run.error) }}</div>{% endif %}
           </td>
           <td>{{ run.finished_at | local_time('%Y-%m-%d %H:%M:%S %Z') if run.finished_at else '—' }}</td>
           <td><a href="/machines/{{ run.machine_id }}/updates/{{ run.id }}">{{ t(request, "machine.updates.details") }}</a></td>

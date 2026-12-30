@@ -68,7 +68,6 @@ STEPS = (
     "final_refresh",
     "reboot",
 )
-DOCKER_STEPS = ("image_check", "docker_update", "docker_prune", "image_scan")
 
 # Step statuses.
 STEP_PENDING = "pending"
@@ -400,22 +399,6 @@ async def _runs(
         run.machine_name = name
         runs.append(run)
     return runs
-
-
-async def last_for_machine(db: AsyncSession, machine_id: uuid.UUID) -> TuneUpRun | None:
-    return await db.scalar(
-        select(TuneUpRun)
-        .where(TuneUpRun.machine_id == machine_id)
-        .order_by(TuneUpRun.created_at.desc())
-        .limit(1)
-    )
-
-
-def current_step(run: TuneUpRun) -> str | None:
-    for step in run.steps or []:
-        if step.get("status") == STEP_RUNNING:
-            return str(step.get("key"))
-    return None
 
 
 def run_dict(run: TuneUpRun) -> dict[str, Any]:

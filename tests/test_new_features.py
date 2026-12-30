@@ -210,7 +210,7 @@ async def test_push_pending_key_dispatches_to_ssh_key_machines_only(
 
     response = await client.post("/settings/ssh-key/push", data={"csrf_token": csrf_token})
     assert response.status_code == 200
-    assert "Pushed to 1/1 machine(s)" in response.text
+    assert "Pushed to 1/1 machine" in response.text
 
     dispatched_ids = {
         args[0]
@@ -241,7 +241,7 @@ async def test_push_pending_key_reports_per_machine_failures(
 
     response = await client.post("/settings/ssh-key/push", data={"csrf_token": csrf_token})
     assert response.status_code == 200
-    assert "Pushed to 0/1 machine(s)" in response.text
+    assert "Pushed to 0/1 machine" in response.text
     assert "ssh2: Connection refused" in response.text
 
 

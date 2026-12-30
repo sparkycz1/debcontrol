@@ -7,7 +7,7 @@
 
   {% if errors %}
     <div class="alert alert-error" role="alert">
-      {% for error in errors %}<p>{{ error }}</p>{% endfor %}
+      {% for error in errors %}<p>{{ message_text(request, error) }}</p>{% endfor %}
     </div>
   {% endif %}
 
@@ -71,7 +71,9 @@
       {{ t(request, "users.new.restrict_groups_hint") }}
     </p>
 
-    <button type="submit" class="button">{{ t(request, "users.new.create") }}</button>
-    <a class="button button-secondary" href="/users">{{ t(request, "common.cancel") }}</a>
+    <div class="button-row">
+      <button type="submit" class="button">{{ t(request, "users.new.create") }}</button>
+      <a class="button button-secondary" href="/users">{{ t(request, "common.cancel") }}</a>
+    </div>
   </form>
 {% endblock %}

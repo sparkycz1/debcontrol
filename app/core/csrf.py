@@ -32,7 +32,9 @@ from app.db.session import get_db
 
 CSRF_COOKIE_NAME = "csrftoken"
 CSRF_FORM_FIELD = "csrf_token"
-_COOKIE_MAX_AGE_SECONDS = 60 * 60 * 8
+# As long as a session can last by default: a page left open longer than the
+# cookie had its next button rejected although the user was signed in.
+_COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 30
 
 
 def same_secret(given: str, expected: str) -> bool:

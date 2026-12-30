@@ -8,7 +8,7 @@
 
   {% if errors %}
     <div class="alert alert-error" role="alert">
-      {% for error in errors %}<p>{{ error }}</p>{% endfor %}
+      {% for error in errors %}<p>{{ message_text(request, error) }}</p>{% endfor %}
     </div>
   {% endif %}
   {% if imported %}
@@ -21,7 +21,9 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <label for="yaml_text">{{ t(request, "notifications.rule.import_yaml_label") }}</label>
     <textarea id="yaml_text" name="yaml_text" rows="16">{{ form.yaml_text or '' }}</textarea>
-    <button type="submit" class="button">{{ t(request, "notifications.rule.import_submit") }}</button>
-    <a class="button button-secondary" href="/notifications">{{ t(request, "common.cancel") }}</a>
+    <div class="button-row">
+      <button type="submit" class="button">{{ t(request, "notifications.rule.import_submit") }}</button>
+      <a class="button button-secondary" href="/notifications">{{ t(request, "common.cancel") }}</a>
+    </div>
   </form>
 {% endblock %}

@@ -29,9 +29,6 @@ from app.ssh.shell import with_root_shim
 NO_ACCESS = "@@NOACCESS@@"
 READ_OK = "@@OK@@"
 
-# How far back each journal reading goes; what is older than the last
-# reading is dropped on the machine.
-LOGIN_WINDOW = timedelta(days=1)
 CRON_WINDOW = timedelta(days=2)
 # Enough for a guessing spree not to push a real login out of a reading.
 MAX_LINES = 20000

@@ -15,7 +15,7 @@
 
   {% if errors %}
     <div class="alert alert-error" role="alert">
-      {% for error in errors %}<p>{{ error }}</p>{% endfor %}
+      {% for error in errors %}<p>{{ message_text(request, error) }}</p>{% endfor %}
     </div>
   {% endif %}
 
@@ -55,7 +55,7 @@
           {{ app_settings.auto_backup_last_at | ago }}
           {% if app_settings.auto_backup_last_error %}
             <span class="badge badge-error">{{ t(request, "backup.auto.failed") }}</span>
-            {{ app_settings.auto_backup_last_error }}
+            {{ message_text(request, app_settings.auto_backup_last_error) }}
           {% else %}
             <span class="badge badge-ok">{{ t(request, "backup.auto.ok") }}</span>
           {% endif %}

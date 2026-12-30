@@ -5,7 +5,7 @@
     {% set acted_action = t(request, "monitoring.containers.action_" ~ request.query_params.get('container_action')) %}
     {% set container_error = flash(request, 'container_error') %}
     {% if container_error %}
-      <div class="alert alert-error" role="alert"><p>{{ t(request, "monitoring.containers.action_failed", action=acted_action, name=acted) }} {{ container_error }}</p></div>
+      <div class="alert alert-error" role="alert"><p>{{ t(request, "monitoring.containers.action_failed", action=acted_action, name=acted) }} {{ message_text(request, container_error) }}</p></div>
     {% else %}
       <div class="alert alert-ok" role="status"><p>{{ t(request, "monitoring.containers.action_done", action=acted_action, name=acted) }}</p></div>
     {% endif %}
@@ -13,7 +13,7 @@
   {% if request.query_params.get('images_checked') %}
     {% set images_error = flash(request, 'images_error') %}
     {% if images_error %}
-      <div class="alert alert-error" role="alert"><p>{{ t(request, "monitoring.containers.images_failed") }} {{ images_error }}</p></div>
+      <div class="alert alert-error" role="alert"><p>{{ t(request, "monitoring.containers.images_failed") }} {{ message_text(request, images_error) }}</p></div>
     {% else %}
       <div class="alert alert-ok" role="status"><p>{{ t(request, "monitoring.containers.images_done") }}</p></div>
     {% endif %}

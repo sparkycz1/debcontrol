@@ -179,7 +179,7 @@
   {% endif %}
 
   {% if bulk_error %}
-    <div class="alert alert-error" role="alert"><p>{{ bulk_error }}</p></div>
+    <div class="alert alert-error" role="alert"><p>{{ message_text(request, bulk_error) }}</p></div>
   {% endif %}
   {% if bulk_notice %}
     <div class="alert alert-ok" role="status"><p>{{ bulk_notice }}</p></div>

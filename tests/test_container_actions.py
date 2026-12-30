@@ -8,7 +8,7 @@ import pytest
 from app.db.models.role import Permission
 from app.ssh.containers import (
     ContainerActionError,
-    build_container_action_command,
+    build_containers_action_command,
     parse_container_action_output,
 )
 from tests.test_docker_logs import _with_containers
@@ -17,7 +17,7 @@ from tests.test_onboarding import _make_machine
 
 
 def test_command_quotes_and_probes_access():
-    command = build_container_action_command("restart", "immich_server")
+    command = build_containers_action_command("restart", ["immich_server"])
 
     assert "$D restart immich_server 2>&1;" in command
     assert "sudo -n -l" in command
@@ -29,7 +29,7 @@ def test_command_quotes_and_probes_access():
 )
 def test_command_rejects_unknown_action_or_bad_name(action, name):
     with pytest.raises(ContainerActionError):
-        build_container_action_command(action, name)
+        build_containers_action_command(action, [name])
 
 
 def test_parse_success():

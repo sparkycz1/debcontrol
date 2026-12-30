@@ -76,7 +76,7 @@
   {% set guest_notice = flash(request, 'guest_notice') %}
   {% set guest_error = flash(request, 'guest_error') %}
   {% if guest_notice %}<div class="alert alert-ok" role="status"><p>{{ guest_notice }}</p></div>{% endif %}
-  {% if guest_error %}<div class="alert alert-error" role="alert"><p>{{ guest_error }}</p></div>{% endif %}
+  {% if guest_error %}<div class="alert alert-error" role="alert"><p>{{ message_text(request, guest_error) }}</p></div>{% endif %}
 
   {% if machine.pve_version and machine.pve_guests is none %}
     <div class="alert alert-warn"><p>{{ t(request, "proxmox.no_pvesh_access") }}</p></div>
@@ -417,7 +417,7 @@
             <tbody>
               {% for d in pbs.datastores %}
                 <tr>
-                  <td><strong>{{ d.name }}</strong>{% if d.error %}<p class="hint">{{ d.error }}</p>{% endif %}</td>
+                  <td><strong>{{ d.name }}</strong>{% if d.error %}<p class="hint">{{ message_text(request, d.error) }}</p>{% endif %}</td>
                   <td>
                     {% if d.used_bytes is not none and d.total_bytes %}{{ d.used_bytes | bytes }} / {{ d.total_bytes | bytes }}{% else %}—{% endif %}
                     {% if d.used_percent is not none %}<span class="badge {{ 'badge-error' if d.used_percent >= 90 else ('badge-warn' if d.used_percent >= 80 else '') }}">{{ d.used_percent }} %</span>{% endif %}

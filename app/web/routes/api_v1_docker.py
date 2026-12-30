@@ -2913,7 +2913,3 @@ async def docker_file_delete_api(
     if error is not None:
         raise _file_error(error)
     return {"ok": True}
-
-
-# Keep `DockerJobKind` importable from here for scripts reading job kinds.
-JOB_KINDS = tuple(kind.value for kind in DockerJobKind)

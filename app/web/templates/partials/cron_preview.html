@@ -2,7 +2,7 @@
    `app.web.routes.scheduling.cron_preview`. Times are shown in the task's
    own zone; this instance's display zone (TZ) alongside when it differs. #}
 {% if error %}
-  <p class="hint cron-preview-error">{{ error }}</p>
+  <p class="hint cron-preview-error">{{ message_text(request, error) }}</p>
 {% elif runs %}
   <p class="hint">{{ t(request, "scheduling.cron_preview.heading") }}</p>
   <ul class="cron-preview-list">

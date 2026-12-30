@@ -29,7 +29,7 @@
   {% set flash_notice = flash(request, 'notice') %}
   {% set flash_error = flash(request, 'error') %}
   {% if flash_notice %}<div class="alert alert-ok" role="status"><p>{{ flash_notice }}</p></div>{% endif %}
-  {% if flash_error %}<div class="alert alert-error" role="alert"><p>{{ flash_error }}</p></div>{% endif %}
+  {% if flash_error %}<div class="alert alert-error" role="alert"><p>{{ message_text(request, flash_error) }}</p></div>{% endif %}
   {% if result.truncated %}
     <div class="alert alert-warn"><p>{{ t(request, "docker_fleet.list_truncated") }}</p></div>
   {% endif %}

@@ -47,7 +47,7 @@
                 {% else %}<span class="badge">{{ t(request, "checks.pending") }}</span>{% endif %}
                 {{ ack_badge(request, c) }}
               </td>
-              <td class="cell-name"><a href="/checks/{{ c.id }}"><strong>{{ c.name }}</strong></a>{% if c.last_ok is sameas false and c.last_error %}<div class="table-summary">{{ c.last_error }}</div>{% endif %}</td>
+              <td class="cell-name"><a href="/checks/{{ c.id }}"><strong>{{ c.name }}</strong></a>{% if c.last_ok is sameas false and c.last_error %}<div class="table-summary">{{ message_text(request, c.last_error) }}</div>{% endif %}</td>
               <td data-label="{{ t(request, 'checks.type') }}"><span class="badge">{{ t(request, "checks.kind_domain_name") if c.kind == "domain" else c.kind | upper }}</span></td>
               <td class="cell-truncate" data-label="{{ t(request, 'checks.target') }}" title="{{ c.target }}">
                 {% if c.kind == 'push' %}

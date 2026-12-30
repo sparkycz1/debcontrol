@@ -18,12 +18,12 @@
 {%- endmacro %}
 
 {% macro field_error(name) -%}
-  {% if error and error_field == name %}<p class="field-error" role="alert">{{ error }}</p>{% endif %}
+  {% if error and error_field == name %}<p class="field-error" role="alert">{{ message_text(request, error) }}</p>{% endif %}
 {%- endmacro %}
 
 {% block content %}
   {{ page_top(request, tabs, active_tab) }}
-  {% if error %}<div class="alert alert-error" role="alert"><p>{{ error }}</p></div>{% endif %}
+  {% if error %}<div class="alert alert-error" role="alert"><p>{{ message_text(request, error) }}</p></div>{% endif %}
 
   <p class="hint">{{ t(request, "docker.settings.intro") }}</p>
 
@@ -157,7 +157,7 @@
               <tr>
                 <td class="cell-name" data-label="{{ t(request, 'docker_fleet.machine') }}"><a href="/machines/{{ m.id }}/docker/host"><strong>{{ m.name }}</strong></a></td>
                 <td data-label="{{ t(request, 'docker.settings.state') }}">
-                  {% if s.error %}<span class="badge badge-error" title="{{ s.error }}">{{ t(request, "docker.settings.state_error") }}</span>
+                  {% if s.error %}<span class="badge badge-error" title="{{ message_text(request, s.error) }}">{{ t(request, "docker.settings.state_error") }}</span>
                   {% elif s.restart_pending and m.id in own_hosts %}<span class="badge badge-warn">{{ t(request, "docker.settings.state_restart_self") }}</span>
                     <span class="hint">{{ t(request, "docker.settings.state_restart_self_hint") }}</span>
                   {% elif s.restart_pending %}<span class="badge badge-warn">{{ t(request, "docker.settings.state_restart") }}</span>

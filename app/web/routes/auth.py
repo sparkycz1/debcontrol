@@ -92,6 +92,9 @@ router = APIRouter()
 # lockout in app.auth.login.
 _LOGIN_RATE_LIMIT = 30
 _TOTP_RATE_LIMIT = 30
+# Per account, not per address: guesses at the current password or a TOTP
+# code from a session someone left open (or stole).
+_ACCOUNT_CHECK_RATE_LIMIT = 10
 _RATE_WINDOW_SECONDS = 300  # 5 minutes
 # An API token meant to last longer than this can leave its expiry empty.
 _MAX_TOKEN_DAYS = 3650
@@ -258,6 +261,29 @@ async def _within_rate_limit(request: Request, *, bucket: str, limit: int) -> bo
     redis = request.app.state.redis
     key = f"rate_limit:{bucket}:{client_ip(request) or 'unknown'}"
     return await check_rate_limit(redis, key, limit=limit, window_seconds=_RATE_WINDOW_SECONDS)
+
+
+async def _account_check_blocked(request: Request, db: AsyncSession, user: User) -> bool:
+    """Whether `user` has used up the attempts at proving themselves on
+    their own account page (current password, TOTP code). Counts this one."""
+    if await check_rate_limit(
+        request.app.state.redis,
+        f"rate_limit:account:{user.id}",
+        limit=_ACCOUNT_CHECK_RATE_LIMIT,
+        window_seconds=_RATE_WINDOW_SECONDS,
+    ):
+        return False
+    await log_event(
+        db,
+        request=request,
+        action="auth.rate_limited",
+        summary=f'Blocked an account change by "{user.username}": too many attempts',
+        outcome=AuditOutcome.DENIED,
+        target_type="user",
+        target_id=user.id,
+        target_label=user.username,
+    )
+    return True
 
 
 @router.post("/login", dependencies=[Depends(verify_csrf)])
@@ -804,6 +830,22 @@ async def oidc_callback(request: Request, db: AsyncSession = Depends(get_db)) ->
 
     claim_name = app_settings.oidc_username_claim
     claim_value = str(claims.get(claim_name) or "").strip()
+    if claim_name == "email" and str(claims.get("email_verified", "")).lower() == "false":
+        # Matching accounts by an e-mail the provider itself says it has
+        # NOT verified would let anyone who can register that address at the
+        # provider sign in as the debcontrol account with it. Only an explicit
+        # `false` is refused: many providers (Entra ID among them) don't send
+        # `email_verified` at all, for addresses they manage themselves.
+        await log_event(
+            db,
+            request=request,
+            action="user.login",
+            summary=f'Blocked OIDC login: provider marks email="{claim_value}" as unverified',
+            outcome=AuditOutcome.DENIED,
+        )
+        return RedirectResponse(
+            url="/login?oidc_error=no_account", status_code=status.HTTP_303_SEE_OTHER
+        )
     user = await find_user_for_login(db, claim_value) if claim_value else None
     if user is None or not user.is_active or user.auth_provider != AuthProvider.OIDC:
         await log_event(
@@ -995,6 +1037,8 @@ async def change_own_password(
     errors: list[str] = []
     if user.auth_provider != AuthProvider.LOCAL:
         errors.append(t(request, "account.error.password_not_local"))
+    elif await _account_check_blocked(request, db, user):
+        errors.append(t(request, "account.error.rate_limited"))
     elif user.password_hash is None or not await verify_password_async(
         user.password_hash, current_password
     ):
@@ -1127,6 +1171,10 @@ async def totp_disable(
     user = await db.get(User, current_user.id)
     assert user is not None
 
+    if await _account_check_blocked(request, db, user):
+        return await _render_account(
+            request, db, user, errors=[t(request, "account.error.rate_limited")]
+        )
     if not (await use_totp_code(db, user, code) or await consume_recovery_code(db, user, code)):
         return await _render_account(
             request, db, user, errors=[t(request, "account.error.totp_disable_invalid")]
@@ -1165,6 +1213,10 @@ async def regenerate_recovery_codes(
     # a whole new batch (an attacker who obtained a single leaked recovery
     # code, with a hijacked session, could otherwise invalidate and relearn
     # all of them).
+    if await _account_check_blocked(request, db, user):
+        return await _render_account(
+            request, db, user, errors=[t(request, "account.error.rate_limited")]
+        )
     if not await use_totp_code(db, user, code):
         return await _render_account(
             request, db, user, errors=[t(request, "account.error.recovery_invalid")]

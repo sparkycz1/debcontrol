@@ -22,7 +22,7 @@
     <p><strong>{{ t(request, "totp_enroll.setup_key") }}</strong> <code>{{ secret }}</code></p>
 
     {% if error %}
-      <div class="alert alert-error" role="alert"><p>{{ error }}</p></div>
+      <div class="alert alert-error" role="alert"><p>{{ message_text(request, error) }}</p></div>
     {% endif %}
 
     <form method="post" action="/account/totp/enroll" class="form" autocomplete="off">

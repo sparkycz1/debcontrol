@@ -183,11 +183,6 @@ class BackupForm:
             post=pick(self.post_command, stored.post),
         )
 
-    @property
-    def volume_list(self) -> list[str]:
-        volumes = self._parsed.get("volumes")
-        return [str(v) for v in volumes] if isinstance(volumes, list) else []
-
     def apply(self, backup: DockerBackup) -> None:
         """Copy onto `backup` (call `validate` first)."""
         parsed = self._parsed

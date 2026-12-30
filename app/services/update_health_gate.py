@@ -51,7 +51,6 @@ logger = logging.getLogger(__name__)
 SAME = "same"
 WORSE = "worse"
 UNKNOWN = "unknown"
-OUTCOMES = (SAME, WORSE, UNKNOWN)
 
 # At most this many endpoint checks per machine are probed.
 MAX_CHECKS = 20

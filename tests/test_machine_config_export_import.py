@@ -106,8 +106,8 @@ async def test_import_creates_machines_and_groups(client):
         data={"json_text": json.dumps(payload), "csrf_token": csrf_token},
     )
     assert response.status_code == 200
-    assert "Created 1 machine(s)" in response.text
-    assert "1 group(s)" in response.text
+    assert "Created 1 machine" in response.text
+    assert "1 group" in response.text
 
     machines_page = await client.get("/machines")
     assert "imp1" in machines_page.text

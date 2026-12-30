@@ -16,8 +16,8 @@ unreachable machine makes that a minute or more:
 from __future__ import annotations
 
 import asyncio
+import contextlib
 from concurrent.futures import ThreadPoolExecutor
-from functools import partial
 from typing import Any
 
 from app.db.session import release_request_connection
@@ -25,6 +25,15 @@ from app.db.session import release_request_connection
 # Threads that only sleep on a Redis answer, created as they are needed.
 _MAX_WAITING = 64
 _waiting = ThreadPoolExecutor(max_workers=_MAX_WAITING, thread_name_prefix="task-wait")
+
+
+def _get_and_forget(async_result: Any, timeout: float) -> Any:
+    answer = async_result.get(timeout=timeout)
+    # An answer can be a 50 MB file, and Redis would keep it for an hour.
+    # If this fails, it expires by itself (`result_expires`).
+    with contextlib.suppress(Exception):
+        async_result.forget()
+    return answer
 
 
 async def task_answer(
@@ -35,8 +44,8 @@ async def task_answer(
     """`async_result.get(timeout=...)` without blocking anything else.
 
     Raises what `get` raises: `celery.exceptions.TimeoutError`, or the
-    task's own exception.
+    task's own exception. The answer can be read only once.
     """
     await release_request_connection()
     loop = asyncio.get_running_loop()
-    return await loop.run_in_executor(_waiting, partial(async_result.get, timeout=timeout))
+    return await loop.run_in_executor(_waiting, _get_and_forget, async_result, timeout)

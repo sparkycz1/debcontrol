@@ -18,6 +18,9 @@ class _Answer:
     def get(self, timeout: float) -> str:
         return f"answer within {timeout}"
 
+    def forget(self) -> None:
+        self.forgotten = True
+
 
 @pytest.fixture
 def in_request(db_session_factory: Any, monkeypatch: pytest.MonkeyPatch) -> Any:
@@ -37,6 +40,13 @@ async def test_a_read_is_ended_before_the_wait(in_request, db_session_factory):
         assert answers == ["answer within 1", "answer within 2", "answer within 3"]
         assert not db.in_transaction()
         assert group.name == "kept"  # loaded objects stay usable
+
+
+async def test_an_answer_does_not_stay_in_redis():
+    """A file from a Docker volume can be 50 MB."""
+    answer = _Answer()
+    await task_answer(answer, timeout=1)
+    assert answer.forgotten
 
 
 async def test_unsaved_changes_are_left_to_the_route(db_session_factory):

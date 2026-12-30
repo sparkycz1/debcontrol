@@ -441,3 +441,22 @@ async def test_an_api_token_cannot_be_asked_to_last_a_million_years(client, db_s
         from app.db.models.api_token import ApiToken
 
         assert await db.scalar(select(func.count()).select_from(ApiToken)) == 0
+
+
+async def test_guessing_the_current_password_from_an_open_session_is_limited(client):
+    await client.get("/account")
+    data = {
+        "current_password": "wrong",
+        "new_password": "another-good-password-456",
+        "confirm_password": "another-good-password-456",
+        "csrf_token": client.cookies.get("csrftoken"),
+    }
+    pages = [(await client.post("/account/password", data=data)).text for _ in range(11)]
+    assert "Too many attempts" not in pages[9]
+    assert "Too many attempts" in pages[10]
+
+
+async def test_pages_are_never_stored_nor_loaded_by_another_site(client):
+    page = await client.get("/account")
+    assert page.headers["cache-control"] == "no-store"
+    assert page.headers["cross-origin-resource-policy"] == "same-origin"

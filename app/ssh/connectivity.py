@@ -31,9 +31,6 @@ from app.db.models.machine import Machine
 from app.ssh.pool import machine_connection
 from app.ssh.shell import output_text
 
-DEFAULT_INTERNET_TARGET = "1.1.1.1"
-DEFAULT_DNS_NAME = "debian.org"
-
 # Pings per target: a few for a sample, more for the manual test.
 SAMPLE_PINGS = 3
 TEST_PINGS = 5

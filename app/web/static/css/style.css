@@ -715,6 +715,7 @@ main > h1:first-child { margin-bottom: var(--space-5); }
   border-radius: var(--radius-sm);
   text-decoration: none;
   font-size: var(--text-md);
+  line-height: 1.4; /* a link and a <button> come out the same height */
   font-weight: 500;
   font-family: inherit;
   cursor: pointer;
@@ -1286,6 +1287,10 @@ main > h1:first-child { margin-bottom: var(--space-5); }
 .form input:disabled, .form select:disabled, .form textarea:disabled { opacity: 0.6; }
 
 .form button, .form .button { margin-top: var(--space-4); align-self: flex-start; }
+/* A form's own buttons, side by side: the main one first. */
+.button-row { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-4); }
+.form .button-row > :is(button, .button) { margin-top: 0; align-self: center; }
+.schedule-param { display: flex; flex-direction: column; gap: var(--space-1); }
 .form + :is(h2, h3) { margin-top: var(--space-6); }
 
 /* The rule above is meant for a vertical .form's own submit button — it
@@ -2313,6 +2318,8 @@ hr { border: none; border-top: 1px solid var(--color-border); margin: var(--spac
   font-variant-numeric: tabular-nums;
 }
 .chart-y span { width: auto; justify-content: flex-end; }
+/* The newest label ends where the plot does, so it never leaves the card. */
+.chart-x span:last-child:not(:first-child) { justify-content: flex-end; }
 
 .chart-plot {
   grid-area: plot;

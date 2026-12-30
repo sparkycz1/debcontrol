@@ -44,7 +44,6 @@ CPU_IDLE_WATTS = 5.0
 CPU_WATTS_PER_CORE = 4.0
 PSU_EFFICIENCY = 0.88
 
-COMPONENTS = ("cpu", "gpu", "ram", "drives", "fans", "network", "board", "psu_loss")
 
 # A fan on a GPU chip is powered by the card (already in its reading).
 _GPU_FAN_PREFIXES = ("amdgpu", "i915", "xe ", "nvidia", "nouveau", "radeon")

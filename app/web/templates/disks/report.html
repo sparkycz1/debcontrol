@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ t(request, "disks.report_title") }} — {{ disk.model }} {{ disk.serial }}</title>
+  <link rel="icon" href="{{ favicon_href() or '/static/img/favicon.svg' }}">
   <link rel="stylesheet" href="{{ static_url('css/style.css') }}">
   <script src="{{ static_url('js/print-page.js') }}" defer></script>
 </head>

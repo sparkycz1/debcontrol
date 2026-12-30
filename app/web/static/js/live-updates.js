@@ -175,13 +175,13 @@
         return;
       }
       if (Notification.permission === "granted" && notificationsWanted()) {
-        button.textContent = "🔔 " + tr("notify.on", "Notifications on");
+        button.textContent = tr("notify.on", "Notifications on");
         button.title = tr(
           "notify.on_title",
           "Click to turn off background notifications for this machine's page.",
         );
       } else {
-        button.textContent = "🔔 " + tr("notify.enable", "Enable notifications");
+        button.textContent = tr("notify.enable", "Enable notifications");
         button.title = tr(
           "notify.enable_title",
           "Get a browser notification when this page updates while backgrounded.",

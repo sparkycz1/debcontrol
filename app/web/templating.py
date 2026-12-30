@@ -22,7 +22,7 @@ from app.core.config import get_settings
 from app.core.timezones import zone
 from app.core.version import APP_VERSION, get_git_commit
 from app.db.models.role import Permission
-from app.i18n import DEFAULT_LOCALE_CODE, get_locale
+from app.i18n import DEFAULT_LOCALE_CODE, get_locale, translate_message
 from app.i18n import translate as _translate
 from app.services import (
     acknowledgements,
@@ -48,6 +48,10 @@ if TYPE_CHECKING:
 TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
 
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
+# The lines that only hold `{% if %}`, `{% for %}` and the like leave nothing
+# behind in the page. Every row of a long table repeats them.
+templates.env.trim_blocks = True
+templates.env.lstrip_blocks = True
 templates.env.autoescape = True
 # Templates only change with a new image (and a restart), so Jinja need not
 # stat every template file again on each render to see whether it changed.
@@ -513,6 +517,17 @@ template_globals["level_of"] = live_overview.level
 templates.env.filters["net_rate"] = _net_rate
 templates.env.filters["net_series"] = _net_series
 template_globals["net_format"] = _net_format
+
+
+def message_text(request: Request, message: object) -> str:
+    """An error made in English somewhere without a request at hand (form
+    validation, a background job), in the reader's language: see
+    `app.i18n.translate_message`."""
+    locale = getattr(request.state, "locale", None) or get_locale(None)
+    return translate_message(locale, str(message))
+
+
+template_globals["message_text"] = message_text
 
 
 def _ui_theme(request: Request) -> str:

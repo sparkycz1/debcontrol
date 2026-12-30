@@ -158,7 +158,6 @@ CONTENT_SECURITY_POLICY_PAGE = TRUSTED_TYPES + CONTENT_SECURITY_POLICY
 _NO_TRUSTED_TYPES = frozenset({"/api"})
 
 
-
 def _custom_openapi(app: FastAPI) -> dict[str, Any]:
     """Injects a `bearerAuth` security scheme into the generated OpenAPI
     schema, so Swagger UI (`GET /api`) shows an "Authorize" button and sends
@@ -326,6 +325,8 @@ def create_app() -> FastAPI:
         # Severs `window.opener` for any cross-origin page this app opens
         # or is opened by (e.g. an OIDC provider's popup/redirect chain).
         response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
+        # No other site may embed or load anything from here.
+        response.headers["Cross-Origin-Resource-Policy"] = "same-origin"
         if settings.is_production:
             response.headers["Strict-Transport-Security"] = "max-age=63072000; includeSubDomains"
         if request.url.path.startswith("/static/"):
@@ -338,6 +339,11 @@ def create_app() -> FastAPI:
                 if request.query_params.get("v")
                 else "no-cache"
             )
+        elif not request.url.path.startswith("/branding/"):
+            # Pages show machine data and one-time secrets: never kept on disk
+            # by the browser or a proxy, nor readable with "Back" after signing
+            # out. A route that sets its own policy keeps it.
+            response.headers.setdefault("Cache-Control", "no-store")
         return response
 
     app.include_router(api_docs.router)
