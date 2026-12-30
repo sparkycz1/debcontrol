@@ -48,10 +48,6 @@ from app.db.models.machine import Machine
 
 logger = logging.getLogger(__name__)
 
-SOURCES = (
-    "facts", "packages", "services", "readiness", "updates", "monitoring", "monitoring_slow",
-    "access",
-)
 KINDS = ("timeout", "connection", "auth", "host_key", "error", "csp")
 # A Content-Security-Policy violation a browser reported
 # (`app.web.routes.csp_report`): source `csp:<directive>`, no machine.

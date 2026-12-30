@@ -176,7 +176,7 @@ async def test_bulk_stop_runs_one_command_for_all_and_audits_each(
     entries = await audit_entries(db_session_factory, "machine.container.stop")
     assert [(e.details or {}).get("container") for e in entries] == ["web", "worker"]
     assert all(e.outcome == AuditOutcome.SUCCESS for e in entries)
-    assert "Stopped 2 container(s)." in await follow(client, response.headers["location"])
+    assert "Stopped 2 containers." in await follow(client, response.headers["location"])
 
 
 async def test_bulk_remove_reports_dockers_refusal(client, db_session_factory, celery_calls):

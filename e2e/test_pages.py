@@ -18,6 +18,7 @@ default `pytest` run — it needs Playwright and a browser:
 from __future__ import annotations
 
 import contextlib
+import os
 import socket
 import subprocess
 import sys
@@ -143,7 +144,7 @@ def _wait_until_up(port: int) -> None:
 @pytest.fixture(scope="session")
 def browser() -> Iterator[Any]:
     with playwright_api.sync_playwright() as playwright:
-        chromium = playwright.chromium.launch()
+        chromium = playwright.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH"))
         yield chromium
         chromium.close()
 

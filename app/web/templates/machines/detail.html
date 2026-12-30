@@ -78,7 +78,7 @@
   {% endif %}
 
   {% if wake_notice %}<div class="alert alert-ok" role="status"><p>{{ wake_notice }}</p></div>{% endif %}
-  {% if wake_error %}<div class="alert alert-error" role="alert"><p>{{ wake_error }}</p></div>{% endif %}
+  {% if wake_error %}<div class="alert alert-error" role="alert"><p>{{ message_text(request, wake_error) }}</p></div>{% endif %}
   {% if wake_plan %}
     <form method="post" action="/machines/{{ machine.id }}/wake" class="form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -326,7 +326,7 @@
     {% if hardware_applies %}
       <section class="panel" id="hardware">
         <h2>{{ t(request, "hardware.panel") }}</h2>
-        {% if asset_error %}<div class="alert alert-error" role="alert"><p>{{ asset_error }}</p></div>{% endif %}
+        {% if asset_error %}<div class="alert alert-error" role="alert"><p>{{ message_text(request, asset_error) }}</p></div>{% endif %}
         <dl class="detail-list">
           <dt>{{ t(request, "hardware.vendor_model") }}</dt>
           <dd>{{ [machine.hw_vendor, machine.hw_model] | select | join(" ") or '—' }}</dd>

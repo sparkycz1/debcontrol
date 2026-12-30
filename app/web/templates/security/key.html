@@ -86,7 +86,7 @@
                 <td>{{ r.requested_by }}</td>
                 <td>
                   <span class="badge {{ {'removed': 'badge-ok', 'pending': 'badge-warn', 'not_there': ''}.get(r.status, 'badge-error') }}">{{ t(request, "access.remove.status." ~ r.status) }}</span>
-                  {% if r.error %}<div class="table-muted">{{ r.error }}</div>{% endif %}
+                  {% if r.error %}<div class="table-muted">{{ message_text(request, r.error) }}</div>{% endif %}
                 </td>
               </tr>
             {% endfor %}

@@ -12,7 +12,7 @@
     <h2>{{ t(request, "config_backup.title") }}</h2>
     <p class="hint">{{ t(request, "config_backup.machine_intro") }}</p>
     {% if notice %}<div class="alert alert-ok" role="status"><p>{{ notice }}</p></div>{% endif %}
-    {% if error %}<div class="alert alert-error" role="alert"><p>{{ error }}</p></div>{% endif %}
+    {% if error %}<div class="alert alert-error" role="alert"><p>{{ message_text(request, error) }}</p></div>{% endif %}
     {% if not repo.configured %}
       <div class="alert alert-warn"><p>{{ t(request, "config_backup.not_configured") }}
         <a href="/backup/machines">{{ t(request, "config_backup.fleet_link") }}</a></p></div>
@@ -62,7 +62,7 @@
                 <td>
                   {{ backup_status(request, run.status) }}
                   {% if run.status == 'partial' %}<div class="table-summary">{{ t(request, "config_backup.unreadable", count=run.unreadable_count or 0) }}</div>{% endif %}
-                  {% if run.error %}<div class="table-summary">{{ run.error }}</div>{% endif %}
+                  {% if run.error %}<div class="table-summary">{{ message_text(request, run.error) }}</div>{% endif %}
                 </td>
                 <td>{{ run.file_count if run.file_count is not none else '—' }}</td>
                 <td>{{ run.size_bytes | bytes if run.size_bytes is not none else '—' }}</td>

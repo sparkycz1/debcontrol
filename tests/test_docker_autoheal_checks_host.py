@@ -639,7 +639,7 @@ async def test_the_host_page_lists_findings_and_the_containers_page_links_it(
     assert "27.3.1" in page.text and "web: 300 MB" in page.text
     assert 'name="back" value="host"' in page.text
     assert f'href="/machines/{machine_id}/docker/host"' in containers.text
-    assert "Docker host check: 3 warning(s)" in containers.text
+    assert "Docker host check: 3 warnings" in containers.text
 
 
 async def test_check_now_from_the_host_page_returns_there(

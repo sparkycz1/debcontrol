@@ -64,7 +64,10 @@ def _build_client(app_settings: AppSettings) -> Any:
         server_metadata_url=(
             f"{app_settings.oidc_issuer_url.rstrip('/')}/.well-known/openid-configuration"
         ),
-        client_kwargs={"scope": app_settings.oidc_scopes},
+        # PKCE: an authorization code intercepted on its way back is useless
+        # without the verifier kept in this browser's own session. Providers
+        # that don't know it ignore the parameter.
+        client_kwargs={"scope": app_settings.oidc_scopes, "code_challenge_method": "S256"},
         **extra,
     )
     return getattr(oauth, _CLIENT_NAME)

@@ -1,6 +1,6 @@
 {% if errors %}
   <div class="alert alert-error" role="alert">
-    {% for error in errors %}<p>{{ error }}</p>{% endfor %}
+    {% for error in errors %}<p>{{ message_text(request, error) }}</p>{% endfor %}
   </div>
 {% endif %}
 
@@ -40,7 +40,7 @@
   <select id="action" name="action" data-schedule-action>
     {% for action in actions %}
       <option value="{{ action.key }}" {% if form.get('action', actions[0].key if actions else '') == action.key %}selected{% endif %}>
-        {{ t_or(request, "scheduling.action." ~ action.key ~ ".label", action.label) }}{% if action.destructive %} ⚠{% endif %}
+        {{ t_or(request, "scheduling.action." ~ action.key ~ ".label", action.label) }}{% if action.destructive %} ({{ t(request, "scheduling.disruptive") }}){% endif %}
       </option>
     {% endfor %}
   </select>
@@ -116,6 +116,8 @@
     {{ t(request, "scheduling.enabled_label") }}
   </label>
 
-  <button type="submit" class="button">{{ t(request, "common.save") }}</button>
-  <a class="button button-secondary" href="/scheduling">{{ t(request, "common.cancel") }}</a>
+  <div class="button-row">
+    <button type="submit" class="button">{{ t(request, "common.save") }}</button>
+    <a class="button button-secondary" href="/scheduling">{{ t(request, "common.cancel") }}</a>
+  </div>
 </form>

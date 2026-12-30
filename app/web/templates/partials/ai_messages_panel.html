@@ -181,7 +181,7 @@
                                     <pre class="chat-output"><code>{{ row.output }}</code></pre>
                                   </details>
                                 {% elif row.error %}
-                                  <span>{{ row.error }}</span>
+                                  <span>{{ message_text(request, row.error) }}</span>
                                 {% elif row.status == 'running' and not stale %}
                                   <span class="table-muted">…</span>
                                 {% else %}

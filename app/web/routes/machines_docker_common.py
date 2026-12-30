@@ -39,17 +39,6 @@ from app.web.templating import t, templates
 
 need_terminal = Depends(require_permission(Permission.ACTION_TERMINAL))
 
-SUB_PAGES = (
-    "containers",
-    "stacks",
-    "images",
-    "volumes",
-    "networks",
-    "backups",
-    "host",
-    "jobs",
-)
-
 
 SUBNAV_GROUP_STARTS = ("images", "volumes", "host")
 

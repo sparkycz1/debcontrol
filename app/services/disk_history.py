@@ -96,9 +96,6 @@ COUNTER_SEVERITY = {
     "zfs_cksum": "warning",
     "error_log_entries": "info",
 }
-# Counters that start again from zero (since boot, or `zpool clear`): a
-# drop is a new baseline, not a change worth an event.
-RESETTING_COUNTERS = ("io_errors", "zfs_read", "zfs_write", "zfs_cksum")
 
 RISKS = ("low", "elevated", "high", "failing")
 

@@ -10,7 +10,7 @@
   </div>
   <p class="hint">{{ t(request, "config_backup.fleet_intro") }} <a href="/backup">{{ t(request, "backup.title") }}</a></p>
   {% if notice %}<div class="alert alert-ok" role="status"><p>{{ notice }}</p></div>{% endif %}
-  {% if error %}<div class="alert alert-error" role="alert"><p>{{ error }}</p></div>{% endif %}
+  {% if error %}<div class="alert alert-error" role="alert"><p>{{ message_text(request, error) }}</p></div>{% endif %}
 
   <section class="panel" id="repository">
     <h2>{{ t(request, "config_backup.repository") }}</h2>
@@ -20,7 +20,7 @@
       <p class="hint">{{ t(request, "config_backup.retention_line", daily=repo.keep_daily, weekly=repo.keep_weekly, monthly=repo.keep_monthly) }}</p>
       {% if repo.maintenance_at %}
         <p class="hint">{{ t(request, "config_backup.maintenance_line", when=(repo.maintenance_at | local_time('%Y-%m-%d %H:%M'))) }}
-          {% if repo.maintenance_error %}<span class="badge badge-error">{{ repo.maintenance_error }}</span>{% else %}<span class="badge badge-ok">OK</span>{% endif %}</p>
+          {% if repo.maintenance_error %}<span class="badge badge-error">{{ message_text(request, repo.maintenance_error) }}</span>{% else %}<span class="badge badge-ok">OK</span>{% endif %}</p>
       {% endif %}
       {% if repo.is_default %}<div class="alert alert-warn"><p>{{ t(request, "config_backup.default_warning") }}</p></div>{% endif %}
     {% else %}
@@ -99,7 +99,7 @@
                              {% if row.running or not row.machine.host_key_fingerprint %}disabled{% endif %}></td>
                 {% endif %}
                 <td><a href="/machines/{{ row.machine.id }}/backup">{{ row.machine.name }}</a></td>
-                <td>{{ backup_status(request, run.status if run else none) }}{% if run and run.error %}<div class="table-summary">{{ run.error }}</div>{% endif %}</td>
+                <td>{{ backup_status(request, run.status if run else none) }}{% if run and run.error %}<div class="table-summary">{{ message_text(request, run.error) }}</div>{% endif %}</td>
                 <td>{{ run.created_at | ago if run else '—' }}</td>
                 <td>{{ row.machine.config_backup_last_success_at | ago if row.machine.config_backup_last_success_at else '—' }}</td>
                 <td data-sort-value="{{ run.file_count if run and run.file_count is not none else -1 }}">{{ run.file_count if run and run.file_count is not none else '—' }}</td>

@@ -9,7 +9,10 @@ recovery code is functionally a backup password, so it's hashed the same way.
 from __future__ import annotations
 
 import asyncio
+import os
 import re
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from functools import cache
 
 from argon2 import PasswordHasher
@@ -38,14 +41,26 @@ def verify_password(password_hash: str, password: str) -> bool:
         return False
 
 
+# Argon2 gets a few threads of its own: each check takes 64 MB, so a burst of
+# logins in the big shared pool (`asyncio.to_thread`) could take more memory
+# than the web container may use.
+_hashing_pool = ThreadPoolExecutor(
+    max_workers=min(4, os.cpu_count() or 1), thread_name_prefix="argon2"
+)
+
+
+async def _in_hashing_pool[T](work: Callable[[], T]) -> T:
+    return await asyncio.get_running_loop().run_in_executor(_hashing_pool, work)
+
+
 async def hash_password_async(password: str) -> str:
     """`hash_password` in a thread: Argon2 is slow on purpose (tens of
     milliseconds), and the event loop serves every other request."""
-    return await asyncio.to_thread(hash_password, password)
+    return await _in_hashing_pool(lambda: hash_password(password))
 
 
 async def verify_password_async(password_hash: str, password: str) -> bool:
-    return await asyncio.to_thread(verify_password, password_hash, password)
+    return await _in_hashing_pool(lambda: verify_password(password_hash, password))
 
 
 @cache
@@ -57,7 +72,7 @@ async def verify_against_nobody(password: str) -> None:
     """The work of checking a password when there is no account to check it
     against, so that the answer takes as long as for one that exists and
     the time doesn't give usernames away."""
-    await asyncio.to_thread(lambda: verify_password(_nobodys_hash(), password))
+    await _in_hashing_pool(lambda: verify_password(_nobodys_hash(), password))
 
 
 def needs_rehash(password_hash: str) -> bool:

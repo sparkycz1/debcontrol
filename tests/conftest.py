@@ -63,11 +63,15 @@ class FakeAsyncResult:
     def __init__(self, task_name: str, result: Any = None) -> None:
         self.task_name = task_name
         self._result = result
+        self.forgotten = False
 
     def get(self, timeout: float | None = None, **kwargs: Any) -> Any:
         # Routes call this through `asyncio.to_thread(async_result.get,
         # timeout=...)`, so it is deliberately synchronous, like the real one.
         return self._result
+
+    def forget(self) -> None:
+        self.forgotten = True
 
 
 class RecordedCeleryCalls(list[tuple[str, tuple[Any, ...], dict[str, Any]]]):

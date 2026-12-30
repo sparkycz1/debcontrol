@@ -32,7 +32,6 @@ from app.ssh.pool import machine_connection
 from app.ssh.shell import output_text, with_root_shim
 
 SortKey = Literal["cpu", "memory"]
-SORT_KEYS: tuple[SortKey, ...] = ("cpu", "memory")
 SIGNALS = ("TERM", "KILL")
 DEFAULT_LIMIT = 25
 MAX_LIMIT = 100

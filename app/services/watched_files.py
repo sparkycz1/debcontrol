@@ -44,7 +44,6 @@ MAX_FILES = 20
 MAX_BYTES = 65536
 CHANGE_FIELD = "watched_file"
 
-STATE_PENDING = "pending"
 STATE_OK = "ok"
 STATE_MISSING = "missing"
 STATE_UNREADABLE = "unreadable"

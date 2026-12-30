@@ -38,6 +38,14 @@ class LdapUnavailableError(Exception):
     password won't help."""
 
 
+def _start_tls(connection: ldap3.Connection) -> None:
+    """STARTTLS or nothing: `start_tls()` reports a refusal by returning
+    `False`, and going on would send the password in plain text."""
+    connection.open()
+    if not connection.start_tls():
+        raise LdapUnavailableError("The directory server refused STARTTLS.")
+
+
 def _authenticate_sync(
     *,
     server_uri: str,
@@ -61,14 +69,19 @@ def _authenticate_sync(
     server = ldap3.Server(server_uri, use_ssl=use_ssl, tls=tls, connect_timeout=timeout)
 
     try:
+        # AUTO_BIND_NONE throughout: by default, entering ldap3's context
+        # manager binds right away, which would send the password *before*
+        # STARTTLS, and turn a refused bind into an exception instead of the
+        # `False` checked below.
         with ldap3.Connection(
             server,
             user=bind_dn,
             password=bind_password,
+            auto_bind=ldap3.AUTO_BIND_NONE,
             receive_timeout=timeout,
         ) as service_conn:
             if use_starttls:
-                service_conn.start_tls()
+                _start_tls(service_conn)
             if not service_conn.bind():
                 raise LdapUnavailableError(
                     f"Could not bind the service account: {service_conn.result}"
@@ -87,10 +100,14 @@ def _authenticate_sync(
         # bug here can never leave that connection authenticated as the
         # service account when it should have failed as the user.
         with ldap3.Connection(
-            server, user=user_dn, password=password, receive_timeout=timeout
+            server,
+            user=user_dn,
+            password=password,
+            auto_bind=ldap3.AUTO_BIND_NONE,
+            receive_timeout=timeout,
         ) as user_conn:
             if use_starttls:
-                user_conn.start_tls()
+                _start_tls(user_conn)
             return bool(user_conn.bind())
     except LDAPException as exc:
         raise LdapUnavailableError(str(exc)) from exc
@@ -147,10 +164,14 @@ def _test_connection_sync(
     server = ldap3.Server(server_uri, use_ssl=use_ssl, tls=tls, connect_timeout=timeout)
     try:
         with ldap3.Connection(
-            server, user=bind_dn, password=bind_password, receive_timeout=timeout
+            server,
+            user=bind_dn,
+            password=bind_password,
+            auto_bind=ldap3.AUTO_BIND_NONE,
+            receive_timeout=timeout,
         ) as conn:
             if use_starttls:
-                conn.start_tls()
+                _start_tls(conn)
             if not conn.bind():
                 raise LdapUnavailableError(f"Could not bind the service account: {conn.result}")
             if not conn.search(search_base, "(objectClass=*)", search_scope=ldap3.BASE):

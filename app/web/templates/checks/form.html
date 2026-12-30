@@ -8,7 +8,7 @@
   </div>
 
   {% if error %}
-    <div class="alert alert-error" role="alert"><p>{{ error }}</p></div>
+    <div class="alert alert-error" role="alert"><p>{{ message_text(request, error) }}</p></div>
   {% endif %}
 
   <form method="post" action="{{ '/checks/' ~ check.id ~ '/edit' if check else '/checks/new' }}" class="form">
@@ -98,7 +98,9 @@
       {{ t(request, "checks.enabled") }}
     </label>
 
-    <button type="submit" class="button">{{ t(request, "common.save") }}</button>
-    <a class="button button-secondary" href="/checks">{{ t(request, "common.cancel") }}</a>
+    <div class="button-row">
+      <button type="submit" class="button">{{ t(request, "common.save") }}</button>
+      <a class="button button-secondary" href="/checks">{{ t(request, "common.cancel") }}</a>
+    </div>
   </form>
 {% endblock %}

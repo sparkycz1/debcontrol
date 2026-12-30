@@ -15,6 +15,9 @@ otherwise), together with whatever comment lines directly precede it in
 `.env.example`, so it arrives in `.env` with the same explanation a fresh
 install would see.
 
+It also warns when a value set in `.env` does not fit the container limits
+(`limit_warnings`): a database or worker started that way gets killed.
+
 Usage:
     python3 scripts/env_sync.py [--env PATH] [--example PATH]
 
@@ -104,6 +107,49 @@ def sync_env(env_path: Path, example_path: Path) -> list[str]:
     return [key for key, _lines in missing]
 
 
+_SIZE_RE = re.compile(r"^(\d+)\s*([kmg]?)b?$", re.IGNORECASE)
+_SIZE_MB = {"k": 1 / 1024, "m": 1, "g": 1024, "": 1 / (1024 * 1024)}
+# What one background job needs in the worker, and the worker itself.
+_WORKER_JOB_MB = 150
+_WORKER_BASE_MB = 200
+
+
+def _megabytes(value: str) -> float | None:
+    """`512m`, `1g`, `256MB` in MB; None for 0 (no limit) or anything odd."""
+    match = _SIZE_RE.match(value)
+    return int(match.group(1)) * _SIZE_MB[match.group(2).lower()] or None if match else None
+
+
+def limit_warnings(env_text: str) -> list[str]:
+    """Pure function: what in `.env` does not fit the memory limits, which
+    default to what docker-compose.yml says when `.env` does not set them."""
+    env: dict[str, str] = {}
+    for line in env_text.splitlines():
+        key, separator, value = line.partition("=")
+        if separator and not key.lstrip().startswith("#"):
+            env[key.strip()] = value.split(" #")[0].strip().strip("\"'")
+
+    warnings = []
+    db_limit = _megabytes(env.get("DB_MEM_LIMIT") or "512m")
+    buffers = _megabytes(env.get("POSTGRES_SHARED_BUFFERS") or "128MB")
+    if db_limit and buffers and buffers >= db_limit / 2:
+        warnings.append(
+            f"POSTGRES_SHARED_BUFFERS is {buffers:.0f} MB, but the database may use only "
+            f"{db_limit:.0f} MB: set DB_MEM_LIMIT to at least {buffers * 4:.0f}m, "
+            "or lower POSTGRES_SHARED_BUFFERS."
+        )
+    worker_limit = _megabytes(env.get("WORKER_MEM_LIMIT") or "1g")
+    jobs = env.get("CELERY_WORKER_CONCURRENCY") or "4"
+    needed = _WORKER_BASE_MB + _WORKER_JOB_MB * int(jobs) if jobs.isdecimal() else 0
+    if worker_limit and needed > worker_limit:
+        warnings.append(
+            f"CELERY_WORKER_CONCURRENCY is {jobs}, but the worker may use only "
+            f"{worker_limit:.0f} MB: set WORKER_MEM_LIMIT to at least {needed}m, "
+            "or lower CELERY_WORKER_CONCURRENCY."
+        )
+    return warnings
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--env", type=Path, default=REPO_ROOT / ".env")
@@ -121,12 +167,14 @@ def main() -> None:
         return
 
     added = sync_env(args.env, args.example)
-    if not added:
+    if added:
+        print(f"Added {len(added)} new variable(s) to {args.env}: {', '.join(added)}")
+        print("Review them (and set any that need a real value) before relying on this deploy.")
+    else:
         print("Nothing to add — .env already has every .env.example variable.")
-        return
 
-    print(f"Added {len(added)} new variable(s) to {args.env}: {', '.join(added)}")
-    print("Review them (and set any that need a real value) before relying on this deploy.")
+    for warning in limit_warnings(args.env.read_text(encoding="utf-8")):
+        print(f"WARNING: {warning}")
 
 
 if __name__ == "__main__":

@@ -51,7 +51,7 @@
   {% endif %}
 
   {% if error %}
-    <div class="alert alert-error" role="alert"><p>{{ error }}</p></div>
+    <div class="alert alert-error" role="alert"><p>{{ message_text(request, error) }}</p></div>
   {% endif %}
 
   <form method="get" action="{{ base }}" class="log-toolbar">

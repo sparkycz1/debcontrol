@@ -52,6 +52,7 @@ from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 from sqlalchemy.ext.asyncio import AsyncSession
 
 import app.db.models  # noqa: F401 - every table registered on Base.metadata
+from app.core import tempdir
 from app.core.security import (
     DecryptionError,
     current_encryption_key,
@@ -395,7 +396,7 @@ def backup_filename(now: datetime | None = None) -> str:
 
 
 def temporary_path() -> Path:
-    handle, name = tempfile.mkstemp(suffix=f".{FILE_EXTENSION}")
+    handle, name = tempfile.mkstemp(prefix=f"{tempdir.PREFIX}backup-", suffix=f".{FILE_EXTENSION}")
     os.close(handle)
     return Path(name)
 

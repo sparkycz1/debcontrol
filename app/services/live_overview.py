@@ -29,9 +29,6 @@ SPARK_WINDOW = timedelta(minutes=60)
 SPARK_MAX_SAMPLES = 60
 SPARK_WIDTH = 100.0
 SPARK_HEIGHT = 28.0
-# A ring's circumference with r = 15.9155 (2πr = 100), so a percentage is
-# the dash length as is.
-RING_CIRCUMFERENCE = 100
 
 LINK_GROUPS = ("physical", "wireless", "bond", "bridge", "vlan", "virtual")
 

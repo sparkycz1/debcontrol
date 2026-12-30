@@ -10,7 +10,7 @@
 
   {% if error %}
     <div class="alert alert-error" role="alert">
-      <p>{{ error }}</p>
+      <p>{{ message_text(request, error) }}</p>
     </div>
   {% endif %}
 

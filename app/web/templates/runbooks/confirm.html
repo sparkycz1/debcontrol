@@ -28,7 +28,9 @@
     {% for key, value in values.items() %}
       <input type="hidden" name="param_{{ key }}" value="{{ value }}">
     {% endfor %}
-    <button type="submit" class="button" {{ 'disabled' if not machine_names else '' }}>{{ t(request, "runbooks.confirm_run", count=(machine_names | length)) }}</button>
-    <a class="button button-secondary" href="/runbooks">{{ t(request, "common.cancel") }}</a>
+    <div class="button-row">
+      <button type="submit" class="button" {{ 'disabled' if not machine_names else '' }}>{{ t(request, "runbooks.confirm_run", count=(machine_names | length)) }}</button>
+      <a class="button button-secondary" href="/runbooks">{{ t(request, "common.cancel") }}</a>
+    </div>
   </form>
 {% endblock %}

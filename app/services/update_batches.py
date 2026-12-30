@@ -190,7 +190,6 @@ async def retry_failed(db: AsyncSession, user: User, batch_id: uuid.UUID) -> tup
 ROLLOUT_ALL = "all_at_once"
 ROLLOUT_CANARY = "canary"
 ROLLOUT_ONE_BY_ONE = "one_by_one"
-ROLLOUTS = (ROLLOUT_ALL, ROLLOUT_CANARY, ROLLOUT_ONE_BY_ONE)
 
 
 def rollout_mode(runs: list[MachineUpdateRun]) -> str:

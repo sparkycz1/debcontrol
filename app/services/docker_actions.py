@@ -25,7 +25,6 @@ from app.db.models.docker import (
     DockerJob,
     DockerJobKind,
     DockerStack,
-    VulnerabilityGate,
 )
 from app.db.models.machine import Machine
 from app.services import docker_backups, docker_jobs
@@ -688,6 +687,3 @@ async def trigger_backups(
         else:
             skipped += 1
     return attempted, skipped
-
-
-DEFAULT_GATE = VulnerabilityGate.OFF.value

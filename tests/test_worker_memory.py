@@ -48,7 +48,7 @@ def test_lazy_import_returns_an_already_imported_module() -> None:
 def test_worker_children_are_recycled() -> None:
     conf = celery_module.celery_app.conf
     assert conf.worker_max_tasks_per_child == 200
-    assert conf.worker_max_memory_per_child == 400 * 1024
+    assert conf.worker_max_memory_per_child == 300 * 1024
 
 
 def test_parent_heap_is_frozen_before_forking_a_child() -> None:

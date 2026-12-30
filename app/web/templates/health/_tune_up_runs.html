@@ -16,7 +16,7 @@
       <h3><a href="/machines/{{ run.machine_id }}">{{ run.machine_name }}</a> {{ status_badge(run.status) }}</h3>
       {% if run.hold_order is not none and run.status == 'pending' %}<span class="hint">{{ t(request, "self_host.run_held") }}</span>{% endif %}
     </div>
-    {% if run.error %}<p class="hint">{{ run.error }}</p>{% endif %}
+    {% if run.error %}<p class="hint">{{ message_text(request, run.error) }}</p>{% endif %}
     <div class="table-scroll table-cards-wrap">
     <table class="data-table table-cards tune-up-steps">
       <thead><tr>
@@ -35,7 +35,7 @@
               {% if step.detail and step.detail.failures %}
                 <ul class="table-summary">
                   {% for failure in step.detail.failures %}
-                    <li><a href="/machines/{{ run.machine_id }}/docker/jobs/{{ failure.job_id }}">{{ failure.name }}</a>: {{ failure.error }}</li>
+                    <li><a href="/machines/{{ run.machine_id }}/docker/jobs/{{ failure.job_id }}">{{ failure.name }}</a>: {{ message_text(request, failure.error) }}</li>
                   {% endfor %}
                 </ul>
               {% endif %}

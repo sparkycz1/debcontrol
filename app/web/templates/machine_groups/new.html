@@ -7,7 +7,7 @@
 
   {% if errors %}
     <div class="alert alert-error" role="alert">
-      {% for error in errors %}<p>{{ error }}</p>{% endfor %}
+      {% for error in errors %}<p>{{ message_text(request, error) }}</p>{% endfor %}
     </div>
   {% endif %}
 
@@ -21,7 +21,9 @@
     <label for="description">{{ t(request, "roles.table.description") }}</label>
     <textarea id="description" name="description" rows="2">{{ form.description or '' }}</textarea>
 
-    <button type="submit" class="button">{{ t(request, "common.save") }}</button>
-    <a class="button button-secondary" href="/machine-groups">{{ t(request, "common.cancel") }}</a>
+    <div class="button-row">
+      <button type="submit" class="button">{{ t(request, "common.save") }}</button>
+      <a class="button button-secondary" href="/machine-groups">{{ t(request, "common.cancel") }}</a>
+    </div>
   </form>
 {% endblock %}
